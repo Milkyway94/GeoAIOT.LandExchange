@@ -121,7 +121,7 @@ ALLOW = {
  "ledger_unknown_anchor":"ma canh bao (ch09 muc 9.5, T5.C1)",
  "log_index":"khoa details, chi so log su kien tren chuoi (ch09 muc 9.5, T5.4)",
  # T2.C8: truong dau noi Kho bac phia san (de xuat theo gia lap infra/mocks/treasury, cho CC-15)
- "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "owner_ref_masked":"truong payload su kien ilis.parcel_snapshot_synced (contracts/events), khong phai cot; mau che o ch09 muc 9.4 (T4.C0)", "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "beneficiary_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "client_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "expected_amount_vnd":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "request_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "value_date":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",

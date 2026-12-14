@@ -171,7 +171,7 @@ Các mã nghiệp vụ khác:
 |---|---|---|---|
 | `complaint` | `complaint_code` | `<PA\|KN\|TC>-<năm>-<số thứ tự 5 chữ số>` | `PA-2026-00847`, `KN-2026-00112` |
 | `payment_order` | `order_code` | `DN-<năm>-<số thứ tự 6 chữ số>` | `DN-2026-004871` |
-| `payment_transaction` | `receipt_no` | `BL-<năm>-<số thứ tự 5 chữ số>` | `BL-2026-04871` |
+| `payment_transaction` | `receipt_no` | `BL-<năm>-<số thứ tự 5 chữ số>` do bên thu cấp; chuyển khoản, nộp quầy tạm dùng mã giao dịch Kho bạc (mục 8.3, `CC-221`) | `BL-2026-04871`, `KBGL0000000002` |
 | `report_export_request` | `export_code` | `BC-T<tháng>-<năm>` hoặc `BC-<năm>-<số thứ tự>` | `BC-T12-2026` |
 
 ### 2.3 Thời gian
@@ -190,6 +190,7 @@ Các mã nghiệp vụ khác:
 | `listing`, `listing_media`, `saved_listing`, `notification` | **Soft delete** bằng `deleted_at timestamptz NULL`, mọi truy vấn thêm `deleted_at IS NULL`. | Gỡ tin không được làm mất dấu, nhưng không phải tài liệu lưu trữ. |
 | `land_parcel`, `certificate`, `parcel_owner`, `parcel_restriction` | **Không xoá**. Bản ghi hết hiệu lực đánh dấu bằng `valid_to` hoặc `status`. Bản ghi iLIS không còn thì đặt `sync_status = not_found`, không xoá. | Phải tra được lịch sử thửa đất, kể cả bản ghi đã bị iLIS thay đổi. |
 | `admin_unit`, `land_price_table`, `k_coefficient`, `system_setting` | **Không xoá**. Phiên bản hoá bằng `valid_from`, `valid_to`. | Phải tra được địa chỉ cũ trên Giấy chứng nhận cấp trước 01/7/2025 và bảng giá của kỳ trước. |
+| `parcel_open_case` (task T4.C0, đề xuất) | **Xoá cứng** khi hồ sơ kết thúc. Không có `version`, không `UPDATE`. | Là bản chiếu suy ra từ `transaction_case`, không phải dữ liệu nghiệp vụ; lịch sử hồ sơ nằm ở `transaction_case`, `case_state_history`. |
 | `citizen`, `organization`, `officer` | **Không xoá**. Khoá tài khoản bằng `account_status`. Rút lại đồng ý ghi vào `consent`, không xoá bản ghi người dùng. | Cần cho truy vết nhật ký kiểm toán. |
 
 ### 2.5 Khoá lạc quan (optimistic lock) và phiên bản
@@ -594,6 +595,19 @@ Là căn cứ xác định điều kiện 3 và 4 theo Điều 55. Màn hình Ng
 Ràng buộc: `UNIQUE (document_no, parcel_id)`, `CHECK (effective_to IS NULL OR effective_to >= effective_from)`, `CHECK (source NOT IN ('court_manual','bank_manual','officer_manual') OR entered_by IS NOT NULL)`.
 
 Quy tắc nghiệp vụ: khi chèn hoặc cập nhật bản ghi có `status = 'active'` và `impact = 'block_all'`, hệ thống phát sự kiện `restriction.created` làm hai việc tự động: đặt `land_parcel.trade_status = 'restricted'` và chuyển mọi `transaction_case` đang mở của thửa đó sang `suspended`. Hết hiệu lực thì `status` chuyển `expired` nhưng `land_parcel.trade_status` **không** tự mở lại; cán bộ phải xác nhận gỡ chặn (`released_by`).
+
+### 4.6 `parcel_open_case` — Bản chiếu hồ sơ đang mở của thửa
+
+Đề xuất của tài liệu (task T4.C0, `../db/land_parcel/migrations/V014__parcel_open_case.sql`), không phải bản chốt. Schema `land_parcel`, chủ ghi `land-parcel-service`. Là nguồn của `MyParcel.open_case` ở `GET /me/parcels` ([API](04-api.md) `QT-P7`): `land-parcel-service` không đọc `transaction_case` (`QT-R8`) và không gọi ngược `transaction-service`, nên giữ bản chiếu này, ghi khi nhận gRPC `LandParcelService.SetParcelCaseHold` có `case_id`, `case_code`, `case_ended`. Chỉ có khoá và mã hồ sơ, không có trạng thái, các bên hay dữ liệu cá nhân. Xoá dòng là xoá bản chiếu khi hồ sơ kết thúc, không phải xoá dữ liệu nghiệp vụ (hồ sơ vẫn ở `transaction_case`).
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `parcel_id` | `uuid` FK → `land_parcel.id` | có | — | sàn | Phần khoá chính kép. Thửa đất. |
+| `case_id` | `uuid` | có | — | sàn | Phần khoá chính kép. `transaction_case.id`, không khoá ngoại vì bảng hồ sơ thuộc `transaction-service`. |
+| `case_code` | `text` | có | — | sàn | `transaction_case.case_code` lúc mở hồ sơ. |
+| `held_at` | `timestamptz` | có | `now()` | sàn | Thời điểm nhận lời gọi mở. Nhiều hồ sơ mở thì `open_case` là dòng mới nhất. |
+
+Ràng buộc: khoá chính `(parcel_id, case_id)`, `chk_poc_case_code` (`case_code` không rỗng, không có khoảng trắng hai đầu), chỉ mục `idx_poc_parcel_held (parcel_id, held_at DESC)`. Quyền: `svc_land_parcel` `SELECT`, `INSERT`, `DELETE` (không `UPDATE`). Chính sách hàng như `certificate`: `p_parcel_open_case_scope` (phiên cán bộ và `system` theo phạm vi của `land_parcel`), `p_parcel_open_case_citizen` (công dân đọc dòng của thửa mình đang đứng tên).
 
 ---
 
@@ -1664,7 +1678,7 @@ Ràng buộc: `CHECK (total_amount_vnd > 0)`, `chk_order_kind`. Chỉ mục `idx
 |---|---|---|---|---|---|
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `payment_order_id` | `uuid` FK → `payment_order.id` | có | — | sàn | |
-| `receipt_no` | `text` | không | — | kho bạc | Số biên lai điện tử, `UNIQUE` khi không rỗng, dạng `BL-2026-04871`. |
+| `receipt_no` | `text` | không | — | kho bạc | Số biên lai điện tử, `UNIQUE` khi không rỗng, dạng `BL-2026-04871`. Lần nộp qua Cổng thanh toán giữ số biên lai cổng báo. **Lần nộp chuyển khoản hoặc tại quầy** (đề xuất của tài liệu, task T4.C0, theo hiện thực T3.14, báo cáo V3 lần 2 G-15): sao kê Kho bạc hiện không có trường số biên lai điện tử riêng, nên khi đối soát khớp, `receipt_no` lấy **mã giao dịch Kho bạc** của bút toán khớp (`treasury_reconciliation.treasury_ref`, ví dụ `KBGL0000000002`), không theo dạng `BL-<năm>-<số>` và sàn không tự sinh số. `[CẦN CHỐT]` `CC-221`: Kho bạc có cấp số biên lai điện tử cho khoản chuyển khoản, nộp quầy không, trả qua trường nào của sao kê; nếu có thì `receipt_no` lấy số đó và mã giao dịch chỉ dùng để đối soát. |
 | `amount_vnd` | `numeric(18,0)` | có | — | sàn | Số tiền của lần nộp này. |
 | `method` | `payment_method` | có | — | sàn | |
 | `channel_name` | `text` | không | — | sàn | Kênh cụ thể: `atm_card`, `internet_banking`, `qr_code`, `e_wallet`, `bank_counter`, `treasury_counter`. |
@@ -3045,6 +3059,7 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | | `sync_error_resolution` | Quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ |
 | | `retention_destruction` | Xác nhận tiêu huỷ tài liệu đã đến hạn |
 | | `periodic_report_finalize` | Chốt kỳ báo cáo định kỳ |
+| | `privacy_request_decision` | Quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (task T4.C0, đề xuất, `blockchain` V006) |
 | `integration_status` | `healthy` | Ổn định |
 | | `degraded` | Chậm |
 | | `down` | Không gọi được |

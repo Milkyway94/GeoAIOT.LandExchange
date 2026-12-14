@@ -916,6 +916,16 @@ components:
           type:
           - object
           - 'null'
+          description: |
+            Hồ sơ đang mở trên thửa, null khi không có (QT-P7, task T4.C0, đề xuất của tài liệu).
+            GET /me/parcels và GET /me/parcels/{parcel_code} (land-parcel-service) lấy từ bản chiếu
+            land_parcel.parcel_open_case do SetParcelCaseHold ghi; thửa có nhiều hồ sơ mở thì trả hồ
+            sơ có held_at mới nhất. land-parcel-service chỉ có case_id, case_code: không trả state,
+            step_no, citizen_action_required; giao diện xem trạng thái ở GET /cases/{id}.
+            Trong CitizenCaseDetail.parcel (transaction-service), open_case vắng hoặc null.
+          required:
+          - case_id
+          - case_code
           properties:
             case_id:
               type: string
@@ -924,10 +934,13 @@ components:
               type: string
             state:
               $ref: '#/components/schemas/CaseState'
+              description: Không do land-parcel-service trả (QT-P7).
             step_no:
               type: integer
+              description: Không do land-parcel-service trả (QT-P7).
             citizen_action_required:
               type: boolean
+              description: Không do land-parcel-service trả (QT-P7).
         sync_status:
           $ref: '#/components/schemas/ParcelSyncStatus'
         synced_at:

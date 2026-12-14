@@ -626,6 +626,7 @@ components:
       - sync_error_resolution
       - retention_destruction
       - periodic_report_finalize
+      - privacy_request_decision
       description: 'Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH
         SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có
         cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.'

@@ -259,7 +259,7 @@ S = `SELECT`, I = `INSERT`, U = `UPDATE`, D = `DELETE`. Không ai được `TRUN
 | Tài khoản | Schema được `USAGE` | Quyền trên bảng |
 |---|---|---|
 | `svc_identity` | `identity` | S I U mọi bảng; S I trên `admin_ip_allowlist_history`, `data_subject_request_action` (bất biến); D trên `role_permission`, `officer_data_scope`, `officer_assigned_case_type`, `registry_branch_coverage` |
-| `svc_land_parcel` | `land_parcel`, `shared` | S I U trên `admin_unit`, `admin_unit_mapping`, `land_type`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `outbox_event`, `shared.land_parcel`; S trên `sync_error_queue` (màn hình chất lượng dữ liệu) |
+| `svc_land_parcel` | `land_parcel`, `shared` | S I U trên `admin_unit`, `admin_unit_mapping`, `land_type`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `outbox_event`, `shared.land_parcel`; S trên `sync_error_queue` (màn hình chất lượng dữ liệu); S I D trên `parcel_open_case` (V014, T4.C0) |
 | `svc_integration_gateway` | `land_parcel` | S I U trên `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`, `integration_outbox_event`, `integration_webhook_receipt`; S I trên `integration_call_log` |
 | `svc_transaction` | `transaction`, `shared` | S I U mọi bảng của `transaction` trừ dưới; S I trên `case_state_history`, `escrow_movement`, `system_setting_history` (bất biến), `listing_view`; D chỉ trên `case_party`; S I U trên `shared.transaction_case`, `shared.transaction_type_compatibility`; S trên `shared.land_parcel` |
 | `svc_pricing` | `pricing` | S I U mọi bảng |
@@ -299,7 +299,7 @@ chính sách hàng hay không, trong tệp của chính nó.
 
 `ENABLE` và `FORCE ROW LEVEL SECURITY` trên 28 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
 `land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`,
-`sync_error_queue` (T2.C2, hai chính sách);
+`sync_error_queue` (T2.C2, hai chính sách), `parcel_open_case` (T4.C0, hai chính sách);
 `document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
 `case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
 `verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
@@ -751,3 +751,18 @@ nộp (`FeeEstimator.PayerRole`, `FeeEstimator.PartyRole`, `FinanceQueries.Payer
 chấp ghi `registered_at` mà không ghi `registration_no` nay bị chặn (`docs/04` `QT-F15`); (c) `EnsureNoUnlinkedDuplicates`
 trong `CitizenCaseCommands` không còn cần (CSDL chỉ chặn trùng thật, `409 CONFLICT_DUPLICATE`). T67 của
 `specs/kiem-thu-rang-buoc.sql` kiểm các ràng buộc mới (7 lệnh bị chặn, tổng 183).
+
+## Thay đổi ở T4.C0 (mở Mốc 4, hợp đồng treo sau V3)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `land_parcel/migrations/V014__parcel_open_case.sql` | Bảng `parcel_open_case` (bản chiếu hồ sơ đang mở của thửa, nguồn `MyParcel.open_case`, `docs/04` `QT-P7`); khoá chính `(parcel_id, case_id)`, `chk_poc_case_code`, `idx_poc_parcel_held`; `svc_land_parcel` S I D; chính sách hàng `p_parcel_open_case_scope`, `p_parcel_open_case_citizen`. |
+| `blockchain/migrations/V006__privacy_request_decision.sql` | `ledger_record_type` thêm `privacy_request_decision` (quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu; `docs/04` `QT-PR12`); dựng lại kiểu, đổi kiểu bốn cột `transaction_hash_chain.record_type`, `anchor_record_link.record_type`, `verification_code.record_type`, `audit_log.ledger_record_type`. |
+| `transaction/migrations/V010__anchor_immediate_privacy.sql` | Giá trị `anchor_immediate` thêm `privacy_request_decision`; **không** đổi tập tối thiểu của `guard_system_setting`. |
+
+Không phá tương thích với mã đã hợp nhất (thêm bảng, thêm giá trị enum cuối danh sách). Bộ ánh xạ enum `ledger_record_type` của `libs/dotnet/Gddd.Outbox` (`LedgerRecordType`, `AuditRecorder`) và `services-go/blockchain` phải thêm `privacy_request_decision` trước khi `identity-service` ghi loại này. `land-parcel-service` phải ghi bảng này khi nhận
+`SetParcelCaseHold` có `case_ended`; `transaction-service` phải gửi `case_id`, `case_code`, `case_ended` và gửi lại
+một lần cho mọi hồ sơ đang mở sau khi triển khai. `specs/kiem-thu-rang-buoc.sql` T70 kiểm bảng mới (4 lệnh bị chặn,
+tổng 195).

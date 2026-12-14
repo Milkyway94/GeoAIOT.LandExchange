@@ -1083,9 +1083,35 @@ paths:
       tags:
       - privacy
       summary: Danh sách yêu cầu, lọc theo loại, trạng thái, hạn
+      description: |
+        unit_leader (privacy.request.list) thấy yêu cầu trong phạm vi; cán bộ chỉ có privacy.request.handle
+        thấy đúng yêu cầu giao cho mình (QT-PR11). system_admin không có quyền này (AC-008a, ràng buộc 9).
+        Bộ lọc thêm ở task T4.C0 (đề xuất của tài liệu).
       security:
       - officerToken: []
       parameters:
+      - name: request_type
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyRequestType'
+        style: form
+        explode: false
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyRequestStatus'
+        style: form
+        explode: false
+      - name: is_overdue
+        in: query
+        description: true chỉ lấy yêu cầu đã quá due_at mà chưa trả lời; false chỉ lấy yêu cầu chưa quá
+          hạn.
+        schema:
+          type: boolean
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1140,14 +1166,18 @@ paths:
       - officerToken: []
       parameters:
       - $ref: '#/components/parameters/IdPath'
+      - name: If-Match
+        in: header
+        required: false
+        description: Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestAssign'
       responses:
         '200':
           description: Thành công
@@ -1157,7 +1187,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1166,6 +1196,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /admin/privacy-requests/{id}/refuse:
@@ -1180,14 +1212,18 @@ paths:
       - officerToken: []
       parameters:
       - $ref: '#/components/parameters/IdPath'
+      - name: If-Match
+        in: header
+        required: false
+        description: Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestRefuse'
       responses:
         '200':
           description: Thành công
@@ -1197,7 +1233,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1206,6 +1242,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /admin/privacy-requests/{id}/respond:
@@ -1217,14 +1255,18 @@ paths:
       - officerToken: []
       parameters:
       - $ref: '#/components/parameters/IdPath'
+      - name: If-Match
+        in: header
+        required: false
+        description: Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestRespond'
       responses:
         '200':
           description: Thành công
@@ -1234,7 +1276,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -1243,6 +1285,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /admin/registry-branches:
@@ -8088,6 +8132,9 @@ paths:
       tags:
       - news
       summary: Tạo bản nháp tin
+      description: |
+        Không có article_id: tạo tin mới (news_article) cùng phiên bản 1. Có article_id: tạo bản nháp phiên
+        bản mới của tin đã có (QT-NW4). Phản hồi: NewsItem của bản nháp, id = news_article.id (QT-NW9).
       security:
       - officerToken: []
       requestBody:
@@ -8095,9 +8142,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/NewsDraftWrite'
       responses:
         '201':
           description: Thành công
@@ -8133,7 +8178,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/NewsItem'
+              $ref: '#/components/schemas/NewsDraftWrite'
       responses:
         '200':
           description: Thành công
@@ -8182,7 +8227,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/NewsItem'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -8209,7 +8254,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/WithdrawRequest'
+              $ref: '#/components/schemas/NewsWithdrawRequest'
       responses:
         '200':
           description: Thành công
@@ -8219,7 +8264,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/NewsItem'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -11993,6 +12038,16 @@ components:
           type:
           - object
           - 'null'
+          description: |
+            Hồ sơ đang mở trên thửa, null khi không có (QT-P7, task T4.C0, đề xuất của tài liệu).
+            GET /me/parcels và GET /me/parcels/{parcel_code} (land-parcel-service) lấy từ bản chiếu
+            land_parcel.parcel_open_case do SetParcelCaseHold ghi; thửa có nhiều hồ sơ mở thì trả hồ
+            sơ có held_at mới nhất. land-parcel-service chỉ có case_id, case_code: không trả state,
+            step_no, citizen_action_required; giao diện xem trạng thái ở GET /cases/{id}.
+            Trong CitizenCaseDetail.parcel (transaction-service), open_case vắng hoặc null.
+          required:
+          - case_id
+          - case_code
           properties:
             case_id:
               type: string
@@ -12001,10 +12056,13 @@ components:
               type: string
             state:
               $ref: '#/components/schemas/CaseState'
+              description: Không do land-parcel-service trả (QT-P7).
             step_no:
               type: integer
+              description: Không do land-parcel-service trả (QT-P7).
             citizen_action_required:
               type: boolean
+              description: Không do land-parcel-service trả (QT-P7).
         sync_status:
           $ref: '#/components/schemas/ParcelSyncStatus'
         synced_at:
@@ -13072,10 +13130,34 @@ components:
           type: string
         request_text:
           type: string
+        related_case_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: data_subject_request.related_case_id (T4.C0).
         related_case_code:
           type:
           - string
           - 'null'
+          description: |
+            Mã hồ sơ của related_case_id, identity-service lấy bằng gRPC CaseAccessService.GetCaseAccessContext
+            lúc đọc (không lưu cột). Không gọi được transaction-service thì null, related_case_id vẫn có (QT-PR14).
+        subject_full_name:
+          type:
+          - string
+          - 'null'
+          description: |
+            Họ tên chủ thể dữ liệu (citizen.full_name, hoặc tên tổ chức). Chỉ trả ở /admin/privacy-requests**
+            cho người có privacy.request.list hoặc privacy.request.handle; mỗi lần xem ghi audit_log mức bản ghi
+            (QT-PR8). Thêm ở T4.C0 cho A-17 (đề xuất).
+        subject_national_id_masked:
+          type:
+          - string
+          - 'null'
+          description: |
+            Số định danh đã che theo mẫu duy nhất docs/09 mục 9.4 (ví dụ 0920•••••417); tổ chức thì mã số thuế
+            đã che. Không bao giờ trả số đầy đủ. Thêm ở T4.C0 (đề xuất).
         received_at:
           type: string
           format: date-time
@@ -13443,6 +13525,61 @@ components:
           format: date-time
         version:
           type: integer
+    PrivacyRequestAssign:
+      type: object
+      additionalProperties: false
+      required:
+      - assigned_officer_id
+      description: Thân POST /admin/privacy-requests/{id}/assign (task T4.C0, đề xuất). Ghi data_subject_request.assigned_officer_id,
+        assigned_by_officer_id, assigned_at; dòng data_subject_request_action assigned hoặc reassigned.
+      properties:
+        assigned_officer_id:
+          type: string
+          format: uuid
+          description: Cán bộ có privacy.request.handle trong phạm vi của yêu cầu; không thoả trả 422
+            details assigned_officer_id.
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+    PrivacyRequestRespond:
+      type: object
+      additionalProperties: false
+      required:
+      - response_text
+      description: Thân POST /admin/privacy-requests/{id}/respond (task T4.C0, đề xuất). Chuyển status
+        sang answered; ghi mốc privacy_request_decision (QT-PR12).
+      properties:
+        response_text:
+          type: string
+          minLength: 1
+        response_document_key:
+          type:
+          - string
+          - 'null'
+          description: Khoá tệp văn bản trả lời (document-service), soạn từ mẫu ở A-15.
+    PrivacyRequestRefuse:
+      type: object
+      additionalProperties: false
+      required:
+      - refusal_legal_basis
+      - response_text
+      description: |
+        Thân POST /admin/privacy-requests/{id}/refuse (task T4.C0, đề xuất). Chỉ request_type = deletion;
+        loại khác trả 422 refuse_only_deletion. Chuyển status sang refused; ghi mốc privacy_request_decision.
+        refusal_legal_basis là căn cứ pháp lý nguyên văn tới khi có danh mục căn cứ theo mẫu (CC-223).
+      properties:
+        refusal_legal_basis:
+          type: string
+          minLength: 1
+        response_text:
+          type: string
+          minLength: 1
+        response_document_key:
+          type:
+          - string
+          - 'null'
     PrivacyRequestCreate:
       type: object
       additionalProperties: false
@@ -13464,10 +13601,16 @@ components:
         request_text:
           type: string
           minLength: 1
-        related_case_code:
+        related_case_id:
           type:
           - string
           - 'null'
+          format: uuid
+          description: |
+            Hồ sơ liên quan (shared.transaction_case.id), thay related_case_code ở task T4.C0 vì CSDL chỉ có
+            related_case_id (đề xuất; PHÁ TƯƠNG THÍCH với thân cũ). identity-service kiểm bằng gRPC
+            CaseAccessService.GetCaseAccessContext: hồ sơ phải có và công dân là người lập hoặc một bên;
+            không thoả trả 422 details related_case_id (QT-PR14).
     CitizenSession:
       type: object
       required:
@@ -15346,9 +15489,22 @@ components:
       allOf:
       - $ref: '#/components/schemas/OfficerCaseSummary'
       - type: object
+        required:
+        - parcel_detail
+        - current_certificate_id
         properties:
+          current_certificate_id:
+            type:
+            - string
+            - 'null'
+            format: uuid
+            description: |
+              transaction_case.current_certificate_id (shared V005): Giấy chứng nhận đang có lúc
+              lập hồ sơ. null khi hồ sơ lập trước V005 hoặc khi lúc lập thửa không có đúng một
+              giấy issued (QT-F15a). Luôn có mặt trong phản hồi, kể cả khi null. Thêm ở task
+              T4.C0 (đề xuất của tài liệu, báo cáo V3 lần 2 G-20).
           parcel_detail:
-            $ref: '#/components/schemas/AdminParcelDetail'
+            $ref: '#/components/schemas/OfficerCaseParcelDetail'
           parties:
             type: array
             items:
@@ -15385,7 +15541,13 @@ components:
             type: object
             properties:
               step_limit_working_days:
-                type: integer
+                type:
+                - integer
+                - 'null'
+                description: |
+                  Hạn của bước hiện tại theo ngày làm việc. null khi bước hiện tại không có hạn
+                  (ví dụ hồ sơ đã kết thúc, hoặc trạng thái không tính hạn theo BR SLA). Khai
+                  nullable ở task T4.C0 (đề xuất của tài liệu, theo hiện thực T3.14).
               elapsed_working_days:
                 type: integer
               paused_seconds:
@@ -15393,6 +15555,37 @@ components:
                 format: int64
               total_elapsed_days:
                 type: integer
+    OfficerCaseParcelDetail:
+      description: |
+        Thửa của hồ sơ trong GET /admin/cases/{id} (task T4.C0, đề xuất của tài liệu, báo cáo V3
+        lần 2 G-17). transaction-service dựng từ gRPC LandParcelService.GetParcel (Parcel và
+        certificates). Khác AdminParcelDetail ở chỗ certificates và address_resolution_status
+        bắt buộc: A-03 cảnh báo "Thửa có nhiều Giấy chứng nhận đang hiệu lực" khi
+        current_certificate_id null mà certificates có từ hai giấy status issued (QT-F15a), và
+        hiện địa chỉ cũ cần đối chiếu theo address_resolution_status. Không bắt buộc owners,
+        case_history, admin_unit_candidates: cán bộ xem các phần đó ở GET /admin/parcels/{id}.
+      allOf:
+      - $ref: '#/components/schemas/AdminParcelDetail'
+      - type: object
+        required:
+        - certificates
+        - address_resolution_status
+        properties:
+          certificates:
+            type: array
+            description: |
+              Mọi Giấy chứng nhận của thửa theo GetParcelResponse.certificates, gồm cả giấy đã
+              thay thế hoặc thu hồi; lọc theo status ở giao diện. Mỗi phần tử tối thiểu có id,
+              certificate_no, issued_date, status. Mảng rỗng khi thửa chưa có giấy trên sàn.
+            items:
+              allOf:
+              - $ref: '#/components/schemas/Certificate'
+              - type: object
+                required:
+                - id
+                - certificate_no
+                - issued_date
+                - status
     CaseAssignment:
       type: object
       properties:
@@ -16001,6 +16194,15 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/FeeStatus'
+        waive_reason:
+          type:
+          - string
+          - 'null'
+          description: |
+            fee_item.waive_reason. Có giá trị khi status = waived (CSDL bắt buộc,
+            chk_fee_waived), null với trạng thái khác. Nguyên văn lý do trên thông báo thuế, hoặc
+            câu mặc định của QT-F27 cho khoản 0 đồng. Giao diện hiển thị trường này, không tự
+            dựng câu. Thêm ở task T4.C0 (đề xuất của tài liệu, báo cáo V3 lần 2).
         due_at:
           type:
           - string
@@ -17323,6 +17525,7 @@ components:
       - sync_error_resolution
       - retention_destruction
       - periodic_report_finalize
+      - privacy_request_decision
       description: 'Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH
         SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có
         cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.'
@@ -18187,6 +18390,24 @@ components:
           - integer
           - 'null'
           description: Số phiên bản đang trả (published_version_no hoặc version_no được yêu cầu)
+        article_status:
+          description: |
+            Chỉ ở /admin/news**: news_article.status (trạng thái của tin), khác status là trạng thái của phiên
+            bản đang trả. Thêm ở task T4.C0 (đề xuất).
+          $ref: '#/components/schemas/PublishableContentStatus'
+        published_version_no:
+          type:
+          - integer
+          - 'null'
+          description: 'Chỉ ở /admin/news**: news_article.published_version_no. Thêm ở T4.C0 (đề xuất).'
+        is_pinned:
+          type: boolean
+          description: news_article.is_pinned. Thêm ở T4.C0 (đề xuất).
+        attachment_keys:
+          type: array
+          items:
+            type: string
+          description: 'Chỉ ở /admin/news**: news_article_version.attachment_keys. Thêm ở T4.C0 (đề xuất).'
         effective_from:
           type:
           - string
@@ -18230,6 +18451,71 @@ components:
                 format: date-time
         version:
           type: integer
+    NewsDraftWrite:
+      type: object
+      additionalProperties: false
+      description: |
+        Thân POST /admin/news/drafts và PATCH /admin/news/drafts/{id} (task T4.C0, đề xuất, theo hiện thực T4.4).
+        Trường lạ trả 400. PATCH chỉ sửa bản nháp (status draft) của chính phiên bản nháp hiện tại; không đổi
+        article_id. Mọi tên trường lấy từ news_article, news_article_version.
+      required:
+      - category
+      - title
+      - summary
+      - body
+      properties:
+        article_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Chỉ ở POST. Có thì tạo phiên bản nháp mới của tin đã có (QT-NW4); vắng thì tạo
+            tin mới.
+        slug:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          description: Vắng thì service sinh từ title. Không đổi được sau khi tin đã phát hành lần đầu.
+        category:
+          $ref: '#/components/schemas/NewsCategory'
+        title:
+          type: string
+          minLength: 1
+        summary:
+          type: string
+          minLength: 1
+        body:
+          type: string
+          minLength: 1
+          description: 'Định dạng: CC-134.'
+        is_pinned:
+          type: boolean
+          description: news_article.is_pinned; vắng thì giữ giá trị cũ (mặc định false).
+        attachment_keys:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Khoá tệp đính kèm (document-service) của phiên bản; vắng thì rỗng.
+    NewsWithdrawRequest:
+      type: object
+      required:
+      - reason
+      additionalProperties: false
+      description: |
+        Thân POST /admin/news/{id}/withdraw (T4.C0, đề xuất). reason ghi news_article_version.withdraw_reason.
+        A-21 đòi chọn lý do từ danh mục: chưa có danh mục (CC-224); tới khi chốt, reason là chữ tự do bắt
+        buộc và reason_code luôn vắng.
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        reason_code:
+          type:
+          - string
+          - 'null'
+          description: Mã lý do theo danh mục khi CC-224 được chốt. Hiện service trả 400 nếu có giá trị.
     NewsListMeta:
       allOf:
       - $ref: '#/components/schemas/PageMeta'

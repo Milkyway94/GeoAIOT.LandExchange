@@ -8333,6 +8333,154 @@ CREATE TRIGGER trg_case_current_certificate_immutable_upd
   BEFORE UPDATE OF current_certificate_id ON transaction_case
   FOR EACH ROW EXECUTE FUNCTION check_case_current_certificate_immutable();
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V014__parcel_open_case.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V014__parcel_open_case.sql
+--
+-- Task T4.C0 (mở Mốc 4, hợp đồng treo sau V3). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Nguồn của MyParcel.open_case ở GET /me/parcels, GET /me/parcels/{parcel_code}
+-- (land-parcel-service, docs/04 QT-P7). land-parcel-service không đọc hồ sơ (docs/04 QT-R8) và
+-- không gọi ngược transaction-service; nó giữ bản chiếu các hồ sơ đang mở của từng thửa, ghi khi
+-- nhận gRPC LandParcelService.SetParcelCaseHold có case_id, case_code và case_ended (proto thêm
+-- ở cùng task):
+--   case_ended = false  -> thêm dòng (parcel_id, case_id) nếu chưa có (ON CONFLICT DO NOTHING);
+--   case_ended = true   -> xoá dòng (parcel_id, case_id);
+--   has_open_case = false -> xoá mọi dòng của thửa;
+--   case_ended vắng     -> không đổi bảng này (lời gọi cũ, lời gọi sau restriction.released).
+-- Chỉ có khoá và mã hồ sơ: không có trạng thái, bước, các bên hay dữ liệu cá nhân. Mã hồ sơ đã
+-- hiện trong trade_status_reason của thửa, nên bảng không mở thêm thông tin nào cho công dân.
+-- Xoá dòng ở đây là xoá bản chiếu, không phải xoá dữ liệu nghiệp vụ (hồ sơ vẫn ở transaction_case).
+--
+-- Không khoá ngoại tới shared.transaction_case: bảng đó thuộc transaction-service (ADR-001 hệ quả 1),
+-- như cột treasury_reconciliation_id ở V013.
+--
+-- Quyền: svc_land_parcel S I D (không U: dòng chỉ thêm hoặc xoá). Chính sách hàng như certificate:
+-- phiên cán bộ, phiên system theo phạm vi của shared.land_parcel; công dân đọc dòng của thửa mình
+-- đang đứng tên.
+-- Phụ thuộc: common V002, land_parcel V003, shared V001, V002.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+CREATE TABLE parcel_open_case (
+  parcel_id   uuid        NOT NULL REFERENCES shared.land_parcel (id),
+  case_id     uuid        NOT NULL,  -- shared.transaction_case.id, không khoá ngoại (khác chủ)
+  case_code   text        NOT NULL,
+  held_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (parcel_id, case_id),
+  CONSTRAINT chk_poc_case_code CHECK (length(btrim(case_code)) > 0 AND case_code = btrim(case_code))
+);
+
+COMMENT ON TABLE parcel_open_case IS
+  'Bản chiếu hồ sơ đang mở của thửa, ghi qua SetParcelCaseHold (T4.C0, đề xuất). Nguồn MyParcel.open_case.';
+COMMENT ON COLUMN parcel_open_case.case_id IS 'shared.transaction_case.id, không khoá ngoại.';
+COMMENT ON COLUMN parcel_open_case.case_code IS 'transaction_case.case_code tại thời điểm mở hồ sơ.';
+COMMENT ON COLUMN parcel_open_case.held_at IS 'Thời điểm land-parcel-service nhận lời gọi mở.';
+
+CREATE INDEX idx_poc_parcel_held ON parcel_open_case (parcel_id, held_at DESC);
+
+GRANT SELECT, INSERT, DELETE ON parcel_open_case TO svc_land_parcel;
+
+ALTER TABLE parcel_open_case ENABLE ROW LEVEL SECURITY;
+ALTER TABLE parcel_open_case FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY p_parcel_open_case_scope ON parcel_open_case
+  USING (common.app_scope_reader()
+         AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = parcel_open_case.parcel_id))
+  WITH CHECK (common.app_scope_reader()
+              AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = parcel_open_case.parcel_id));
+CREATE POLICY p_parcel_open_case_citizen ON parcel_open_case FOR SELECT
+  USING (EXISTS (SELECT 1 FROM parcel_owner o
+                  WHERE o.parcel_id = parcel_open_case.parcel_id
+                    AND o.citizen_id = common.app_citizen_id()
+                    AND o.valid_to IS NULL));
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V006__privacy_request_decision.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V006__privacy_request_decision.sql
+--
+-- Task T4.C0 (gom "Cần sửa hợp đồng" của T4.2 identity). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- ledger_record_type thêm 'privacy_request_decision': quyết định trả lời (respond) hoặc từ chối (refuse)
+-- một yêu cầu của chủ thể dữ liệu (docs/04 mục 3.21, QT-PR12). Đây là quyết định hành chính có người
+-- quyết định, nên phải ghi mốc (CLAUDE.md ràng buộc 6; docs/09 mục 9.6 "Vào thời điểm nào").
+-- Giá trị đặt SAU giá trị cũ để số thứ tự trong .proto (gddd.blockchain.v1.LedgerRecordType) không đổi
+-- (thêm LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION = 10).
+--
+-- Cách làm như transaction V009 (lease_rent_cycle): đổi tên kiểu cũ, tạo kiểu mới cùng tên bằng CREATE
+-- TYPE, đổi kiểu bốn cột, xoá kiểu cũ. Không dùng ALTER TYPE ... ADD VALUE vì giá trị thêm bằng ADD VALUE
+-- không dùng được trong cùng giao dịch nạp và các script kiểm đọc enum từ CREATE TYPE (bản sau thắng).
+-- Đổi kiểu cột không chạy trigger hàng (forbid_update_delete của bảng bất biến không bị chạm); chỉ mục
+-- trên các cột này được dựng lại tự động.
+-- Phụ thuộc: blockchain V001, V003 (audit_log.ledger_record_type), V005 (verification_code).
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+ALTER TYPE ledger_record_type RENAME TO ledger_record_type_v001;
+CREATE TYPE ledger_record_type AS ENUM (
+  'case_approval', 'case_rejection', 'case_step_change', 'legal_data_change',
+  'restriction_add', 'restriction_remove', 'sync_error_resolution',
+  'retention_destruction', 'periodic_report_finalize', 'privacy_request_decision');
+
+ALTER TABLE transaction_hash_chain
+  ALTER COLUMN record_type TYPE ledger_record_type USING record_type::text::ledger_record_type;
+ALTER TABLE anchor_record_link
+  ALTER COLUMN record_type TYPE ledger_record_type USING record_type::text::ledger_record_type;
+ALTER TABLE verification_code
+  ALTER COLUMN record_type TYPE ledger_record_type USING record_type::text::ledger_record_type;
+ALTER TABLE audit_log
+  ALTER COLUMN ledger_record_type TYPE ledger_record_type USING ledger_record_type::text::ledger_record_type;
+
+DROP TYPE ledger_record_type_v001;
+
+COMMENT ON TYPE ledger_record_type IS
+  'Loại bản ghi bắt buộc ghi mốc, danh sách đóng mười giá trị (T4.C0 thêm privacy_request_decision, đề xuất).';
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V010__anchor_immediate_privacy.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V010__anchor_immediate_privacy.sql
+--
+-- Task T4.C0 (gom "Cần sửa hợp đồng" của T4.2 identity). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+-- Thêm 'privacy_request_decision' (blockchain V006) vào GIÁ TRỊ của khoá anchor_immediate: quyết định trả
+-- lời hoặc từ chối yêu cầu của chủ thể dữ liệu ghi mốc ngay, không chờ lô, vì thời hạn 72 giờ là luật
+-- định và công dân cần mã xác minh của chính quyết định đó.
+-- CHƯA đưa vào tập tối thiểu mà guard_system_setting giữ: tập đó phải khớp năm nơi (docs/09 mục 9.6,
+-- kiem-tra-ghi-moc-tuc-thoi.py), trong đó hai nơi là mã service (services-go/blockchain MandatoryImmediate,
+-- libs/dotnet/Gddd.Outbox MandatoryImmediateTypes). Đưa vào tập tối thiểu ở task sau khi hai nơi đó đã sửa.
+-- Đây là thêm loại vào lớp tức thời, không phải cờ bật tắt ghi mốc (CLAUDE.md ràng buộc 6).
+-- Phụ thuộc: transaction V004, blockchain V006.
+-- =============================================================================
+
+SET search_path TO transaction, common, public;
+
+WITH cur AS (
+  SELECT value AS old_value FROM system_setting WHERE key = 'anchor_immediate'
+), upd AS (
+  UPDATE system_setting s
+     SET value = (SELECT jsonb_agg(DISTINCT e ORDER BY e)
+                    FROM jsonb_array_elements_text(s.value || '["privacy_request_decision"]'::jsonb) AS e)
+   WHERE s.key = 'anchor_immediate'
+     AND NOT s.value @> '["privacy_request_decision"]'::jsonb
+  RETURNING s.value AS new_value
+)
+INSERT INTO system_setting_history (setting_key, old_value, new_value, change_note, changed_by_label)
+SELECT 'anchor_immediate', cur.old_value, upd.new_value,
+       'Migration transaction V010 (T4.C0): thêm privacy_request_decision (quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu), đề xuất.',
+       'migration'
+  FROM cur, upd;
+
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem
 -- db/README.md mục "Dữ liệu không nằm trong migration".

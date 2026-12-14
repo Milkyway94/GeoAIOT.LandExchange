@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "privacy_request.due_soon v1",
+  "description": "Sự kiện privacy_request.due_soon theo docs/04-api.md mục 4.2. Phát một lần khi còn reminder_before_hours (QT-PR5) tới due_at; ghi data_subject_request.reminder_sent_at. Đề xuất của tài liệu (task T4.C0), không phải bản chốt. Không chứa dữ liệu cá nhân của chủ thể dữ liệu.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "privacy_request.due_soon"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "data_subject_request"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "request_id",
+        "request_code",
+        "due_at"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "request_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "data_subject_request.request_code."
+        },
+        "due_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        },
+        "admin_unit_code": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "data_subject_request.admin_unit_code; vắng hoặc null thì chỉ người nhận toàn thành phố."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}
