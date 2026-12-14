@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"testing"
 
 	"gddd-cantho/services-go/blockchain/internal/chain"
@@ -57,8 +58,17 @@ func TestLayers(t *testing.T) {
 }
 
 func TestEnumsMatchSchema(t *testing.T) {
-	if len(Networks) != 3 || len(RecordTypes) != 9 {
-		t.Fatal("anchor_network có 3 giá trị, ledger_record_type có 9 giá trị")
+	if len(Networks) != 3 || len(RecordTypes) != 11 {
+		t.Fatal("anchor_network có 3 giá trị, ledger_record_type có 11 giá trị (V007)")
+	}
+	if _, err := ParseRecordType("privacy_request_decision"); err != nil {
+		t.Fatalf("privacy_request_decision (blockchain V006) phải hợp lệ: %v", err)
+	}
+	if !slices.Contains(MandatoryImmediate, RecordPrivacyRequestDecision) {
+		t.Fatal("privacy_request_decision thuộc tập bắt buộc tức thời (docs/09 mục 9.6, transaction V011)")
+	}
+	if _, err := ParseRecordType("retention_legal_hold"); err != nil || slices.Contains(MandatoryImmediate, RecordRetentionLegalHold) {
+		t.Fatalf("retention_legal_hold (blockchain V007) hợp lệ và ghi theo lô: %v", err)
 	}
 	if _, err := ParseMode("skip"); err == nil {
 		t.Fatal("không có anchor_mode nào nghĩa là bỏ qua")

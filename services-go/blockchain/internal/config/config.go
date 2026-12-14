@@ -62,8 +62,9 @@ type Config struct {
 	// thước một giao dịch; hàng chờ còn lại vào lô kế tiếp ngay trong cùng chu kỳ).
 	AnchorBatchMaxRecords int `env:"GDDD_ANCHOR_BATCH_MAX_RECORDS" default:"1000"`
 	// AnchorImmediateTypes là loại bản ghi luôn ghi mốc tức thời (khoá anchor_immediate,
-	// docs/03 mục 10.6); phải chứa đủ case_approval, case_rejection, legal_data_change, restriction_add.
-	AnchorImmediateTypes []string `env:"GDDD_ANCHOR_IMMEDIATE_TYPES" default:"case_approval,case_rejection,legal_data_change,restriction_add"`
+	// docs/03 mục 10.6); phải chứa đủ case_approval, case_rejection, legal_data_change, restriction_add,
+	// privacy_request_decision (transaction V011, docs/04 QT-PR12).
+	AnchorImmediateTypes []string `env:"GDDD_ANCHOR_IMMEDIATE_TYPES" default:"case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision"`
 	// AnchorPollInterval là chu kỳ gửi các lô chưa xác nhận.
 	AnchorPollInterval time.Duration `env:"GDDD_ANCHOR_POLL_INTERVAL" default:"1s"`
 	// AnchorRetryBackoff là giãn cách thử lại gửi lô theo nhóm transport của docs/05 mục 5.9 (đề

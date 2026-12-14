@@ -91,27 +91,36 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	}
 	// kc-both sửa bản nháp: từ đây là người đã sửa, không được phát hành (QT-NW2).
 	patch := "/api/v1/admin/news/drafts/" + id
-	if code, r := api(t, "PATCH", patch, both, `{"summary":"Tóm tắt đã sửa (giả lập)"}`, map[string]string{"If-Match": "99"}); code != 409 ||
+	// NewsDraftWrite (T4.C0): PATCH gửi đủ category, title, summary, body; is_pinned, attachment_keys tuỳ chọn.
+	edited := `{"category":"policy","title":"` + title + `","summary":"Tóm tắt đã sửa (giả lập)","body":"Toàn văn giả lập, dùng cho kiểm thử.",` +
+		`"is_pinned":true,"attachment_keys":["gia-lap/phu-luc-1.pdf"]}`
+	if code, r := api(t, "PATCH", patch, both, `{"summary":"Tóm tắt đã sửa (giả lập)"}`, map[string]string{"If-Match": "1"}); code != 400 ||
+		r.Error.Code != "VALIDATION_FAILED" {
+		t.Fatalf("PATCH thiếu trường bắt buộc của NewsDraftWrite: %d %+v", code, r)
+	}
+	if code, r := api(t, "PATCH", patch, both, edited, map[string]string{"If-Match": "99"}); code != 409 ||
 		r.Error.Code != "CONFLICT_STALE_VERSION" {
 		t.Fatalf("If-Match cũ: %d %+v", code, r)
 	}
-	code, r = api(t, "PATCH", patch, both, `{"summary":"Tóm tắt đã sửa (giả lập)","category":"policy"}`, map[string]string{"If-Match": "1"})
-	if code != 200 || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["category"] != "policy" || r.Data["version"] != float64(2) {
+	code, r = api(t, "PATCH", patch, both, edited, map[string]string{"If-Match": "1"})
+	if code != 200 || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["category"] != "policy" || r.Data["version"] != float64(2) ||
+		r.Data["is_pinned"] != true || toJSON(r.Data["attachment_keys"]) != `["gia-lap/phu-luc-1.pdf"]` {
 		t.Fatalf("sửa bản nháp: %d %+v", code, r)
 	}
 	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 403 || r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
 		t.Fatalf("người đã sửa tự phát hành: %d %+v", code, r)
 	}
 	code, r = api(t, "POST", pubPath, leader, `{"effective_from":null,"publish_note":"Đã rà soát nội dung"}`, nil)
-	if code != 200 || r.Data["status"] != "published" || toJSON(r.Data["published_by"]) !=
-		`{"full_name":"Trần Thị Lãnh Đạo","id":"`+officerLeader+`","unit_name":"Văn phòng Đăng ký đất đai"}` {
+	if code != 200 || r.Data["status"] != "published" || r.Data["article_status"] != "published" || r.Data["published_version_no"] != float64(1) ||
+		toJSON(r.Data["published_by"]) !=
+			`{"full_name":"Trần Thị Lãnh Đạo","id":"`+officerLeader+`","unit_name":"Văn phòng Đăng ký đất đai"}` {
 		t.Fatalf("lãnh đạo phát hành: %d %+v", code, r)
 	}
 	if code, r := api(t, "POST", pubPath, leader, `{}`, nil); code != 422 || r.Error.Code != "CASE_INVALID_TRANSITION" {
 		t.Fatalf("phát hành lại khi không còn bản nháp: %d %+v", code, r)
 	}
 	// Tin đã phát hành không đổi loại tin, không sửa trực tiếp (QT-NW4).
-	if code, r := api(t, "PATCH", patch, both, `{"title":"x"}`, map[string]string{"If-Match": "3"}); code != 422 {
+	if code, r := api(t, "PATCH", patch, both, edited, map[string]string{"If-Match": "3"}); code != 422 {
 		t.Fatalf("sửa tin đã phát hành: %d %+v", code, r)
 	}
 
@@ -126,11 +135,19 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	}
 
 	// Phiên bản 2: quản trị soạn từ bản đang phát hành; công khai vẫn là phiên bản 1 tới khi phát hành.
-	code, r = api(t, "POST", "/api/v1/admin/news/drafts", admin, `{"article_id":"`+id+`","title":"`+title+` (cập nhật)"}`, nil)
-	if code != 201 || r.Data["version_no"] != float64(2) || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["article_status"] != "published" {
+	v2 := `{"article_id":"` + id + `","category":"policy","title":"` + title + ` (cập nhật)","summary":"Tóm tắt đã sửa (giả lập)",` +
+		`"body":"Toàn văn giả lập, dùng cho kiểm thử."`
+	// Tin đã phát hành: đổi is_pinned qua bản nháp bị chặn (ErrNewsPinFrozen, CẦN CHỐT T4.11-NEWS-PIN).
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`,"is_pinned":false}`, nil); code != 422 ||
+		r.Error.Code != "CASE_INVALID_TRANSITION" {
+		t.Fatalf("đổi ghim tin đã phát hành qua bản nháp: %d %+v", code, r)
+	}
+	code, r = api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`}`, nil)
+	if code != 201 || r.Data["version_no"] != float64(2) || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["article_status"] != "published" ||
+		r.Data["is_pinned"] != true || toJSON(r.Data["attachment_keys"]) != `[]` {
 		t.Fatalf("bản nháp phiên bản 2: %d %+v", code, r)
 	}
-	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, `{"article_id":"`+id+`"}`, nil); code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" {
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`}`, nil); code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" {
 		t.Fatalf("hai bản nháp mở: %d %+v", code, r)
 	}
 	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(1) || r.Data["title"] != title {
@@ -151,7 +168,11 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	if code, r := api(t, "POST", wd, leader, `{"reason":" "}`, nil); code != 400 {
 		t.Fatalf("thu hồi thiếu lý do: %d %+v", code, r)
 	}
-	if code, r := api(t, "POST", wd, leader, `{"reason":"Văn bản đã được thay thế (giả lập)"}`, nil); code != 200 || r.Data["status"] != "withdrawn" {
+	if code, r := api(t, "POST", wd, leader, `{"reason":"x","reason_code":"replaced"}`, nil); code != 400 {
+		t.Fatalf("reason_code có giá trị phải 400 tới khi chốt CC-224: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", wd, leader, `{"reason":"Văn bản đã được thay thế (giả lập)","reason_code":null}`, nil); code != 200 ||
+		r.Data["status"] != "withdrawn" || r.Data["article_status"] != "withdrawn" {
 		t.Fatalf("thu hồi: %d %+v", code, r)
 	}
 	if code, r := api(t, "POST", wd, leader, `{"reason":"lần hai"}`, nil); code != 422 {
@@ -183,7 +204,7 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 		JOIN notification.outbox_event o ON o.aggregate_id = l.audit_log_id::text
 		WHERE l.content_ref = $1 AND l.action = 'published' AND l.drafted_by_officer_id::text = $2
 		  AND l.published_by_officer_id::text = $3 AND l.reason = 'Đã rà soát nội dung'
-		  AND o.payload->>'action_code' = 'news.publish'
+		  AND o.payload->>'action_code' = 'news.publish' AND o.payload->>'category' = 'config_change'
 		  AND o.payload->'details'->>'drafted_by_officer_id' = $2 AND o.payload->'details'->>'published_by_officer_id' = $3
 		  AND o.payload->'details'->'editor_officer_ids' @> to_jsonb(ARRAY[$4::text])`,
 		slug, officerAdmin, officerLeader, officerBoth).Scan(&linked); err != nil {

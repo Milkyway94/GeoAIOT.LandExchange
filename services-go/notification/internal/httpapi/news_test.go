@@ -33,10 +33,10 @@ func sampleEntry() store.NewsEntry {
 	n := 1
 	return store.NewsEntry{
 		Article: store.NewsArticle{ID: articleID, Slug: "tin-gia-lap", Category: "guide", Status: "published",
-			PublishedVersionNo: &n, PublishedAt: &pub, Version: 3},
+			PublishedVersionNo: &n, PublishedAt: &pub, IsPinned: true, Version: 3},
 		Version: store.NewsVersion{ID: draftID, ArticleID: articleID, VersionNo: 1, Title: "Tin giả lập",
 			Summary: "Tóm tắt giả lập", Body: "Toàn văn giả lập", Status: "published", DraftedBy: officer,
-			PublishedBy: &by, PublishedAt: &pub, Version: 2},
+			PublishedBy: &by, PublishedAt: &pub, AttachmentKeys: []string{"doc/a.pdf"}, Version: 2},
 	}
 }
 
@@ -121,7 +121,10 @@ func TestNewsDraftValidation(t *testing.T) {
 		{"category lạ", `{"category":"auction","title":"t","summary":"s","body":"b"}`, "category"},
 		{"thiếu body", `{"category":"guide","title":"t","summary":"s"}`, "body"},
 		{"slug sai", `{"slug":"Có Dấu","category":"guide","title":"t","summary":"s","body":"b"}`, "slug"},
-		{"article_id sai", `{"article_id":"x"}`, "article_id"},
+		{"article_id sai", `{"article_id":"x","category":"guide","title":"t","summary":"s","body":"b"}`, "article_id"},
+		{"phiên bản mới vẫn đủ trường (NewsDraftWrite.required)", `{"article_id":"` + articleID + `"}`, "category"},
+		{"attachment_keys rỗng", `{"category":"guide","title":"t","summary":"s","body":"b","attachment_keys":[""]}`, "attachment_keys"},
+		{"attachment_keys trùng", `{"category":"guide","title":"t","summary":"s","body":"b","attachment_keys":["k","k"]}`, "attachment_keys"},
 	}
 	for _, c := range cases {
 		code, m := doBody(t, ts, "POST", "/api/v1/admin/news/drafts", "admin", c.body, nil)
@@ -134,12 +137,19 @@ func TestNewsDraftValidation(t *testing.T) {
 		`{"category":"guide","title":"t","summary":"s","body":"b","publish":true}`, nil); code != 400 {
 		t.Fatalf("publish trên endpoint soạn phải 400: %d", code)
 	}
-	// Phiên bản mới cho tin đã có: chỉ cần article_id.
-	if code, m := doBody(t, ts, "POST", "/api/v1/admin/news/drafts", "admin", `{"article_id":"`+articleID+`"}`, nil); code != 201 {
+	// is_pinned, attachment_keys là trường của NewsDraftWrite (T4.C0): không phải trường lạ.
+	if code, m := doBody(t, ts, "POST", "/api/v1/admin/news/drafts", "admin", `{"article_id":"`+articleID+
+		`","category":"guide","title":"t","summary":"s","body":"b","is_pinned":true,"attachment_keys":["doc/a.pdf","doc/b.pdf"]}`, nil); code != 201 {
 		t.Fatalf("bản nháp phiên bản mới: %d %v", code, m)
 	}
-	if fn.gotIn.ArticleID == nil || *fn.gotIn.ArticleID != articleID || fn.gotBy.ID != officer || fn.gotBy.SessionID != "sid-admin" {
+	if fn.gotIn.ArticleID == nil || *fn.gotIn.ArticleID != articleID || fn.gotBy.ID != officer || fn.gotBy.SessionID != "sid-admin" ||
+		fn.gotIn.IsPinned == nil || !*fn.gotIn.IsPinned || len(fn.gotIn.AttachmentKeys) != 2 || fn.gotIn.AttachmentKeys[1] != "doc/b.pdf" {
 		t.Fatalf("tham số chuyển xuống store: %+v %+v", fn.gotIn, fn.gotBy)
+	}
+	// attachment_keys vắng thì rỗng (không nil), is_pinned vắng thì giữ (nil).
+	if code, _ := doBody(t, ts, "POST", "/api/v1/admin/news/drafts", "admin", `{"category":"guide","title":"t","summary":"s","body":"b"}`, nil); code != 201 ||
+		fn.gotIn.AttachmentKeys == nil || len(fn.gotIn.AttachmentKeys) != 0 || fn.gotIn.IsPinned != nil {
+		t.Fatalf("mặc định: %d %+v", code, fn.gotIn)
 	}
 }
 
@@ -158,24 +168,35 @@ func TestNewsUpdateDraft(t *testing.T) {
 	fn := &fakeNews{}
 	ts := newsServer(t, fn)
 	path := "/api/v1/admin/news/drafts/" + articleID
-	if code, m := doBody(t, ts, "PATCH", path, "admin", `{"title":"Mới"}`, nil); code != 400 || !hasField(m, "If-Match") {
+	full := `{"category":"guide","title":"Mới","summary":"s","body":"b","attachment_keys":["doc/a.pdf"]}`
+	if code, m := doBody(t, ts, "PATCH", path, "admin", full, nil); code != 400 || !hasField(m, "If-Match") {
 		t.Fatalf("thiếu If-Match: %d %v", code, m)
 	}
 	if code, _ := doBody(t, ts, "PATCH", path, "admin", `{}`, map[string]string{"If-Match": `"2"`}); code != 400 {
 		t.Fatalf("thân rỗng trường: %d", code)
 	}
+	// NewsDraftWrite: category, title, summary, body bắt buộc ở cả PATCH.
+	if code, m := doBody(t, ts, "PATCH", path, "admin", `{"title":"Mới"}`, map[string]string{"If-Match": `"2"`}); code != 400 || !hasField(m, "category") {
+		t.Fatalf("PATCH thiếu trường bắt buộc: %d %v", code, m)
+	}
+	if code, _ := doBody(t, ts, "PATCH", path, "admin", `{"category":"guide","title":"t","summary":"s","body":"b","status":"published"}`,
+		map[string]string{"If-Match": `"2"`}); code != 400 {
+		t.Fatalf("trường lạ phải 400: %d", code)
+	}
 	if code, _ := doBody(t, ts, "PATCH", path, "admin", `{"article_id":"`+articleID+`"}`, map[string]string{"If-Match": "2"}); code != 400 {
 		t.Fatalf("article_id khi sửa: %d", code)
 	}
-	if code, _ := doBody(t, ts, "PATCH", "/api/v1/admin/news/drafts/khong-phai-uuid", "admin", `{"title":"x"}`, map[string]string{"If-Match": "2"}); code != 404 {
+	if code, _ := doBody(t, ts, "PATCH", "/api/v1/admin/news/drafts/khong-phai-uuid", "admin", full, map[string]string{"If-Match": "2"}); code != 404 {
 		t.Fatalf("id sai dạng: %d", code)
 	}
-	code, m := doBody(t, ts, "PATCH", path, "admin", `{"title":"Mới"}`, map[string]string{"If-Match": `W/"2"`})
-	if code != 200 || fn.gotIfMatch != 2 || *fn.gotIn.Title != "Mới" {
+	code, m := doBody(t, ts, "PATCH", path, "admin", full, map[string]string{"If-Match": `W/"2"`})
+	if code != 200 || fn.gotIfMatch != 2 || *fn.gotIn.Title != "Mới" || len(fn.gotIn.AttachmentKeys) != 1 {
 		t.Fatalf("sửa bản nháp: %d %v %+v", code, m, fn.gotIn)
 	}
 	data := m["data"].(map[string]any)
-	if data["article_status"] != "published" || data["body"] != "Toàn văn giả lập" {
+	keys, _ := data["attachment_keys"].([]any)
+	if data["article_status"] != "published" || data["body"] != "Toàn văn giả lập" || data["published_version_no"] != float64(1) ||
+		data["is_pinned"] != true || len(keys) != 1 || keys[0] != "doc/a.pdf" {
 		t.Fatalf("NewsItem quản trị: %v", data)
 	}
 }
@@ -191,6 +212,7 @@ func TestNewsErrorMapping(t *testing.T) {
 		{store.ErrNotFound, 404, "NOT_FOUND"},
 		{store.ErrStaleVersion, 409, "CONFLICT_STALE_VERSION"},
 		{&store.OpenDraftError{DraftID: draftID}, 409, "CONFLICT_DUPLICATE"},
+		{store.ErrNewsPinFrozen, 422, "CASE_INVALID_TRANSITION"},
 	}
 	for _, c := range cases {
 		ts := newsServer(t, &fakeNews{err: c.err})
@@ -221,8 +243,17 @@ func TestNewsPublishAndWithdrawBody(t *testing.T) {
 			t.Fatalf("thu hồi thiếu lý do %s: %d %v", b, code, m)
 		}
 	}
-	if code, _ := doBody(t, ts, "POST", wd, "leader", `{"reason":"Văn bản đã được thay thế"}`, nil); code != 200 || fn.gotNote != "Văn bản đã được thay thế" {
+	// NewsWithdrawRequest.reason_code: có giá trị thì 400 tới khi chốt CC-224; null được nhận.
+	if code, m := doBody(t, ts, "POST", wd, "leader", `{"reason":"x","reason_code":"replaced"}`, nil); code != 400 || !hasField(m, "reason_code") {
+		t.Fatalf("reason_code có giá trị: %d %v", code, m)
+	}
+	code, m := doBody(t, ts, "POST", wd, "leader", `{"reason":"Văn bản đã được thay thế","reason_code":null}`, nil)
+	if code != 200 || fn.gotNote != "Văn bản đã được thay thế" {
 		t.Fatalf("thu hồi: %d", code)
+	}
+	// Phản hồi phát hành, thu hồi là NewsItem quản trị (QT-NW9).
+	if d := m["data"].(map[string]any); d["article_status"] == nil || d["id"] != articleID || d["published_version_no"] != float64(1) {
+		t.Fatalf("NewsItem: %v", d)
 	}
 }
 
@@ -243,6 +274,9 @@ func TestPublicNewsList(t *testing.T) {
 	code, m := do(t, ts, "GET", "/api/v1/news", "")
 	data := m["data"].([]any)[0].(map[string]any)
 	meta := m["meta"].(map[string]any)
+	if _, ok := data["attachment_keys"]; ok {
+		t.Fatal("attachment_keys chỉ ở /admin/news** (QT-NW9)")
+	}
 	if code != 200 || data["body"] != nil || data["drafted_by"] != nil || data["status"] != "published" ||
 		meta["category_counts"].(map[string]any)["guide"] != float64(1) {
 		t.Fatalf("NewsItem công khai: %v %v", data, meta)

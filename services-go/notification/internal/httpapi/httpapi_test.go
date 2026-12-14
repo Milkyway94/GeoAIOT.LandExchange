@@ -520,3 +520,27 @@ func (n *namedTemplates) GetTemplate(context.Context, string) (store.TemplateHea
 func apperrDuplicate() error {
 	return apperr.New(apperr.ConflictDuplicate, apperr.WithDetails(apperr.FieldDetail{Field: "code", Issue: "Mã mẫu đã có"}))
 }
+
+// QT-TP9 (task T4.C1): /admin/templates/** chỉ phục vụ mẫu thông báo. Không nhận kind (biểu mẫu hành chính tạo ở
+// /admin/document-templates của document-service), mọi mục trả về có kind = notification_template, và service
+// không có tuyến /admin/document-templates.
+func TestTemplatesServeOnlyNotificationTemplates(t *testing.T) {
+	ts, _ := server(t, nil, &fakeTemplates{})
+	form := `{"code":"mau_don","name":"Mẫu đơn","topic":"case_state","channels":["in_app"],"description":null,"kind":"administrative_form"}`
+	if code, b := doBody(t, ts, "POST", "/api/v1/admin/templates", "admin", form, nil); code != 400 {
+		t.Fatalf("kind administrative_form phải 400: %d %v", code, b)
+	}
+	code, b := doBody(t, ts, "GET", "/api/v1/admin/templates", "recv", "", nil)
+	items, _ := b["data"].([]any)
+	if code != 200 || len(items) == 0 {
+		t.Fatalf("danh sách: %d %v", code, b)
+	}
+	for _, it := range items {
+		if k := it.(map[string]any)["kind"]; k != "notification_template" {
+			t.Fatalf("chỉ mẫu thông báo, được kind %v", k)
+		}
+	}
+	if code, _ := doBody(t, ts, "GET", "/api/v1/admin/document-templates", "recv", "", nil); code != 404 {
+		t.Fatalf("biểu mẫu hành chính không do notification-service phục vụ: %d", code)
+	}
+}

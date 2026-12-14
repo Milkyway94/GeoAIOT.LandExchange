@@ -183,3 +183,14 @@ func byLocation() *igv1.GetIlisParcelSnapshotRequest {
 	return &igv1.GetIlisParcelSnapshotRequest{ParcelKey: &igv1.GetIlisParcelSnapshotRequest_Location{
 		Location: &igv1.IlisParcelLocation{MapSheetNo: "1", ParcelNo: "2", AdminUnitCode: "92TA"}}}
 }
+
+// IlisCertificate.replaced_by_certificate_no (trường 6, task T4.C1): có khi iLIS báo, vắng khi không.
+func TestCertificateReplacedBy(t *testing.T) {
+	if c := certificate(ilis.Certificate{CertificateNo: "GL 000090", Status: "replaced", ReplacedByCertificateNo: "GL 000104"}); c.ReplacedByCertificateNo == nil ||
+		c.GetReplacedByCertificateNo() != "GL 000104" {
+		t.Fatalf("%+v", c)
+	}
+	if c := certificate(ilis.Certificate{CertificateNo: "GL 000080", Status: "replaced"}); c.ReplacedByCertificateNo != nil {
+		t.Fatalf("%+v", c)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -42,6 +43,10 @@ const (
 	MaxTitleRunes   = 300
 	MaxSummaryRunes = 1000
 	MaxReasonRunes  = 1000
+	// MaxAttachmentKeys, MaxAttachmentKeyLen giới hạn attachment_keys của một phiên bản (đề xuất kỹ
+	// thuật của task T4.11 để chặn thân yêu cầu bất thường; lược đồ không đặt giới hạn).
+	MaxAttachmentKeys   = 50
+	MaxAttachmentKeyLen = 512
 )
 
 // SlugPattern: chữ thường không dấu, số, nối bằng gạch ngang.
@@ -103,10 +108,31 @@ func (c Content) Validate() error {
 	return checkText("body", c.Body, 0)
 }
 
-// ValidateReason kiểm lý do thu hồi (chk_nav_withdrawn: không rỗng).
+// ValidateAttachmentKeys kiểm khoá tệp đính kèm (news_article_version.attachment_keys, NewsDraftWrite):
+// mỗi khoá không rỗng, không khoảng trắng hai đầu, không ký tự điều khiển, không trùng nhau.
+func ValidateAttachmentKeys(keys []string) error {
+	if len(keys) > MaxAttachmentKeys {
+		return &FieldError{Field: "attachment_keys", Issue: "quá số tệp đính kèm cho phép"}
+	}
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		switch {
+		case k == "" || strings.TrimSpace(k) != k:
+			return &FieldError{Field: "attachment_keys", Issue: "khoá tệp không được rỗng hay có khoảng trắng hai đầu"}
+		case len(k) > MaxAttachmentKeyLen || strings.IndexFunc(k, unicode.IsControl) >= 0:
+			return &FieldError{Field: "attachment_keys", Issue: "khoá tệp quá dài hoặc chứa ký tự không hợp lệ"}
+		case seen[k]:
+			return &FieldError{Field: "attachment_keys", Issue: "khoá tệp trùng nhau"}
+		}
+		seen[k] = true
+	}
+	return nil
+}
+
+// ValidateReason kiểm lý do thu hồi (chk_nav_withdrawn: không rỗng; NewsWithdrawRequest.reason, QT-NW11).
 //
-// CẦN CHỐT: T4.4-WITHDRAW-REASON-CATALOG — A-21 đòi chọn lý do thu hồi từ danh mục, nhưng
-// WithdrawRequest chỉ có chuỗi reason và chưa có bảng danh mục; tới khi chốt nhận chuỗi tự do.
+// CẦN CHỐT: CC-224 — A-21 đòi chọn lý do thu hồi từ danh mục; danh mục chưa có. Tới khi chốt nhận
+// chuỗi tự do bắt buộc, reason_code luôn vắng (httpapi trả 400 nếu có giá trị).
 func ValidateReason(reason string) error {
 	return checkText("reason", reason, MaxReasonRunes)
 }

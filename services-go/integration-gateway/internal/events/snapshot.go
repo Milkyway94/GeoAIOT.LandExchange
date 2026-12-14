@@ -47,6 +47,8 @@ type SnapshotCertificate struct {
 	CertificateNo     string  `json:"certificate_no"`
 	IssuedDate        *string `json:"issued_date"`
 	Status            string  `json:"status"`
+	// ReplacedByCertificateNo: số giấy mới đã thay giấy này (task T4.C1); null khi iLIS không báo.
+	ReplacedByCertificateNo *string `json:"replaced_by_certificate_no"`
 }
 
 // SnapshotLandUser là chủ sử dụng ở dạng băm và che.
