@@ -31,10 +31,24 @@ def square(lon, lat, area):
     return {"type": "MultiPolygon", "coordinates": [[ring]]}
 
 
+# Mẫu che số định danh chung (docs/09 mục 9.4, T4.C0): giữ MASK_HEAD chữ số đầu và MASK_TAIL chữ số cuối, mỗi chữ
+# số ở giữa thay bằng đúng một "•" (U+2022), độ dài bằng số gốc; số không quá MASK_HEAD + MASK_TAIL chữ số thì che
+# toàn bộ. CẦN CHỐT: mẫu che số định danh (docs/09 mục 9.4, 4 đầu 3 cuối là mặc định của tài liệu).
+MASK_CHAR = "\u2022"
+MASK_HEAD = 4
+MASK_TAIL = 3
+
+
+def mask_national_id(nid):
+    if len(nid) <= MASK_HEAD + MASK_TAIL:
+        return MASK_CHAR * len(nid)
+    return nid[:MASK_HEAD] + MASK_CHAR * (len(nid) - MASK_HEAD - MASK_TAIL) + nid[-MASK_TAIL:]
+
+
 def owner(n, name, share=None, primary=True, kind="citizen"):
     nid = "999%09d" % n
     return {"owner_kind": kind, "full_name": name, "national_id": nid,
-            "national_id_masked": nid[:3] + "******" + nid[-3:],
+            "national_id_masked": mask_national_id(nid),
             "share_ratio": share, "is_primary": primary}
 
 
