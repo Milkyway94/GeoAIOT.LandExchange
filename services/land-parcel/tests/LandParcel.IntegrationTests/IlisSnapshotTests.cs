@@ -290,6 +290,62 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
     }
 
     [Fact]
+    public async Task Replaced_certificate_follows_ilis_and_links_to_its_replacement()
+    {
+        // docs/05 mục 5.2 "Giấy chứng nhận bị thay" (T4.C1, G-21): giấy cũ chuyển replaced theo iLIS, replaced_by_id
+        // trỏ giấy mới cùng thửa; giấy sàn có mà ảnh không nhắc giữ nguyên (ràng buộc 3); không vào sync_error_queue.
+        var payload = Payload(Seed.IlisSnapshotReplaced, null, "Số 25 đường Giả Lập", Seed.NewOwnerHash);
+        payload["parcel"]!["parcel_no"] = "25";
+        payload["source_updated_at"] = "2026-12-06T02:00:00Z";
+        payload["restrictions"] = new JsonArray();
+        payload["land_users"] = new JsonArray();
+        payload["certificates"] = new JsonArray(
+            new JsonObject
+            {
+                ["ilis_certificate_id"] = "GL-ILIS-CERT-25-CU",
+                ["certificate_no"] = "GL-CERT-025-CU",
+                ["issued_date"] = "2014-01-02",
+                ["status"] = "replaced",
+                ["replaced_by_certificate_no"] = "GL-CERT-025-MOI",
+            },
+            new JsonObject
+            {
+                ["ilis_certificate_id"] = "GL-ILIS-CERT-25-MOI",
+                ["certificate_no"] = "GL-CERT-025-MOI",
+                ["issued_date"] = "2026-12-01",
+                ["status"] = "issued",
+            });
+        var evt = Parse(Guid.CreateVersion7(), payload);
+        Assert.Equal("GL-CERT-025-MOI", evt.Certificates[0].ReplacedByCertificateNo);
+        Assert.Null(evt.Certificates[1].ReplacedByCertificateNo);
+
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(evt));
+
+        Assert.Equal("replaced|GL-CERT-025-MOI", await fx.ScalarAsync<string>("""
+            SELECT o.status::text || '|' || n.certificate_no
+              FROM land_parcel.certificate o JOIN land_parcel.certificate n ON n.id = o.replaced_by_id
+             WHERE o.parcel_id = @p AND o.certificate_no = 'GL-CERT-025-CU' AND n.parcel_id = o.parcel_id AND n.status = 'issued'
+            """, ("p", Seed.ParcelSnapshotReplaced)));
+        Assert.Equal("issued|", await fx.ScalarAsync<string>(
+            "SELECT status::text || '|' || coalesce(replaced_by_id::text, '') FROM land_parcel.certificate WHERE parcel_id = @p AND certificate_no = 'GL-CERT-025-KHAC'",
+            ("p", Seed.ParcelSnapshotReplaced)));
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.certificate WHERE parcel_id = @p AND status = 'issued' AND certificate_no <> 'GL-CERT-025-KHAC'",
+            ("p", Seed.ParcelSnapshotReplaced)));
+        Assert.Equal(0L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.sync_error_queue WHERE parcel_id = @p", ("p", Seed.ParcelSnapshotReplaced)));
+
+        // Ảnh sau không còn số giấy mới: giữ liên kết đã ghi, không đoán, không xoá.
+        payload["source_updated_at"] = "2026-12-07T02:00:00Z";
+        payload["certificates"]!.AsArray().RemoveAt(1);
+        payload["certificates"]![0]!["replaced_by_certificate_no"] = null;
+        await HandleAsync(Parse(Guid.CreateVersion7(), payload));
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.certificate WHERE parcel_id = @p AND certificate_no = 'GL-CERT-025-CU' AND replaced_by_id IS NOT NULL",
+            ("p", Seed.ParcelSnapshotReplaced)));
+    }
+
+    [Fact]
     public async Task Snapshot_with_plus_seven_offsets_is_stored_as_utc()
     {
         // T3.16: iLIS gửi mốc thời gian độ lệch +07:00; Npgsql chỉ ghi timestamptz độ lệch 0. Trước đây sự kiện

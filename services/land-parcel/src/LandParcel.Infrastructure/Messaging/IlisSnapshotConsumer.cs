@@ -79,7 +79,7 @@ public sealed partial class IlisSnapshotConsumer(
                 snapshotParcel,
                 [.. p.GetProperty("certificates").EnumerateArray().Select(c => new IlisSnapshotCertificate(
                     OptionalString(c, "ilis_certificate_id"), RequiredString(c, "certificate_no"), OptionalDate(c, "issued_date"),
-                    Enum<CertificateStatus>(c, "status")))],
+                    Enum<CertificateStatus>(c, "status"), OptionalString(c, "replaced_by_certificate_no")))],
                 [.. p.GetProperty("land_users").EnumerateArray().Select(u => new IlisSnapshotLandUser(
                     Enum<PartyKind>(u, "owner_kind"), OptionalString(u, "owner_ref_hash")?.ToLowerInvariant(), OptionalString(u, "owner_ref_masked"),
                     RequiredString(u, "owner_name_masked", allowEmpty: true), OptionalDecimal(u, "share_ratio")))],

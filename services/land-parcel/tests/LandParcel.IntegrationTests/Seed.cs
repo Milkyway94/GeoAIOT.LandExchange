@@ -38,6 +38,10 @@ internal static class Seed
     public static readonly Guid ParcelSnapshotUtc7 = Guid.Parse("0195f000-0000-7000-8000-000000000024");
     public const string IlisSnapshotUtc7 = "GL-ILIS-024";
 
+    // Giấy chứng nhận bị thay (T4.13, G-21): thửa có sẵn một giấy issued, ảnh iLIS báo giấy đó replaced.
+    public static readonly Guid ParcelSnapshotReplaced = Guid.Parse("0195f000-0000-7000-8000-000000000025");
+    public const string IlisSnapshotReplaced = "GL-ILIS-025";
+
     // Quyết định xử lý lỗi đồng bộ (sync.error_resolved) và SetParcelCaseHold (giả lập).
     public static readonly Guid ParcelResolveOwner = Guid.Parse("0195f000-0000-7000-8000-000000000051");
     public static readonly Guid ParcelResolveArea = Guid.Parse("0195f000-0000-7000-8000-000000000052");
@@ -123,7 +127,12 @@ internal static class Seed
           ('0195f000-0000-7000-8000-000000000023', 'GL-TA-023', 'GL-ILIS-023', '30', '23', '92TA', 'Số 23 đường Giả Lập', 'confirmed',
             'ODT', 120.00, 120.00, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
           ('0195f000-0000-7000-8000-000000000024', 'GL-TA-024', 'GL-ILIS-024', '30', '24', '92TA', 'Số 24 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
+          ('0195f000-0000-7000-8000-000000000025', 'GL-TA-025', 'GL-ILIS-025', '30', '25', '92TA', 'Số 25 đường Giả Lập', 'confirmed',
             'ODT', 100.40, 100.40, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z');
+        INSERT INTO land_parcel.certificate (parcel_id, certificate_no, issued_date, status, ilis_certificate_id) VALUES
+          ('0195f000-0000-7000-8000-000000000025', 'GL-CERT-025-CU', '2014-01-02', 'issued', 'GL-ILIS-CERT-25-CU'),
+          ('0195f000-0000-7000-8000-000000000025', 'GL-CERT-025-KHAC', '2010-01-02', 'issued', NULL);
         INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_hash, national_id_masked, is_primary, match_status) VALUES
           ('0195f000-0000-7000-8000-000000000021', 'citizen', 'Lê Văn Cũ Giả Lập', decode('1111111111111111111111111111111111111111111111111111111111111111', 'hex'), '0920•••••021', true, 'matched'),
           ('0195f000-0000-7000-8000-000000000022', 'citizen', 'Phạm Thị Giả Lập', decode('3333333333333333333333333333333333333333333333333333333333333333', 'hex'), '0920•••••022', true, 'matched');

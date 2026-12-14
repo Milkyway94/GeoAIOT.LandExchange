@@ -87,6 +87,8 @@ public static class Program
         app.MapDocumentEndpoints();
         app.MapSigningEndpoints();
         app.MapRetentionEndpoints();
+        app.MapLegalHoldEndpoints();
+        app.MapTemplateEndpoints();
         app.MapGrpcService<DocumentGrpcService>();
         return app;
     }

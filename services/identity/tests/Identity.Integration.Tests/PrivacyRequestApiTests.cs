@@ -238,16 +238,20 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
             "SELECT action_code::text FROM identity.data_subject_request_action WHERE id = @a AND audit_log_id = @l",
             ("a", actionId), ("l", Guid.Parse(audit["aggregate_id"]!.GetValue<string>()))))?.ToString());
 
-        // Đã trả lời thì không trả lời, phân công, từ chối lại (details already_closed; xem báo cáo T4.9 về mã 422).
+        // Đã đóng thì không trả lời, phân công, từ chối lại: 422 PRIVACY_REQUEST_INVALID_TRANSITION, status/already_closed (QT-PR12, T4.C1).
         using (var again = await RespondAsync(TestData.LeaderA, id))
         {
-            Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
-            Assert.Contains("already_closed", await again.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            AssertInvalidTransition(again.StatusCode, await again.Content.ReadAsStringAsync(Ct), "status", "already_closed");
         }
 
         using (var reassign = await AssignAsync(id, TestData.VerifierA.Id))
         {
-            Assert.Contains("already_closed", await reassign.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            AssertInvalidTransition(reassign.StatusCode, await reassign.Content.ReadAsStringAsync(Ct), "status", "already_closed");
+        }
+
+        using (var refuseAgain = await RefuseAsync(TestData.LeaderA, id, "Căn cứ giả lập"))
+        {
+            AssertInvalidTransition(refuseAgain.StatusCode, await refuseAgain.Content.ReadAsStringAsync(Ct), "status", "already_closed");
         }
 
         using var own = await app.SendAsync(HttpMethod.Get, $"/api/v1/me/privacy-requests/{id}", citizen);
@@ -264,8 +268,7 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
 
         using (var refuseAccess = await RefuseAsync(TestData.LeaderA, id, "Căn cứ giả lập"))
         {
-            Assert.Equal(HttpStatusCode.BadRequest, refuseAccess.StatusCode);
-            Assert.Contains("refuse_only_deletion", await refuseAccess.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            AssertInvalidTransition(refuseAccess.StatusCode, await refuseAccess.Content.ReadAsStringAsync(Ct), "request_type", "refuse_only_deletion");
         }
 
         using (var notYours = await RespondAsync(TestData.VerifierA, id))
@@ -369,8 +372,7 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
         {
             using var rejected = await SubmitAsync(citizen, Create("access", relatedCase: bad), NewKey());
             var text = await rejected.Content.ReadAsStringAsync(Ct);
-            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-            Assert.Equal("related_case_id", JsonNode.Parse(text)!["error"]!["details"]![0]!["field"]!.GetValue<string>());
+            AssertInvalidTransition(rejected.StatusCode, text, "related_case_id", "related_case_not_accessible");
         }
 
         var unreachable = Guid.CreateVersion7();
@@ -575,5 +577,15 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
             ("id", id), ("code", "YC-CTDL-GL-" + id.ToString("N")), ("c", citizenId), ("u", TestData.WardA1));
 #pragma warning restore CA2100
         return id;
+    }
+
+    /// <summary>422 PRIVACY_REQUEST_INVALID_TRANSITION, details[0] {field, issue} (docs/04 QT-PR12, QT-PR14; T4.C1).</summary>
+    private static void AssertInvalidTransition(HttpStatusCode status, string body, string field, string issue)
+    {
+        Assert.True(status == HttpStatusCode.UnprocessableEntity, $"{(int)status}: {body}");
+        OpenApiContract.AssertError(body, "PRIVACY_REQUEST_INVALID_TRANSITION");
+        var detail = JsonNode.Parse(body)!["error"]!["details"]![0]!;
+        Assert.Equal(field, detail["field"]!.GetValue<string>());
+        Assert.Equal(issue, detail["issue"]!.GetValue<string>());
     }
 }

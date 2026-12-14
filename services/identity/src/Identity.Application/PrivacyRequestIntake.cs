@@ -84,7 +84,7 @@ public sealed class PrivacyRequestIntakeService(
     /// QT-PR14: hồ sơ liên quan phải tồn tại và công dân là người lập hoặc một bên, kiểm bằng gRPC
     /// CaseAccessService.GetCaseAccessContext. Không có và không liên quan trả cùng một lỗi (không lộ hồ sơ của người
     /// khác có tồn tại hay không). Không gọi được transaction-service thì INTEGRATION_UNAVAILABLE, không ghi gì.
-    /// Cần sửa hợp đồng: QT-PR14 ghi 422 nhưng docs/04 mục 1.5 chưa có mã 422 cho trường hợp này; tạm VALIDATION_FAILED.
+    /// Lỗi là 422 PRIVACY_REQUEST_INVALID_TRANSITION, issue related_case_not_accessible (QT-PR14, T4.C1).
     /// </summary>
     private async Task<Guid?> CheckRelatedCaseAsync(CitizenPrincipal principal, Guid? relatedCaseId, CancellationToken cancellationToken)
     {
@@ -96,7 +96,7 @@ public sealed class PrivacyRequestIntakeService(
         var found = await cases.FindAsync(caseId, cancellationToken).ConfigureAwait(false);
         if (found is null || !found.Involves(principal.Citizen.Id))
         {
-            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("related_case_id", "not_accessible")]);
+            throw new GdddException(ErrorCodes.PrivacyRequestInvalidTransition, details: [new ErrorDetail("related_case_id", "related_case_not_accessible")]);
         }
 
         return caseId;

@@ -48,6 +48,11 @@ public sealed class WithdrawCaseDocumentHandler(
         var document = found.Count == 1 && found[0].CaseId == command.CaseId
             ? found[0]
             : throw new GdddException(ErrorCodes.NotFound);
+        if (document.IsDestroyed && !document.IsWithdrawn)
+        {
+            // QT-RT11: thao tác trên tệp đã tiêu huỷ trả 410 DOCUMENT_DESTROYED, trước kiểm trạng thái hồ sơ.
+            throw new GdddException(ErrorCodes.DocumentDestroyed);
+        }
 
         if (!DocumentRules.AcceptsUpload(caseAccess!.State))
         {

@@ -251,6 +251,12 @@ public sealed class DocumentGrpcService(
             message.WithdrawnAt = Timestamp.FromDateTimeOffset(withdrawnAt);
         }
 
+        if (d.DestroyedAt is { } destroyedAt)
+        {
+            // QT-RT11: dòng vẫn trả để giữ dấu vết; bên gọi không xin đường tải cho giấy tờ này.
+            message.DestroyedAt = Timestamp.FromDateTimeOffset(destroyedAt);
+        }
+
         return message;
     }
 

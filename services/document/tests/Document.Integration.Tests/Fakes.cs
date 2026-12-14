@@ -44,6 +44,17 @@ public sealed class FakeCaseAccessClient : CaseAccessService.CaseAccessServiceCl
 
     public void SetState(Guid caseId, CaseState state) => _cases[caseId.ToString("D")].State = state;
 
+    /// <summary>Mốc hoàn tất, ban hành quyết định (T4.C1, QT-RT8).</summary>
+    public void SetFacts(Guid caseId, DateTimeOffset? completedAt, DateTimeOffset? decisionIssuedAt)
+    {
+        var response = _cases[caseId.ToString("D")];
+        response.CompletedAt = completedAt is { } c ? Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(c) : null;
+        response.DecisionIssuedAt = decisionIssuedAt is { } d ? Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(d) : null;
+    }
+
+    /// <summary>Đổi phường, xã của hồ sơ giả lập.</summary>
+    public void SetWard(Guid caseId, string ward) => _cases[caseId.ToString("D")].AdminUnitCode = ward;
+
     /// <summary>Thêm một bên trực tiếp (không uỷ quyền) vào hồ sơ giả lập.</summary>
     public void AddParty(Guid caseId, Guid citizen) =>
         _cases[caseId.ToString("D")].Parties.Add(new CasePartyRef { Id = Guid.CreateVersion7().ToString("D"), CitizenId = citizen.ToString("D") });
@@ -161,7 +172,11 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
 
         if (request.OfficerId == TestData.Verifier.ToString("D"))
         {
-            return Context(TestData.Verifier, "verification_officer", canViewContent: true);
+            // T4.13: cán bộ thẩm định có retention.read, template.read (docs/04 mục 3.19, 3.22).
+            var verifier = Context(TestData.Verifier, "verification_officer", canViewContent: true);
+            verifier.PermissionCodes.Add("retention.read");
+            verifier.PermissionCodes.Add("template.read");
+            return verifier;
         }
 
         if (request.OfficerId == TestData.Receiver.ToString("D"))

@@ -27,9 +27,11 @@ public sealed class T43RetentionDomainTests
     }
 
     [Fact]
-    public void Permanent_policy_never_allows_destruction_and_forces_archive()
+    public void Permanent_policy_never_allows_destruction_and_requires_archive()
     {
-        var policy = Policy(months: null, permanent: true, action: RetentionExpiryAction.Review);
+        Assert.Equal("action_on_expiry", Assert.Throws<GdddException>(() =>
+            Policy(months: null, permanent: true, action: RetentionExpiryAction.Review)).Details![0].Field);
+        var policy = Policy(months: null, permanent: true, action: RetentionExpiryAction.Archive);
         Assert.Equal(RetentionExpiryAction.Archive, policy.ActionOnExpiry);
         Assert.False(policy.AllowsDestruction);
         Assert.Null(policy.ExpiryFor(Today));
@@ -69,45 +71,72 @@ public sealed class T43RetentionDomainTests
         due.ConfirmDestruction(policy, Leader, " QĐ-02 ", "Lý do", Today, Now);
         Assert.Equal(RetentionDueStatus.Confirmed, due.Status);
         Assert.Equal("QĐ-02", due.DecisionDocumentNo);
-        Assert.Equal("already_confirmed", Assert.Throws<GdddException>(() => due.ConfirmDestruction(policy, Leader, "QĐ", "Lý do", Today, Now)).Details![0].Issue);
+        Assert.Equal("already_decided", Assert.Throws<GdddException>(() => due.ConfirmDestruction(policy, Leader, "QĐ", "Lý do", Today, Now)).Details![0].Issue);
         due.MarkDestroyed(Now);
         Assert.Equal(RetentionDueStatus.Destroyed, due.Status);
         Assert.Throws<InvalidOperationException>(() => due.MarkDestroyed(Now));
     }
 
+    private static RetentionPolicyWrite Write(string basis, DateOnly from, bool permanent = false, int? months = 6, DateOnly? to = null) =>
+        new("Nhóm giả lập", "nhom", months, permanent, RetentionStartEvent.RecordCreated,
+            permanent ? RetentionExpiryAction.Archive : RetentionExpiryAction.Destroy, basis, from, to);
+
     [Fact]
-    public void Revision_requires_legal_basis_and_is_not_retroactive()
+    public void Revision_requires_legal_basis_is_not_retroactive_and_replaces_whole_row()
     {
         var policy = Policy();
         var officer = Guid.CreateVersion7();
         Assert.Equal("legal_basis", Assert.Throws<GdddException>(() =>
-            policy.Revise(new RetentionPolicyRevision("nhom", 6, false, " ", Today), officer, Today, policy.Version)).Details![0].Field);
+            policy.Revise(Write(" ", Today), officer, Today, policy.Version)).Details![0].Field);
         Assert.Equal("retroactive", Assert.Throws<GdddException>(() =>
-            policy.Revise(new RetentionPolicyRevision("nhom", 6, false, "Căn cứ", Today.AddDays(-1)), officer, Today, policy.Version)).Details![0].Issue);
+            policy.Revise(Write("Căn cứ", Today.AddDays(-1)), officer, Today, policy.Version)).Details![0].Issue);
         Assert.Equal(ErrorCodes.ConflictStaleVersion, Assert.Throws<GdddException>(() =>
-            policy.Revise(new RetentionPolicyRevision("nhom", 6, false, "Căn cứ", Today), officer, Today, policy.Version + 1)).Code);
+            policy.Revise(Write("Căn cứ", Today), officer, Today, policy.Version + 1)).Code);
         Assert.Equal("retention_months", Assert.Throws<GdddException>(() =>
-            policy.Revise(new RetentionPolicyRevision("nhom", 6, true, "Căn cứ", Today), officer, Today, policy.Version)).Details![0].Field);
+            policy.Revise(Write("Căn cứ", Today, permanent: true), officer, Today, policy.Version)).Details![0].Field);
+        Assert.Equal("effective_to", Assert.Throws<GdddException>(() =>
+            policy.Revise(Write("Căn cứ", Today, to: Today), officer, Today, policy.Version)).Details![0].Field);
 
-        policy.Revise(new RetentionPolicyRevision("nhom", 6, false, "Căn cứ mới", Today), officer, Today, policy.Version);
+        policy.Revise(Write("Căn cứ mới", Today, to: Today.AddYears(1)), officer, Today, policy.Version);
         Assert.Equal(2, policy.Version);
+        Assert.Equal("Nhóm giả lập", policy.Name);
+        Assert.Equal(Today.AddYears(1), policy.EffectiveTo);
         Assert.Equal(officer, policy.UpdatedBy);
         Assert.False(policy.AppliesTo(Today.AddDays(-1)));
         Assert.True(policy.AppliesTo(Today));
+        Assert.False(policy.AppliesTo(Today.AddYears(1)));
+    }
+
+    [Theory]
+    [InlineData(null, "required")]
+    [InlineData("Ma_Hoa", "invalid_value")]
+    [InlineData("1abc", "invalid_value")]
+    public void Created_policy_code_must_be_snake_case(string? code, string issue)
+    {
+        var ex = Assert.Throws<GdddException>(() => RetentionPolicy.Create(code, Write("Căn cứ", Today), Leader));
+        Assert.Equal("code", ex.Details![0].Field);
+        Assert.Equal(issue, ex.Details![0].Issue);
     }
 
     [Fact]
-    public void Start_date_for_case_events_waits_for_closed_case_and_never_precedes_observation()
+    public void Start_date_comes_from_case_facts_in_vietnam_time()
     {
-        var doc = new RetentionCandidate(Guid.CreateVersion7(), Guid.CreateVersion7(), "x", 1, new DateTimeOffset(2025, 12, 31, 18, 0, 0, TimeSpan.Zero));
-        CaseAccess Access(CaseState state) => new(doc.CaseId, "HS-GIA-LAP", CaseType.Transfer, state, "99001", null, []);
-        var created = RetentionPolicy.Create("a", "a", "g", 12, false, RetentionStartEvent.RecordCreated, RetentionExpiryAction.Destroy, "c", new DateOnly(2000, 1, 1));
-        var completed = RetentionPolicy.Create("b", "b", "g", 12, false, RetentionStartEvent.CaseCompleted, RetentionExpiryAction.Destroy, "c", new DateOnly(2000, 1, 1));
+        var doc = new RetentionCandidate(Guid.CreateVersion7(), Guid.CreateVersion7(), "x", 1, new DateTimeOffset(2025, 12, 31, 18, 0, 0, TimeSpan.Zero), "a");
+        CaseAccess Access(DateTimeOffset? completedAt = null, DateTimeOffset? decidedAt = null) =>
+            new(doc.CaseId, "HS-GIA-LAP", CaseType.Transfer, CaseState.Completed, "99001", null, [], completedAt, decidedAt);
+        RetentionPolicy P(RetentionStartEvent start) =>
+            RetentionPolicy.Create("a", "a", "g", 12, false, start, RetentionExpiryAction.Destroy, "c", new DateOnly(2000, 1, 1));
 
         // 18 giờ UTC ngày 31/12 là 01 giờ ngày 01/01 giờ Việt Nam.
-        Assert.Equal(new DateOnly(2026, 1, 1), RetentionCommands.StartDate(created, doc, Access(CaseState.Verifying), Today));
-        Assert.Null(RetentionCommands.StartDate(completed, doc, Access(CaseState.Verifying), Today));
-        Assert.Equal(Today, RetentionCommands.StartDate(completed, doc, Access(CaseState.Completed), Today));
+        Assert.Equal(new DateOnly(2026, 1, 1), RetentionCommands.StartDate(P(RetentionStartEvent.RecordCreated), doc, Access()));
+        Assert.Equal(new DateOnly(2026, 12, 31), RetentionCommands.StartDate(P(RetentionStartEvent.FiscalYearEnd), doc, Access()));
+        // Mốc hồ sơ vắng (chưa hoàn tất, chưa có quyết định): chưa lập mục (QT-RT8), kể cả khi trạng thái đã completed.
+        Assert.Null(RetentionCommands.StartDate(P(RetentionStartEvent.CaseCompleted), doc, Access()));
+        Assert.Null(RetentionCommands.StartDate(P(RetentionStartEvent.DecisionIssued), doc, Access()));
+        var completed = new DateTimeOffset(2026, 3, 1, 20, 0, 0, TimeSpan.Zero);
+        var decided = new DateTimeOffset(2026, 2, 10, 2, 0, 0, TimeSpan.Zero);
+        Assert.Equal(new DateOnly(2026, 3, 2), RetentionCommands.StartDate(P(RetentionStartEvent.CaseCompleted), doc, Access(completed, decided)));
+        Assert.Equal(new DateOnly(2026, 2, 10), RetentionCommands.StartDate(P(RetentionStartEvent.DecisionIssued), doc, Access(completed, decided)));
     }
 
     [Fact]

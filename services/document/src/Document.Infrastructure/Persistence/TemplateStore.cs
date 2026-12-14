@@ -1,3 +1,4 @@
+using Gddd.Document.Application;
 using Gddd.Document.Application.Templates;
 using Gddd.Document.Domain;
 using Gddd.Errors;
@@ -10,6 +11,16 @@ namespace Gddd.Document.Infrastructure.Persistence;
 /// <summary>Hiện thực <see cref="ITemplateStore"/> trên <see cref="DocumentDbContext"/>.</summary>
 public sealed class TemplateStore(DocumentDbContext db) : ITemplateStore
 {
+    /// <inheritdoc />
+    public async Task<PageResult<DocumentTemplate>> ListFormsAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        var query = db.DocumentTemplates.AsNoTracking().Where(t => t.Kind == DocumentTemplateKind.AdministrativeForm);
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderBy(t => t.Code).Skip(page.Skip).Take(page.PageSize).ToListAsync(cancellationToken);
+        return new PageResult<DocumentTemplate>(items, total);
+    }
+
     /// <inheritdoc />
     public Task<DocumentTemplate?> FindTemplateAsync(string code, CancellationToken cancellationToken) =>
         db.DocumentTemplates.FirstOrDefaultAsync(t => t.Code == code, cancellationToken);
