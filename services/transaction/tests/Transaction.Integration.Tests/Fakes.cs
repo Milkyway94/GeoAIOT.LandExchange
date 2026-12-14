@@ -41,6 +41,21 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     /// <summary>Cán bộ có verification_officer và unit_leader (AC-060: duyệt thường ghi verification_officer, duyệt cấp hai unit_leader).</summary>
     public static readonly Guid VerifierLeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a6");
 
+    /// <summary>Lãnh đạo đơn vị Tân An có nhóm quyền tài chính (docs/06 mục 2.3; task T3.2).</summary>
+    public static readonly Guid FinanceLeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000b1");
+
+    /// <summary>Lãnh đạo đơn vị Ninh Kiều có nhóm quyền tài chính: kiểm phạm vi địa bàn.</summary>
+    public static readonly Guid FinanceLeaderNk = Guid.Parse("0195f100-0000-7000-8000-0000000000b2");
+
+    /// <summary>Cán bộ xác thực Tân An chỉ có quyền xem tiền cọc (không ghi nhận giải ngân, hoàn trả).</summary>
+    public static readonly Guid EscrowReaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000b3");
+
+    /// <summary>Mã quyền nhóm tài chính (docs/06 mục 2.3), DỮ LIỆU GIẢ LẬP cho kiểm thử.</summary>
+    public static readonly string[] FinancePermissions =
+    [
+        "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
+    ];
+
     /// <summary>Cán bộ hai vai trò mà identity-service chưa trả permission_codes theo vai trò (bản trước T2.C10).</summary>
     public static readonly Guid OfficerTaLegacyIdentity = Guid.Parse("0195f100-0000-7000-8000-0000000000a7");
 
@@ -55,11 +70,13 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [
             "case.list", "case.read", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
             "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+            "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read",
         ],
         ["unit_leader"] =
         [
             "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.approve.dual",
             "case.reject", "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+            "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
         ],
         ["system_admin"] = ["officer.manage", "system_setting.update"],
     };
@@ -78,6 +95,10 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [VerifierLeaderTa] = Build(VerifierLeaderTa, ["verification_officer", "unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [OfficerTaLegacyIdentity] = Build(OfficerTaLegacyIdentity, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer], legacyIdentity: true),
+
+        [FinanceLeaderTa] = Build(FinanceLeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual", .. FinancePermissions], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [FinanceLeaderNk] = Build(FinanceLeaderNk, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual", .. FinancePermissions], [Seed.UnitNk], [Gddd.Common.V1.CaseType.Transfer]),
+        [EscrowReaderTa] = Build(EscrowReaderTa, ["verification_officer"], [.. OfficerPermissions, "escrow.read", "treasury.reconcile.read"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
 
         // Quản trị hệ thống: toàn thành phố nhưng không có case.list, không đọc nội dung hồ sơ (ràng buộc 9).
         [SystemAdmin] = Build(SystemAdmin, ["system_admin"], ["officer.manage", "system_setting.update"], [], [], cityWide: true, content: false),
@@ -360,5 +381,44 @@ public sealed class FakeSignatures : ISignatureVerifier
         return Task.FromResult(signature.SignatureId.StartsWith(InvalidPrefix, StringComparison.Ordinal)
             ? new SignatureCheck(false, "certificate_revoked")
             : new SignatureCheck(true, null));
+    }
+}
+
+/// <summary>
+/// Giả lập cổng thanh toán qua integration-gateway (CHỜ HỢP ĐỒNG, task T3.2): trả đường chuyển giả lập, ghi lại yêu cầu.
+/// </summary>
+public sealed class FakePaymentGateway : IPaymentGateway
+{
+    public ConcurrentQueue<GatewayPaymentRequest> Requests { get; } = new();
+
+    public Task<GatewayPaymentSession> CreatePaymentAsync(GatewayPaymentRequest request, CancellationToken cancellationToken)
+    {
+        Requests.Enqueue(request);
+        return Task.FromResult(new GatewayPaymentSession("https://thanhtoan.gia-lap.invalid/pay/" + request.PaymentTransactionId.ToString("N"), "dvcqg-gia-lap", null));
+    }
+}
+
+/// <summary>Giả lập sao kê Kho bạc qua integration-gateway (CHỜ HỢP ĐỒNG, task T3.2). DỮ LIỆU GIẢ LẬP.</summary>
+public sealed class FakeTreasury : ITreasuryStatementSource
+{
+    public ConcurrentBag<TreasuryStatementLine> Lines { get; } = [];
+
+    public Task<IReadOnlyList<TreasuryStatementLine>> ListAsync(DateTimeOffset windowStart, DateTimeOffset windowEnd, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<TreasuryStatementLine>>([.. Lines.Where(l => l.OccurredAt >= windowStart && l.OccurredAt <= windowEnd)]);
+
+    public TreasuryStatementLine Credit(string memo, long amount, string? treasuryRef = null)
+    {
+        var at = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var line = new TreasuryStatementLine(treasuryRef ?? "KB-GL-" + Guid.NewGuid().ToString("N")[..12], "GL-ACC", "credit", amount, memo, DateOnly.FromDateTime(at.UtcDateTime), at);
+        Lines.Add(line);
+        return line;
+    }
+
+    public TreasuryStatementLine Debit(string treasuryRef, long amount)
+    {
+        var at = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var line = new TreasuryStatementLine(treasuryRef, "GL-HOLD", "debit", amount, null, DateOnly.FromDateTime(at.UtcDateTime), at);
+        Lines.Add(line);
+        return line;
     }
 }

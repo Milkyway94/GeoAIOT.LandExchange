@@ -177,6 +177,17 @@ public sealed partial class CaseTimersService(IServiceScopeFactory scopeFactory,
             {
                 LogFailed(logger, ex, "sla_breach");
             }
+
+            try
+            {
+                // BR-042: quá hạn giữ cọc chỉ cảnh báo (overdue), không tự giải ngân, không tự hoàn trả.
+                await using var scope = SystemScopes.Create(scopeFactory, ProcessName);
+                await scope.ServiceProvider.GetRequiredService<EscrowCommands>().MarkOverdueAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogFailed(logger, ex, "escrow_overdue");
+            }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

@@ -50,6 +50,15 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeSignatures Signatures { get; } = new();
 
+    public FakePaymentGateway Gateway { get; } = new();
+
+    public FakeTreasury Treasury { get; } = new();
+
+    /// <summary>Tài khoản Kho bạc giả lập (DỮ LIỆU GIẢ LẬP, không phải số tài khoản thật; CC-15 chưa chốt).</summary>
+    public const string RevenueAccount = "GL-7111-0000-0001";
+
+    public const string HoldingAccount = "GL-3761-0000-4417";
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string ServiceConnectionString { get; private set; } = string.Empty;
@@ -72,6 +81,9 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Consumers:Enabled", "false");
         builder.UseSetting("Gddd:Pii:NationalIdPepper", "pepper-chi-dung-cho-kiem-thu");
         builder.UseSetting("Observability:UseOtlpExporter", "false");
+        builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
+        builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
+        builder.UseSetting("Finance:ChangeRegistrationFeeVnd", "350000");
         foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity" })
         {
             builder.UseSetting("Services:" + name, "http://" + name.ToLowerInvariant() + ".invalid");
@@ -102,6 +114,10 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IAnchorStatusSource>(Anchors);
             services.RemoveAll<ISignatureVerifier>();
             services.AddSingleton<ISignatureVerifier>(Signatures);
+            services.RemoveAll<IPaymentGateway>();
+            services.AddSingleton<IPaymentGateway>(Gateway);
+            services.RemoveAll<ITreasuryStatementSource>();
+            services.AddSingleton<ITreasuryStatementSource>(Treasury);
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>

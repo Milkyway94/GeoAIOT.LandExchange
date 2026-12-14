@@ -46,6 +46,7 @@ app.MapGet("/readyz", async (IServiceScopeFactory scopes, CancellationToken ct) 
 
 app.MapCitizenEndpoints();
 app.MapOfficerEndpoints();
+app.MapFinanceEndpoints();
 app.MapPublicEndpoints();
 app.MapGrpcService<CaseAccessGrpcService>();
 app.MapGrpcService<SettingGrpcService>();

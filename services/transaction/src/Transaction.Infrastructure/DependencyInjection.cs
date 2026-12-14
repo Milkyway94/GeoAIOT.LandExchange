@@ -45,6 +45,13 @@ public static class DependencyInjection
         services.AddScoped<CatalogQueries>();
         services.AddScoped<PublicQueries>();
         services.AddScoped<SignatureGate>();
+        services.Configure<FinanceOptions>(configuration.GetSection(FinanceOptions.SectionName));
+        services.AddScoped<FinanceRecorder>();
+        services.AddScoped<FinanceQueries>();
+        services.AddScoped<PaymentCommands>();
+        services.AddScoped<EscrowCommands>();
+        services.AddScoped<ReconciliationService>();
+        services.AddScoped<CaseStepCommands>();
         services.AddScoped<ISystemScope, SystemScope>();
         services.TryAddSingleton<INationalIdHasher, NationalIdHasher>();
 
@@ -69,6 +76,9 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
         services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
+        // Cổng thanh toán, sao kê Kho bạc: integration-gateway chưa có RPC trong contracts/proto (báo cáo T3.2).
+        services.TryAddScoped<IPaymentGateway, PendingContractPaymentGateway>();
+        services.TryAddScoped<ITreasuryStatementSource, PendingContractTreasurySource>();
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
         // CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.
@@ -85,6 +95,7 @@ public static class DependencyInjection
         services.AddSingleton<SessionRevokedProcessor>();
         services.AddHostedService<SessionRevokedConsumer>();
         services.AddHostedService<CaseTimersService>();
+        services.AddHostedService<TreasuryReconcileScheduler>();
 
         // Phân vùng tháng của listing_view: khi khởi động và mỗi ngày (docs/10 mục 10.6).
         services.Configure<PartitionOptions>(configuration.GetSection(PartitionOptions.SectionName));
@@ -112,6 +123,15 @@ public static class DependencyInjection
         o.MapEnum<RiskFlagCode>("risk_flag_code", "transaction");
         o.MapEnum<RiskFlagStatus>("risk_flag_status", "transaction");
         o.MapEnum<ListingStatus>("listing_status", "transaction");
+        o.MapEnum<FeeType>("fee_type", "transaction");
+        o.MapEnum<FeePayerRole>("fee_payer_role", "transaction");
+        o.MapEnum<FeeStatus>("fee_status", "transaction");
+        o.MapEnum<PaymentMethod>("payment_method", "transaction");
+        o.MapEnum<PaymentOrderStatus>("payment_order_status", "transaction");
+        o.MapEnum<PaymentTxnStatus>("payment_txn_status", "transaction");
+        o.MapEnum<EscrowStatus>("escrow_status", "transaction");
+        o.MapEnum<EscrowMovementType>("escrow_movement_type", "transaction");
+        o.MapEnum<ReconciliationStatus>("reconciliation_status", "transaction");
     }
 
     private static Uri Require(Uri? value, string name) =>

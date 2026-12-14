@@ -26,6 +26,9 @@ public sealed record CaseSettings
     /// <summary>supplement_response_days (ngày lịch).</summary>
     public int SupplementResponseDays { get; init; } = 15;
 
+    /// <summary>escrow_hold_days (ngày lịch, docs/01 mục 7.1).</summary>
+    public int EscrowHoldDays { get; init; } = 30;
+
     /// <summary>appeal_window_days.</summary>
     public int AppealWindowDays { get; init; } = 30;
 
@@ -69,7 +72,7 @@ public sealed record CaseSettings
         string[] keys =
         [
             "sla_step2_receive_days", "sla_step3_verify_days", "sla_step4_publish_days", "sla_step7_register_days",
-            "supplement_response_days", "appeal_window_days", "working_calendar", "two_level_approval_vnd",
+            "supplement_response_days", "escrow_hold_days", "appeal_window_days", "working_calendar", "two_level_approval_vnd",
             "price_underreport_pct", "quick_resale_months", "land_accumulation_parcels_12m", "article55_enabled_conditions", "block_submit_when_article55_failed",
             "auto_suspend_on_restriction", "case_code_province_prefix", "anchor_immediate", "officer_case_load_limit",
         ];
@@ -82,6 +85,7 @@ public sealed record CaseSettings
             PublishDays = Int(rows, "sla_step4_publish_days", d.PublishDays),
             RegisterDays = Int(rows, "sla_step7_register_days", d.RegisterDays),
             SupplementResponseDays = Int(rows, "supplement_response_days", d.SupplementResponseDays),
+            EscrowHoldDays = Int(rows, "escrow_hold_days", d.EscrowHoldDays),
             AppealWindowDays = Int(rows, "appeal_window_days", d.AppealWindowDays),
             Calendar = WorkingCalendar.Parse(rows.GetValueOrDefault("working_calendar")),
             TwoLevelApprovalVnd = (long)Dec(rows, "two_level_approval_vnd", d.TwoLevelApprovalVnd),
