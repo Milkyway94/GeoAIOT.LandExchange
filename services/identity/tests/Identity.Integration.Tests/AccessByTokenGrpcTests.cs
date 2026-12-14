@@ -89,6 +89,14 @@ public sealed class AccessByTokenGrpcTests(IdentityAppFixture app)
         Assert.Equal(expectedId.ToString("D"), resolved.CitizenId);
         Assert.Equal(AccountStatus.Active, resolved.AccountStatus);
         Assert.False(resolved.HasRepresentedOrganizationId);
+        // T3.C3 (proto trường 5, 6): họ tên và số định danh đã che từ dữ liệu VNeID đã lưu; không có số rõ.
+        Assert.True(resolved.HasFullName);
+        Assert.Equal("Nguyễn Văn Giả Lập", resolved.FullName);
+        Assert.True(resolved.HasNationalIdMasked);
+        var storedMasked = (string)(await app.ScalarAsync("SELECT national_id_masked FROM identity.citizen WHERE vneid_subject_id = @s", ("s", subject)))!;
+        Assert.Equal(storedMasked, resolved.NationalIdMasked);
+        Assert.DoesNotContain("092088800001", resolved.NationalIdMasked, StringComparison.Ordinal);
+        Assert.Equal(Identity.Domain.Masking.NationalId("092088800001"), resolved.NationalIdMasked);
 
         var unknown = await Assert.ThrowsAsync<RpcException>(async () =>
             await Client.ResolveCitizenBySubjectAsync(new ResolveCitizenBySubjectRequest { VneidSubjectId = "vneid-khong-co" }, cancellationToken: ct));

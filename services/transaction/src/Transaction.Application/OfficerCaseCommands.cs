@@ -270,8 +270,16 @@ public sealed class OfficerCaseCommands(
     /// Giá trị giao dịch của hồ sơ theo hình thức (QT-AC14). Tặng cho, thừa kế không khai giá thì lấy giá tham chiếu (đọc
     /// pricing-service nếu hồ sơ chưa có); không có bảng giá thì không xác định được.
     /// </summary>
-    public async Task<TransactionValue> TransactionValueAsync(TransactionCase c, CancellationToken cancellationToken)
+    public Task<TransactionValue> TransactionValueAsync(TransactionCase c, CancellationToken cancellationToken) =>
+        TransactionValueAsync(db, prices, c, workflow.Now(), cancellationToken);
+
+    /// <summary>
+    /// Giá trị giao dịch theo hình thức (QT-AC14), dùng chung cho duyệt hai cấp và cờ rủi ro high_value (T3.C3): cùng giá trị,
+    /// cùng căn cứ nên cờ và việc đòi duyệt hai cấp không lệch nhau.
+    /// </summary>
+    public static async Task<TransactionValue> TransactionValueAsync(ITransactionDb db, IReferencePriceSource prices, TransactionCase c, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(c);
         long? declared = c.DeclaredPriceVnd is { } d ? (long)d : null;
         long? reference = c.ReferencePriceVnd is { } r ? (long)r : null;
@@ -280,7 +288,7 @@ public sealed class OfficerCaseCommands(
         switch (c.CaseType)
         {
             case CaseType.Gift or CaseType.Inheritance when declared is not > 0 && reference is null:
-                reference = await ReferencePriceAsync(prices, c, workflow.Now(), cancellationToken);
+                reference = await ReferencePriceAsync(prices, c, now, cancellationToken);
                 break;
             case CaseType.Mortgage:
                 secured = await db.MortgageDetails.Where(m => m.CaseId == c.Id).Select(m => (long?)m.SecuredAmountVnd).FirstOrDefaultAsync(cancellationToken);

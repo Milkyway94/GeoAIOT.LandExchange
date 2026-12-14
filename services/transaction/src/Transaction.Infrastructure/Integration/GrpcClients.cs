@@ -302,7 +302,10 @@ public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceCli
 /// <param name="IsActive">account_status = active.</param>
 /// <param name="RepresentedOrganizationId">citizen.represented_organization_id (docs/06 AC-060, task T2.C11).</param>
 /// <param name="NationalIdHash">citizen.national_id_hash (băm có muối, 32 byte) để gắn bên giao dịch theo docs/04 QT-C19; không ghi nhật ký.</param>
-public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null, byte[]? NationalIdHash = null);
+/// <param name="FullName">citizen.full_name từ dữ liệu VNeID (proto trường 5, T3.C3); không ghi nhật ký.</param>
+/// <param name="NationalIdMasked">citizen.national_id_masked (proto trường 6, T3.C3).</param>
+public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null, byte[]? NationalIdHash = null,
+    string? FullName = null, string? NationalIdMasked = null);
 
 /// <summary>Tra công dân theo định danh VNeID (CC-106).</summary>
 public interface ICitizenDirectory
@@ -328,7 +331,10 @@ public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient c
 
         Guid? organization = r.HasRepresentedOrganizationId && Guid.TryParse(r.RepresentedOrganizationId, out var org) ? org : null;
         var hash = r.HasNationalIdHash && r.NationalIdHash.Length == 32 ? r.NationalIdHash.ToByteArray() : null;
-        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization, hash);
+        // T3.C3 (docs/04 QT-C2a): họ tên và số định danh đã che từ dữ liệu VNeID identity đã lưu.
+        var fullName = r.HasFullName && !string.IsNullOrWhiteSpace(r.FullName) ? r.FullName.Trim() : null;
+        var masked = r.HasNationalIdMasked && !string.IsNullOrWhiteSpace(r.NationalIdMasked) ? r.NationalIdMasked.Trim() : null;
+        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization, hash, fullName, masked);
     }
 }
 

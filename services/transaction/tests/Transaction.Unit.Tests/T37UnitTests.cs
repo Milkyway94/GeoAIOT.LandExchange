@@ -65,16 +65,6 @@ public sealed class T37UnitTests
         Assert.Empty(FeeEstimator.ScheduleLines(type, new FeeRates(2m, 0.5m, null, null, null)));
     }
 
-    [Theory]
-    [InlineData(CaseType.Transfer, FeePayerRole.Transferee, FeePayerRole.Transferee)]
-    [InlineData(CaseType.Gift, FeePayerRole.Transferor, FeePayerRole.Donor)]
-    [InlineData(CaseType.Gift, FeePayerRole.Transferee, FeePayerRole.Donee)]
-    [InlineData(CaseType.Inheritance, FeePayerRole.Transferee, FeePayerRole.Heir)]
-    [InlineData(CaseType.Inheritance, FeePayerRole.Transferor, FeePayerRole.Heir)]
-    [InlineData(CaseType.Gift, FeePayerRole.Donee, FeePayerRole.Donee)]
-    public void NormalizeNoticeRole_MapsLegacyRoles(CaseType type, FeePayerRole sent, FeePayerRole expected) =>
-        Assert.Equal(expected, CaseStepCommands.NormalizeNoticeRole(type, sent));
-
     [Fact]
     public void EscrowSignature_TargetsDeposit()
     {

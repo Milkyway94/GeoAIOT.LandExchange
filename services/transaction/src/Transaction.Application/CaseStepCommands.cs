@@ -133,8 +133,8 @@ public sealed class CaseStepCommands(
             throw new GdddException(ErrorCodes.CaseInvalidTransition, details: [Errors.Detail("state", "tax_notice_not_expected", EnumText.Of(c.State))]);
         }
 
-        // CẦN CHỐT: T3.4-HEIR-PAYER — thừa kế nhiều người nhận: khoản của bên nhận gắn người nhận khai trước nhất; chia theo
-        // phần nhận hay mỗi người một thông báo do cơ quan thuế quyết (thông báo hiện chỉ ghi payer_role, không ghi người).
+        // docs/05 5.7a (T3.C3): khoản vai heir gán cho dòng heir của người lập hồ sơ (mặc định BR-090 "Ai nộp"). CẦN CHỐT:
+        // CC-210 — chia theo phần nhận khi nhiều người thừa kế (thông báo hiện chỉ ghi payer_role, không ghi người).
         var parties = await db.Parties.AsNoTracking().Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken);
         var existing = await db.FeeItems.Where(f => f.CaseId == c.Id).ToListAsync(cancellationToken);
         if (existing.Any(f => f.TaxNoticeNo == notice.TaxNoticeNo.Trim()))
@@ -145,6 +145,7 @@ public sealed class CaseStepCommands(
 
         var now = workflow.Now();
         var changed = new List<FeeItem>();
+        var unmatched = new List<TaxNoticeLine>();
         foreach (var line in notice.Lines)
         {
             if (line.AmountVnd < 0)
@@ -152,9 +153,13 @@ public sealed class CaseStepCommands(
                 throw Errors.Validation("amount_vnd", "out_of_range");
             }
 
-            var payerRole = NormalizeNoticeRole(c.CaseType, line.PayerRole);
-            var payer = FinanceQueries.PayerParty(parties, payerRole)
-                ?? throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("payer_role", "party_missing", EnumText.Of(payerRole))]);
+            var payerRole = line.PayerRole;
+            if (NoticePayer(c, parties, payerRole) is not { } payer)
+            {
+                // docs/05 5.7a: vai trên thông báo không có dòng bên tương ứng thì không ghi khoản, không đoán bên nộp.
+                unmatched.Add(line);
+                continue;
+            }
             var item = existing.FirstOrDefault(f => f.FeeType == line.FeeType && f.PayerRole == payerRole);
             if (item is { Status: FeeStatus.Paid or FeeStatus.PendingSettlement })
             {
@@ -187,6 +192,15 @@ public sealed class CaseStepCommands(
         }
 
         workflow.AddHistory(c, "data_edit", $"Nhận thông báo nghĩa vụ tài chính số {notice.TaxNoticeNo}.", false, true);
+        if (unmatched.Count > 0)
+        {
+            workflow.AddHistory(c, "note",
+                $"Thông báo nghĩa vụ tài chính số {notice.TaxNoticeNo} có khoản ghi bên nộp không có trong hồ sơ: "
+                + string.Join(", ", unmatched.Select(l => $"{FeeEstimator.Name(l.FeeType)} ({EnumText.Of(l.PayerRole)})"))
+                + ". Khoản này chưa được ghi, cán bộ xử lý.",
+                true, false);
+        }
+
         recorder.Record(AuditCategory.DataEdit, "fee.tax_notice_record", "Ghi nhận thông báo nghĩa vụ tài chính", "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
             new JsonObject { ["tax_notice_no"] = notice.TaxNoticeNo, ["fee_item_count"] = changed.Count }, null, await CaseSettings.LoadAsync(db, cancellationToken), now);
         await db.SaveAsync(cancellationToken);
@@ -333,9 +347,8 @@ public sealed class CaseStepCommands(
 
     /// <summary>
     /// QT-F15a: Giấy chứng nhận mới phải là certificate của chính thửa (GetParcel), status issued, khác Giấy chứng nhận đã có
-    /// lúc lập hồ sơ. Không thoả thì 422 CASE_INVALID_TRANSITION, details trường new_certificate_id.
-    /// CẦN CHỐT: T3.7-CERT-CURRENT — hồ sơ không lưu Giấy chứng nhận lúc lập; tạm coi Giấy chứng nhận có ngày cấp trước ngày
-    /// lập hồ sơ (giờ Việt Nam) là Giấy chứng nhận đang có lúc lập hồ sơ.
+    /// lúc lập hồ sơ. Không thoả thì 422 CASE_INVALID_TRANSITION, details trường new_certificate_id. Giấy lúc lập hồ sơ là
+    /// transaction_case.current_certificate_id (shared V005, T3.C3); cột null thì bỏ kiểm same_as_current, các kiểm khác giữ.
     /// </summary>
     private async Task CheckNewCertificateAsync(TransactionCase c, Guid certificateId, CancellationToken cancellationToken)
     {
@@ -345,7 +358,7 @@ public sealed class CaseStepCommands(
         {
             null => "not_found",
             { Status: not "issued" } => "not_issued",
-            { IssuedDate: { } issued } when issued < DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(c.CreatedAt).DateTime) => "same_as_current",
+            _ when c.CurrentCertificateId is { } current && current == certificateId => "same_as_current",
             _ => null,
         };
         if (issue is not null)
@@ -408,21 +421,21 @@ public sealed class CaseStepCommands(
     }
 
     /// <summary>
-    /// Vai người nộp trên thông báo thuế phải trùng vai case_party (transaction V009, trg_fee_item_payer_role). Thông báo của
-    /// hồ sơ không phải chuyển nhượng còn ghi transferor/transferee (giả lập tax trước T3.C2) thì đổi sang vai tương ứng của
-    /// hình thức, đúng cách V009 đổi dòng đã ghi: transferor là bên có quyền (thừa kế: người thừa kế), transferee là bên nhận.
+    /// Dòng bên nộp của một khoản trên thông báo thuế (docs/05 5.7a, T3.C3): vai heir là dòng heir của người lập hồ sơ (cùng
+    /// mặc định BR-090; chia theo phần nhận chờ CC-210); vai khác là dòng cùng vai khai trước nhất. Không có dòng tương ứng
+    /// thì null. Vai phải trùng case_party.role (transaction V009, trg_fee_item_payer_role).
     /// </summary>
-    public static FeePayerRole NormalizeNoticeRole(CaseType caseType, FeePayerRole role) => (caseType, role) switch
+    public static CaseParty? NoticePayer(TransactionCase c, IReadOnlyList<CaseParty> parties, FeePayerRole role)
     {
-        (CaseType.Transfer, _) => role,
-        (_, FeePayerRole.Transferor) => FeeEstimator.SchedulePayer(caseType),
-        (_, FeePayerRole.Transferee) => FeeEstimator.ReceiverRole(caseType) ?? caseType switch
+        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(parties);
+        if (role == FeePayerRole.Heir)
         {
-            CaseType.Mortgage => FeePayerRole.Mortgagee,
-            _ => FeePayerRole.Lessee,
-        },
-        _ => role,
-    };
+            return parties.FirstOrDefault(p => p.Role == CasePartyRole.Heir && p.CitizenLinkMethod == PartyLinker.CreatorMethod && p.CitizenId == c.CreatedByCitizenId);
+        }
+
+        return FinanceQueries.PayerParty(parties, role);
+    }
 
     /// <summary>Hình thức có nghĩa vụ thuế khi sang tên.</summary>
     public static bool HasTaxObligation(CaseType type) => type is CaseType.Transfer or CaseType.Gift or CaseType.Inheritance;

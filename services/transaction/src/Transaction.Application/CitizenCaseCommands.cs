@@ -133,11 +133,24 @@ public sealed partial class CitizenCaseCommands(
         }
 
         var parcel = await parcels.GetParcelByCodeAsync(input.ParcelCode, cancellationToken) ?? throw Errors.NotFound();
-        EnsureTradable(parcel);
-        var owners = await parcels.ListOwnersAsync(parcel.Id, cancellationToken);
-        var owner = isInheritance
-            ? MatchDecedent(owners, hasher.Hash(input.DecedentNationalId!))
-            : owners.FirstOrDefault(o => o.IsCurrent && o.CitizenId == citizenId) ?? throw new GdddException(ErrorCodes.PermissionDenied);
+        OwnerInfo owner;
+        if (isInheritance)
+        {
+            // QT-C2a (T3.C3): thân (400, đã kiểm ở trên) → đối chiếu người để lại di sản (403 không details) → QT-C1 và ma trận
+            // tương thích (422). Người không khớp không đọc được tình trạng thửa và hồ sơ đang mở.
+            var owners = await parcels.ListOwnersAsync(parcel.Id, cancellationToken);
+            owner = MatchDecedent(owners, hasher.Hash(input.DecedentNationalId!));
+            EnsureTradable(parcel);
+            await EnsureCompatibleAsync(parcel.Id, citizenId, input.CaseType, cancellationToken);
+            EnsureCreatorVneidData();
+        }
+        else
+        {
+            EnsureTradable(parcel);
+            var owners = await parcels.ListOwnersAsync(parcel.Id, cancellationToken);
+            owner = owners.FirstOrDefault(o => o.IsCurrent && o.CitizenId == citizenId) ?? throw new GdddException(ErrorCodes.PermissionDenied);
+        }
+
         var (shortCode, sheetGroup) = await CaseCodePartsAsync(parcel, cancellationToken);
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
@@ -155,6 +168,7 @@ public sealed partial class CitizenCaseCommands(
             PartialAreaM2 = input.PartialAreaM2,
             PartialDescription = input.PartialDescription,
             CreatedByCitizenId = citizenId,
+            CurrentCertificateId = CurrentCertificate(parcel),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -203,6 +217,45 @@ public sealed partial class CitizenCaseCommands(
     }
 
     /// <summary>
+    /// QT-F15a (T3.C3, shared V005): Giấy chứng nhận hiện có lúc lập hồ sơ là giấy status issued duy nhất của thửa; không có
+    /// hoặc có từ hai giấy issued thì null (bỏ kiểm same_as_current khi hoàn tất).
+    /// </summary>
+    public static Guid? CurrentCertificate(ParcelInfo parcel)
+    {
+        ArgumentNullException.ThrowIfNull(parcel);
+        var issued = parcel.Certificates.Where(x => x.Status == "issued").Take(2).ToList();
+        return issued.Count == 1 ? issued[0].Id : null;
+    }
+
+    /// <summary>
+    /// QT-C2a (T3.C3): ma trận tương thích kiểm khi tạo hồ sơ thừa kế, sau bước đối chiếu người để lại di sản. Đọc mọi hồ sơ
+    /// mở trên thửa trong phạm vi tiến trình hệ thống; mã hồ sơ chặn chỉ trả khi người gọi lập hồ sơ đó hoặc là một bên
+    /// (QT-ATC3). Trigger CSDL vẫn là phán quyết cuối khi gửi hồ sơ.
+    /// </summary>
+    private async Task EnsureCompatibleAsync(Guid parcelId, Guid citizenId, CaseType caseType, CancellationToken cancellationToken)
+    {
+        var view = await system.RunAsync("transaction-case-compatibility",
+            sp => sp.GetRequiredService<CatalogQueries>().AllowedCaseTypesAsync(parcelId, null, CancellationToken.None));
+        var entry = view["allowed"]!.AsArray().OfType<JsonObject>()
+            .Single(a => a["case_type"]!.GetValue<string>() == EnumText.Of(caseType));
+        if (entry["allowed"]!.GetValue<bool>())
+        {
+            return;
+        }
+
+        var reason = entry["reason"]?.GetValue<string>() ?? string.Empty;
+        var blocking = entry["blocking_case_code"]?.GetValue<string>();
+        var visible = blocking is not null
+            && await store.CitizenVisible(citizenId).AnyAsync(c => c.CaseCode == blocking, cancellationToken);
+        // Lý do dựng theo đúng mẫu câu của trigger check_case_type_compatibility; mã hồ sơ chỉ có khi người gọi được xem.
+        var text = visible
+            ? $"Thua dat dang co ho so {blocking}, khong mo duoc ho so hinh thuc {EnumText.Of(caseType)}: {reason}"
+            : $"Thua dat dang co ho so khong tuong thich, khong mo duoc ho so hinh thuc {EnumText.Of(caseType)}: {reason}";
+        throw new GdddException(ErrorCodes.CaseTypeIncompatible, reason: text,
+            details: [Errors.Detail("case_type", "incompatible", visible ? blocking : null)]);
+    }
+
+    /// <summary>
     /// QT-C2a: băm số định danh người để lại di sản phải khớp đúng một chủ sử dụng đang đứng tên. Không khớp (hoặc khớp nhiều)
     /// trả 403 không kèm details, như người không có quyền, để không dò được ai đứng tên thửa nào.
     /// </summary>
@@ -216,8 +269,9 @@ public sealed partial class CitizenCaseCommands(
 
     /// <summary>
     /// QT-C2a: dòng decedent từ dữ liệu chủ sử dụng (citizen_id rỗng) và dòng heir của người lập hồ sơ (citizen_link_method =
-    /// creator). Họ tên người lập hồ sơ: AccessService.ResolveCitizenBySubject không trả họ tên, nên ghi nhãn chờ xác minh như
-    /// các bên khai bằng số định danh. CẦN CHỐT: T3.7-HEIR-CREATOR-NAME.
+    /// creator). Họ tên, băm và số che của người lập hồ sơ lấy từ identity-service (ResolveCitizenBySubject trường 4, 5, 6;
+    /// dữ liệu VNeID đã lưu, ràng buộc 8), không ghi nhãn chờ xác minh. identity-service không trả đủ thì 502
+    /// INTEGRATION_UNAVAILABLE, không tạo nháp (không đoán họ tên).
     /// </summary>
     private void AddInheritanceParties(TransactionCase c, OwnerInfo decedent, Guid citizenId, DateTimeOffset now)
     {
@@ -242,14 +296,25 @@ public sealed partial class CitizenCaseCommands(
             CitizenId = citizenId,
             CitizenLinkedAt = now,
             CitizenLinkMethod = PartyLinker.CreatorMethod,
-            FullName = PendingName,
+            FullName = actor.CitizenFullName!,
             NationalIdHash = actor.NationalIdHash,
+            NationalIdMasked = actor.CitizenNationalIdMasked,
             VneidVerified = true,
             VneidVerifiedAt = now,
             OwnerMatchStatus = "pending",
             // Tạo sau dòng decedent để thứ tự hiển thị ổn định.
             CreatedAt = now.AddTicks(10),
         });
+    }
+
+    // Kiểm trước khi mở giao dịch CSDL để không cấp số thứ tự mã hồ sơ khi lỗi.
+    private void EnsureCreatorVneidData()
+    {
+        if (actor.CitizenFullName is null || actor.NationalIdHash is null || actor.CitizenNationalIdMasked is null)
+        {
+            LogCreatorVneidDataMissing(logger);
+            throw new GdddException(ErrorCodes.IntegrationUnavailable);
+        }
     }
 
     /// <summary>Số định danh cá nhân 12 chữ số.</summary>
@@ -483,6 +548,10 @@ public sealed partial class CitizenCaseCommands(
         new(ErrorCodes.ParcelNotTradable, details: [new ErrorDetail("parcel_code", issue)]);
 
     [LoggerMessage(Level = LogLevel.Warning,
+        Message = "identity-service không trả họ tên hoặc số định danh của người lập hồ sơ thừa kế (ResolveCitizenBySubject trường 4, 5, 6; QT-C2a)")]
+    private static partial void LogCreatorVneidDataMissing(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning,
         Message = "Không sinh được mã hồ sơ ({Issue}): admin_unit_code {AdminUnitCode}, map_sheet_no {MapSheetNo} (QT-C4a)")]
     private static partial void LogCaseCodeUnavailable(ILogger logger, string issue, string adminUnitCode, string mapSheetNo);
 
@@ -639,9 +708,24 @@ public sealed partial class CitizenCaseCommands(
                     continue;
                 }
 
+                if (c.CaseType == CaseType.Inheritance && row.Role == CasePartyRole.Decedent && SentBeyond(p, KeyFields))
+                {
+                    // QT-C2a (T3.C3): dòng decedent do hệ thống quản lý, không sửa trường nào ngoài id, role, party_kind.
+                    issues.Add(Errors.Detail($"parties[{i}]", "decedent_managed_by_system"));
+                    continue;
+                }
+
                 if (row.Role != p.Role || row.PartyKind != p.PartyKind)
                 {
                     issues.Add(Errors.Detail($"parties[{i}].role", "immutable"));
+                    continue;
+                }
+
+                if (ImmutableField(c, row, p) is { } field)
+                {
+                    // QT-C2a, QT-C9f (T3.C3): dòng heir của người lập hồ sơ thừa kế chỉ sửa phần nhận, quan hệ, resides_abroad;
+                    // trường của tổ chức không sửa được trên dòng cá nhân.
+                    issues.Add(Errors.Detail($"parties[{i}].{field}", "immutable"));
                     continue;
                 }
 
@@ -690,6 +774,39 @@ public sealed partial class CitizenCaseCommands(
 
         db.Parties.RemoveRange(removed);
         db.Parties.AddRange(added);
+    }
+
+    // Khoá nhận diện dòng: luôn được gửi kèm id.
+    private static readonly string[] KeyFields = ["id", "role", "party_kind"];
+
+    // Trường sửa được trên dòng heir của người lập hồ sơ thừa kế (QT-C2a, T3.C3).
+    private static readonly string[] CreatorHeirEditable = [.. KeyFields, "share_pct", "share_area_m2", "relation_to_subject", "resides_abroad"];
+
+    // Trường chỉ dòng tổ chức mới có (chk_party_org_fields).
+    private static readonly string[] OrganizationFields = ["tax_code", "representative_name", "head_office_address"];
+
+    // Client gửi kèm trường nào ngoài danh sách cho phép (Present null là coi như gửi đủ mọi trường).
+    private static bool SentBeyond(PartyInput p, string[] allowed) =>
+        p.Present is null || p.Present.Any(k => !allowed.Contains(k, StringComparer.Ordinal));
+
+    /// <summary>
+    /// Trường không sửa được trên dòng đã lưu (QT-C2a, QT-C9f, T3.C3): dòng heir của người lập hồ sơ thừa kế chỉ sửa
+    /// share_pct, share_area_m2, relation_to_subject, resides_abroad; dòng cá nhân không nhận trường của tổ chức. Trả tên
+    /// trường đầu tiên vi phạm, null nếu không có.
+    /// </summary>
+    public static string? ImmutableField(TransactionCase c, CaseParty row, PartyInput p)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(p);
+        var creatorHeir = c.CaseType == CaseType.Inheritance && row.Role == CasePartyRole.Heir
+            && row.CitizenLinkMethod == PartyLinker.CreatorMethod && row.CitizenId == c.CreatedByCitizenId;
+        if (creatorHeir && SentBeyond(p, CreatorHeirEditable))
+        {
+            return p.Present?.Where(k => !CreatorHeirEditable.Contains(k, StringComparer.Ordinal)).Order(StringComparer.Ordinal).First() ?? "full_name";
+        }
+
+        return row.PartyKind != PartyKind.Organization ? OrganizationFields.FirstOrDefault(p.Has) : null;
     }
 
     // Dòng không bị xoá khi vắng trong mảng: dòng người lập hồ sơ và dòng decedent của thừa kế (QT-C9f, QT-C2a).
@@ -799,7 +916,7 @@ public sealed partial class CitizenCaseCommands(
                 issues.Add(Errors.Detail($"parties[{i}].full_name", "required"));
             }
 
-            if (p.PartyKind != PartyKind.Organization
+            if (p.Id is null && p.PartyKind != PartyKind.Organization
                 && (p.TaxCode is not null || p.RepresentativeName is not null || p.HeadOfficeAddress is not null))
             {
                 // chk_party_org_fields: trường của tổ chức chỉ với party_kind = organization.
