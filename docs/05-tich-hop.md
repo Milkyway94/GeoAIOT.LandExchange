@@ -226,6 +226,13 @@ Bổ sung ở task T3.C3 (đề xuất của tài liệu, từ báo cáo T3.7; y
 | `TaxNoticeItem.payer_role` theo hình thức | Giả lập thuế hiện trả `transferor`, `transferee` cho mọi hình thức, nên `fee_item.payer_role` của tặng cho, thừa kế bị trigger của `transaction` V009 chặn (vai phải trùng `case_party.role` của bên nộp, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) bảng `fee_item`). Giả lập phải trả theo `case_type` của tờ khai: `transfer` — thuế thu nhập cá nhân `transferor`, lệ phí trước bạ `transferee` (như cũ); `gift` — cả hai khoản `donee` (người nhận quà tặng là bất động sản chịu thuế thu nhập cá nhân và lệ phí trước bạ; miễn theo quan hệ do cơ quan thuế xét, giả lập ghi `waive_reason` khi muốn thử nhánh miễn); `inheritance` — cả hai khoản `heir`. `mortgage`, `lease` không có tờ khai thuế (`QT-F14`). Đây là cách giả lập chọn vai để kiểm luồng, **không** phải quy tắc sàn tự định bên nộp: hệ thống thật lấy bên nộp từ thông báo của Chi cục Thuế (`CC-17`). |
 | Nhiều người thừa kế | `TaxNoticeItem` chỉ mang vai, không mang tham chiếu bên. `transaction-service` gán `payer_party_id` của khoản vai `heir` cho dòng `heir` của người lập hồ sơ (cùng mặc định `BR-090` "Ai nộp"); chia theo phần nhận chờ `CC-210`. Vai trên thông báo không có dòng `case_party` tương ứng thì không ghi khoản, ghi lịch sử nội bộ và để cán bộ xử lý (không đoán bên nộp). |
 
+Bổ sung ở task T3.C4 (đề xuất của tài liệu, từ báo cáo V3 lỗi L3; chỉ đổi cách `transaction-service` ghi khoản, không đổi `.proto` hay schema sự kiện):
+
+| Điểm | Nội dung |
+|---|---|
+| Khoản 0 đồng trên thông báo | `TaxNoticeItem.amount_vnd = 0` không kèm `waive_reason` vẫn hợp lệ (cơ quan thuế xác định số 0). `transaction-service` ghi khoản đó `waived` với lý do "Số phải nộp 0 đồng theo thông báo của cơ quan thuế số <`tax_notice_no`>" ([API](04-api.md) `QT-F27`, [nghiệp vụ](01-nghiep-vu.md) `BR-092`). `TaxNotice.exemption` (căn cứ miễn giảm chung) không có trong sự kiện `tax.notice_received` nên không dùng làm lý do; căn cứ miễn của từng khoản đi ở `waive_reason` của khoản. |
+| Giả lập `infra/mocks/tax` | Nên trả `waive_reason` cho khoản miễn (tặng cho, thừa kế giữa người thân) thay vì 0 đồng trơn, và vẫn giữ một kịch bản 0 đồng không lý do để thử nhánh mặc định. Giả lập tính trên `max(declared, reference)` nên ra 0 khi thửa chưa có giá tham chiếu; đó là dữ liệu giả lập, không phải quy tắc. |
+
 ## 5.8. Hai đầu nối chưa kết nối
 
 ### `court` — Toà án nhân dân

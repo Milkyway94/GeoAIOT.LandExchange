@@ -1785,3 +1785,65 @@ UPDATE shared.transaction_case SET current_certificate_id = '00000000-0000-0000-
 SELECT case_code, current_certificate_id IS NOT NULL AS co_giay_hien_co, new_certificate_id IS NOT NULL AS co_giay_moi
   FROM shared.transaction_case WHERE parcel_id = '00000000-0000-0000-0000-00000000a068' ORDER BY case_code;
 ROLLBACK;
+
+-- -----------------------------------------------------------------------------
+-- T69 (task T3.C4, từ báo cáo V3 ghi nhận G-02): tổng phần nhận thừa kế (BR-081).
+-- Hai lớp chặn: check_case_submit_requirements (trigger trg_case_submit_requirements, schema
+-- shared) ở bước draft -> submitted với chia theo tỷ lệ; check_heir_share_total (ba trigger
+-- trg_heir_share_total_ins, _upd, _del trên transaction.case_party) mỗi khi đổi bên nhận của
+-- hồ sơ đã gửi, theo tỷ lệ và theo diện tích. Hồ sơ draft được khai dần, không bị chặn.
+-- Dữ liệu giả lập, cuộn lại toàn bộ.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T69. (a) draft: khai hai nguoi nhan 60 + 30 -> THANH CONG; gui ho so khi tong 90 -> BI CHAN'
+BEGIN;
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a069','GIA-LAP-69','969','001','92','ODT',300.00,'indefinite'),
+       ('00000000-0000-0000-0000-00000000a070','GIA-LAP-70','969','002','92','ODT',300.00,'indefinite');
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing)
+VALUES ('00000000-0000-0000-0000-00000000c691','TK-GL-969-001','inheritance','draft','00000000-0000-0000-0000-00000000a069','92', false),
+       ('00000000-0000-0000-0000-00000000c692','TK-GL-969-002','inheritance','draft','00000000-0000-0000-0000-00000000a070','92', false);
+INSERT INTO "transaction".case_party (id, case_id, role, full_name, national_id_hash, share_pct, share_area_m2)
+VALUES ('00000000-0000-0000-0000-0000000e6900','00000000-0000-0000-0000-00000000c691','decedent','Nguoi de lai gia lap', sha256('gl-cccd-690'::bytea), NULL, NULL),
+       ('00000000-0000-0000-0000-0000000e6901','00000000-0000-0000-0000-00000000c691','heir','Nguoi nhan gia lap 1', sha256('gl-cccd-691'::bytea), 60, NULL),
+       ('00000000-0000-0000-0000-0000000e6902','00000000-0000-0000-0000-00000000c691','heir','Nguoi nhan gia lap 2', sha256('gl-cccd-692'::bytea), 30, NULL),
+       ('00000000-0000-0000-0000-0000000e6910','00000000-0000-0000-0000-00000000c692','decedent','Nguoi de lai gia lap', sha256('gl-cccd-690'::bytea), NULL, NULL),
+       ('00000000-0000-0000-0000-0000000e6911','00000000-0000-0000-0000-00000000c692','heir','Nguoi nhan gia lap 1', sha256('gl-cccd-691'::bytea), NULL, 100.00),
+       ('00000000-0000-0000-0000-0000000e6912','00000000-0000-0000-0000-00000000c692','heir','Nguoi nhan gia lap 2', sha256('gl-cccd-692'::bytea), NULL, 200.00);
+INSERT INTO "transaction".case_inheritance_detail (case_id, decedent_party_id, basis, share_mode)
+VALUES ('00000000-0000-0000-0000-00000000c691','00000000-0000-0000-0000-0000000e6900','law','percentage'),
+       ('00000000-0000-0000-0000-00000000c692','00000000-0000-0000-0000-0000000e6910','law','area');
+SAVEPOINT t69a;
+UPDATE shared.transaction_case SET state = 'submitted' WHERE id = '00000000-0000-0000-0000-00000000c691';
+ROLLBACK TO SAVEPOINT t69a;
+\echo ''
+\echo '### T69. (b) sua 30 -> 40 khi con draft roi gui ho so -> THANH CONG'
+UPDATE "transaction".case_party SET share_pct = 40 WHERE id = '00000000-0000-0000-0000-0000000e6902';
+UPDATE shared.transaction_case SET state = 'submitted' WHERE id = '00000000-0000-0000-0000-00000000c691';
+\echo ''
+\echo '### T69. (c) ho so da gui: sua 40 -> 30 -> BI CHAN (_upd); xoa mot nguoi nhan -> BI CHAN (_del); them nguoi nhan 10 -> BI CHAN (_ins)'
+SAVEPOINT t69c;
+UPDATE "transaction".case_party SET share_pct = 30 WHERE id = '00000000-0000-0000-0000-0000000e6902';
+ROLLBACK TO SAVEPOINT t69c;
+DELETE FROM "transaction".case_party WHERE id = '00000000-0000-0000-0000-0000000e6902';
+ROLLBACK TO SAVEPOINT t69c;
+INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash, share_pct)
+VALUES ('00000000-0000-0000-0000-00000000c691','heir','Nguoi nhan gia lap 3', sha256('gl-cccd-693'::bytea), 10);
+ROLLBACK TO SAVEPOINT t69c;
+\echo ''
+\echo '### T69. (d) chia lai trong mot cau lenh (60/40 -> 50/50) -> THANH CONG'
+UPDATE "transaction".case_party SET share_pct = 50
+ WHERE id IN ('00000000-0000-0000-0000-0000000e6901','00000000-0000-0000-0000-0000000e6902');
+\echo ''
+\echo '### T69. (e) chia theo dien tich, ho so da gui: tong 300 = dien tich thua -> THANH CONG; sua thanh tong 250 -> BI CHAN'
+UPDATE shared.transaction_case SET state = 'submitted' WHERE id = '00000000-0000-0000-0000-00000000c692';
+SAVEPOINT t69e;
+UPDATE "transaction".case_party SET share_area_m2 = 150.00 WHERE id = '00000000-0000-0000-0000-0000000e6912';
+ROLLBACK TO SAVEPOINT t69e;
+SELECT tc.case_code, cid.share_mode, sum(cp.share_pct) AS tong_ty_le, sum(cp.share_area_m2) AS tong_dien_tich
+  FROM shared.transaction_case tc
+  JOIN "transaction".case_inheritance_detail cid ON cid.case_id = tc.id
+  JOIN "transaction".case_party cp ON cp.case_id = tc.id AND cp.role = 'heir'
+ WHERE tc.parcel_id IN ('00000000-0000-0000-0000-00000000a069','00000000-0000-0000-0000-00000000a070')
+ GROUP BY tc.case_code, cid.share_mode ORDER BY tc.case_code;
+ROLLBACK;
