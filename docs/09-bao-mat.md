@@ -574,6 +574,24 @@ Cơ chế đồng thuận chỉ hiển thị khi lớp đang xem là một mạn
 
 Khác RFC 9162 ở một điểm có chủ ý: lá không mang tiền tố `0x00` vì lá đã là mã băm của bản ghi chuẩn hoá, không phải dữ liệu thô; tách miền giữa lá và nút trong vẫn giữ nhờ nút trong luôn có tiền tố `0x01` và mọi lá có độ dài cố định 32 byte.
 
+### Hợp đồng ghi mốc trên lớp chuỗi khối
+
+Việc dùng smart contract Solidity trên Besu và NDAChain là **theo bản chốt** (mục "Kiến trúc ba lớp" ở trên, `ADR-005`). Thiết kế cụ thể của hợp đồng dưới đây là **đề xuất của tài liệu** (task T5.1), chưa phải bản chốt. Mã nguồn, kiểm thử và ABI ở `contracts/solidity/` (hợp đồng `AnchorRegistry`, cách build và kiểm ở `contracts/solidity/README.md`).
+
+| Phần | Đề xuất |
+|---|---|
+| Dữ liệu lên chuỗi | Mỗi lô một lần gọi `anchor(anchorGroupId, merkleRoot, eventCount)`: `blockchain_anchor.anchor_group_id` (uuid, 16 byte), `merkle_root` (32 byte, định dạng cây phiên bản 1 ở mục trên), `event_count`. Hợp đồng tự ghi số thứ tự lô, mốc thời gian khối, số khối và địa chỉ người gửi. Không có `record_id`, `record_type`, dữ liệu cá nhân, nội dung hồ sơ hay số tiền (quy tắc `besu_hash_only` ở [tích hợp](05-tich-hop.md) mục 5.19) |
+| Khoá của lô | `anchor_group_id`, không phải `blockchain_anchor.id`: hai lớp của cùng một lô dùng chung giá trị này nên đối chiếu được `cross_check_status`, và giữ nguyên khi di trú sang NDAChain |
+| Chống ghi trùng, ghi đè | Mỗi `anchor_group_id` và mỗi `merkle_root` ghi đúng một lần. Gửi lại cùng lô cùng gốc (mất biên nhận rồi gửi lại) bị từ chối với lỗi `AnchorAlreadyRecorded`: đầu nối đọc lại lô và coi là đã ghi. Cùng lô khác gốc (`AnchorConflict`) hoặc cùng gốc khác lô (`MerkleRootAlreadyAnchored`) là sự cố toàn vẹn theo mục 9.10, không tự ghi lại |
+| Không sửa, không xoá, không tắt | Hợp đồng không có hàm sửa hay xoá mốc, không có cờ tạm dừng, không có proxy nâng cấp. Đổi hợp đồng là deploy hợp đồng mới và đổi địa chỉ trong cấu hình của `blockchain-service` ([kiến trúc](02-kien-truc.md) mục 6.3) |
+| Người ghi | Chỉ địa chỉ được cấp (tài khoản ký giao dịch của `blockchain-service`, khoá trong hệ quản lý khoá theo [tích hợp](05-tich-hop.md) mục 5.19). Quản trị thêm, bớt người ghi; **không bớt được người ghi cuối cùng**, nên quyền quản trị không thành công tắc tắt ghi mốc. Thay khoá ký là thêm khoá mới rồi thu khoá cũ |
+| Quản trị | Một địa chỉ quản trị, chuyển giao hai bước (đề cử rồi nhận), không từ bỏ được. Ai giữ, có dùng ví đa chữ ký giữa các cơ quan vận hành validator hay không: `[CẦN CHỐT]` `CC-213` |
+| Tra cứu | `getAnchor`, `isAnchored`, `anchorGroupIdOf(merkleRoot)`, `anchorGroupIdAt(seq)`, `anchorCount` (liệt kê toàn bộ lô khi di trú), và `verifyInclusion`, `verifyProof` kiểm đường dẫn Merkle ngay trên chuỗi bằng cùng thuật toán với lớp 1 (kiểm thử dùng véc-tơ sinh từ chính mã `services-go/blockchain/internal/merkle`) |
+| Sự kiện | `AnchorRecorded(anchorGroupId, merkleRoot, seq, eventCount, anchoredAt, submitter)` để đối chiếu với `blockchain_anchor`; `WriterAdded`, `WriterRemoved`, `AdminTransferStarted`, `AdminTransferred` cho thao tác quản trị |
+| Trình biên dịch | Solidity 0.8.28, `evmVersion` London: không sinh `PUSH0` (Shanghai) hay mã lệnh Cancun, nên chạy trên genesis Besu chỉ bật tới London và trên mạng EVM chưa rõ mốc nâng cấp (NDAChain, `CC-10`). Genesis của mạng thử (task T5.2) phải bật ít nhất London |
+
+Hợp đồng ghi mốc ở thời điểm khối của Besu. Khi di trú sang NDAChain ở Pha 3, hợp đồng deploy lại sẽ ghi thời điểm khối của NDAChain, không phải thời điểm gốc; cách giữ thời điểm gốc khi ghi lại lịch sử thuộc quy trình di trú (task T5.4), không đổi hợp đồng của Pha 1–2.
+
 ### Xử lý khi sổ cái không khả dụng
 
 **Sổ cái không khả dụng không được chặn nghiệp vụ.** Đây là nguyên tắc bắt buộc. Lý do: thời hạn xử lý hồ sơ là thời hạn hành chính với công dân; không thể để một hồ sơ quá hạn vì hạ tầng blockchain đang lỗi.

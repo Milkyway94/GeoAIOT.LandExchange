@@ -1,0 +1,23 @@
+# Cấu hình Foundry của hợp đồng ghi mốc (task T5.1). Chạy qua ./forge.sh (Docker), không cài toàn cục.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = []
+# Ghim trình biên dịch, không tự dò.
+solc_version = "0.8.28"
+auto_detect_solc = false
+# London: không có PUSH0 (Shanghai) hay MCOPY/TSTORE (Cancun), nên chạy được trên genesis Besu
+# chỉ bật tới London và trên mạng EVM tương thích mà chưa rõ mốc nâng cấp (NDAChain, CC-10).
+# Đề xuất của tài liệu (task T5.1); genesis của infra/besu (T5.2) phải bật ít nhất London.
+evm_version = "london"
+optimizer = true
+optimizer_runs = 200
+# Bỏ băm metadata khỏi bytecode để abi/*.bin tái lập được từng byte (sinh-abi.sh --check).
+bytecode_hash = "none"
+cbor_metadata = false
+
+[fmt]
+line_length = 120
+ignore = ["test/MerkleVectors.sol"]

@@ -616,6 +616,8 @@ Ba điều kiện để lộ trình này đi được, cả ba không nằm tron
 
 Quan hệ với bốn giai đoạn ở mục 11.4: Pha 1 của sổ cái chạy song song với Giai đoạn 1 và Giai đoạn 2, vì nghiệp vụ ở Giai đoạn 2 đã cần ghi mốc thật; Pha 2a và Pha 2b rơi vào quãng Giai đoạn 3 và Giai đoạn 4. Quan hệ này là **đề xuất của tài liệu này** suy từ phụ thuộc công việc.
 
+Smart contract ghi mốc của Pha 1 đã viết và kiểm thử ở task T5.1 (`contracts/solidity/`, hợp đồng `AnchorRegistry`). Việc có smart contract là theo bản chốt; thiết kế hợp đồng là **đề xuất của tài liệu**, mô tả ở [bảo mật](09-bao-mat.md) mục 9.6 "Hợp đồng ghi mốc trên lớp chuỗi khối": chỉ ghi `anchor_group_id`, `merkle_root` và số bản ghi của lô, không sửa, không xoá, không tạm dừng được, không thu được người ghi cuối cùng. Một điều kiện phải có trước khi deploy lên môi trường thật ở Pha 2a: ai giữ quyền quản trị hợp đồng (`CC-213`).
+
 `[CẦN CHỐT]` Tổng thời lượng của giai đoạn này có đúng 12 tháng như mốc tháng của lộ trình sổ cái hàm ý hay không, và tháng 1 của lộ trình tính từ ngày nào: ngày hợp đồng có hiệu lực, hay ngày khởi động dự án. Nếu tổng thời lượng khác 12 tháng thì các mốc của lộ trình sổ cái phải được chủ đầu tư đặt lại, vì chúng là mốc của bản chốt chứ không phải con số tài liệu tự suy ra. Ai trả lời: chủ đầu tư.
 
 ## 11.5. Rủi ro dự án
