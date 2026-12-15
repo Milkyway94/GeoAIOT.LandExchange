@@ -19,10 +19,19 @@ import { useSession } from "@/features/session/SessionProvider";
 import { RequireLogin } from "@/layout/RequireLogin";
 import { Screen } from "@/layout/Screen";
 import { formatDate } from "@/lib/format";
-import { COMPLAINT_STATUS_VIEW, COMPLAINT_TYPES, COMPLAINT_TYPE_SHORT, parseComplaintType, validateComplaint, type ComplaintErrors, type ComplaintType } from "./complaintView";
+import { COMPLAINT_STATUS_VIEW, COMPLAINT_TYPES, COMPLAINT_TYPE_SHORT, lateFilingNote, parseComplaintType, validateComplaint, type ComplaintErrors, type ComplaintType } from "./complaintView";
 
 type Complaint = components["schemas"]["Complaint"];
 const NO_CASE = "__khong";
+
+function LateNote({ c, testID }: { c: Complaint; testID?: string }) {
+  const note = lateFilingNote(c, formatDate);
+  return note ? (
+    <Txt v="cap" c="warn" testID={testID}>
+      {note}
+    </Txt>
+  ) : null;
+}
 
 function Receipt({ c }: { c: Complaint }) {
   return (
@@ -34,6 +43,7 @@ function Receipt({ c }: { c: Complaint }) {
         <Txt v="body" tn>
           Mã tra cứu {c.complaint_code} · hạn trả lời {formatDate(c.due_at)}
         </Txt>
+        <LateNote c={c} testID="complaint-receipt-late" />
       </Stack>
     </Card>
   );
@@ -72,6 +82,7 @@ function SentList() {
                     <Txt v="cap" tn>
                       Gửi ngày {formatDate(c.submitted_at)} · Hạn trả lời {formatDate(c.due_at)}
                     </Txt>
+                    <LateNote c={c} />
                     {answer?.content ? <Txt v="body">{answer.content}</Txt> : null}
                     {answer?.legal_basis ? <Txt v="cap">Căn cứ: {answer.legal_basis}</Txt> : null}
                   </Stack>

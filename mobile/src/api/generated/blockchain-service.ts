@@ -566,7 +566,7 @@ export interface components {
          * @description Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.
          * @enum {string}
          */
-        LedgerRecordType: "case_approval" | "case_rejection" | "case_step_change" | "legal_data_change" | "restriction_add" | "restriction_remove" | "sync_error_resolution" | "retention_destruction" | "periodic_report_finalize" | "privacy_request_decision" | "retention_legal_hold";
+        LedgerRecordType: "case_approval" | "case_rejection" | "case_step_change" | "legal_data_change" | "restriction_add" | "restriction_remove" | "sync_error_resolution" | "retention_destruction" | "periodic_report_finalize" | "privacy_request_decision" | "retention_legal_hold" | "setting_change" | "complaint_response";
         LedgerLayerStatus: {
             network: components["schemas"]["AnchorNetwork"];
             /** @description null với lớp chưa có vai trò nào trong pha hiện tại, tức lớp chưa kết nối (ndachain trước Phase 3+). Lớp đó có status = not_connected. */

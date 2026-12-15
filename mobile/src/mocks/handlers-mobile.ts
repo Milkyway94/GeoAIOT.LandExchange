@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import type { components as Tx } from "@/api/generated/transaction-service";
 import { MOBILE_REDIRECT_URI } from "@/lib/env";
 import { MOCK_COMPLAINTS } from "./fixtures-citizen";
+import { mockDraftStore } from "./handlers-citizen";
 import { BASE, envelope, json, scenarioResponse } from "./respond";
 
 type CaseType = Tx["schemas"]["CaseType"];
@@ -65,6 +66,17 @@ export function resetMobileMocks(): void {
 const DUE_DAYS: Readonly<Record<Tx["schemas"]["ComplaintType"], number>> = { feedback: 15, appeal: 30, denunciation: 30 };
 const PREFIX: Readonly<Record<Tx["schemas"]["ComplaintType"], string>> = { feedback: "PA", appeal: "KN", denunciation: "TC" };
 
+/**
+ * Hạn khiếu nại và cờ quá thời hiệu như transaction-service (BR-074, T4.C2): chỉ với khiếu nại gắn hồ sơ bị từ chối có
+ * reject_reason.appeal_deadline_at. Quá hạn vẫn nhận (201), không trả 422.
+ */
+function appealWindow(type: Tx["schemas"]["ComplaintType"], caseId: string | null | undefined, now: Date): { caseCode: string | null; deadline: string | null; late: boolean } {
+  const detail = caseId ? mockDraftStore.find(caseId) : null;
+  const caseCode = detail?.case_code ?? null;
+  const deadline = type === "appeal" ? (detail?.reject_reason?.appeal_deadline_at ?? null) : null;
+  return { caseCode, deadline, late: deadline !== null && now.getTime() > new Date(deadline).getTime() };
+}
+
 export const mobileHandlers = [
   // identity-service: GET /auth/vneid/authorize-url — redirect_uri phải khớp tuyệt đối giá trị của ứng dụng (QT-VR2).
   http.get(`${BASE}/auth/vneid/authorize-url`, async ({ request }) => {
@@ -114,11 +126,12 @@ export const mobileHandlers = [
     const due = new Date(now.getTime() + DUE_DAYS[body.complaint_type] * 24 * 60 * 60 * 1000);
     const code = `${PREFIX[body.complaint_type]}-2026-${String(900 + seq).padStart(5, "0")}`;
     seq += 1;
+    const window = appealWindow(body.complaint_type, body.case_id, now);
     const created: Complaint = {
       id: `c0000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
       complaint_code: code,
       complaint_type: body.complaint_type,
-      case_code: null,
+      case_code: window.caseCode,
       title: body.title,
       status: "submitted",
       receipt_no: `BN-${code}`,
@@ -127,6 +140,8 @@ export const mobileHandlers = [
       assigned_unit: null,
       responses: [],
       version: 1,
+      appeal_deadline_at: window.deadline,
+      filed_after_deadline: window.late,
     };
     sent.unshift(created);
     return HttpResponse.json({ data: created }, { status: 201 });

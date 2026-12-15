@@ -48,6 +48,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -92,6 +93,8 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         put?: never;
@@ -135,6 +138,8 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         put?: never;
@@ -186,6 +191,8 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         delete?: never;
@@ -224,6 +231,8 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         put?: never;
@@ -268,6 +277,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -322,6 +332,7 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         post?: never;
@@ -344,6 +355,11 @@ export interface paths {
          * Tạo yêu cầu kết xuất
          * @description Thân theo cột reporting.report_export_request (task T2.C3, đề xuất). Vượt export_approval_records
          *     thì status = pending_approval (QT-RP3).
+         *     Task T4.C2 phần D (đề xuất của tài liệu, theo hiện thực T4.1): luôn trả 201 vì yêu cầu kết xuất đã được tạo;
+         *     khi status = pending_approval thì meta.code = EXPORT_APPROVAL_REQUIRED và không có tệp. Bản trước của QT-RP3
+         *     ghi 202, đã sửa theo. Kết xuất chi tiết (audit_trail, case_list, integration_call_log,
+         *     treasury_reconciliation) trả 503 INTEGRATION_NOT_CONNECTED tới khi CC-180 chốt kênh dữ liệu. format = pdf
+         *     chưa hỗ trợ (CẦN CHỐT T4.1-PDF-LIB): 400 VALIDATION_FAILED, issue not_supported.
          *
          */
         post: {
@@ -404,6 +420,13 @@ export interface paths {
                                 estimated_record_count?: number | null;
                                 includes_personal_data?: boolean;
                             };
+                            meta?: {
+                                /**
+                                 * @description Có khi status = pending_approval (QT-RP3).
+                                 * @enum {string}
+                                 */
+                                code?: "EXPORT_APPROVAL_REQUIRED";
+                            };
                         };
                     };
                 };
@@ -411,6 +434,8 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         delete?: never;
@@ -452,6 +477,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -471,7 +497,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Phê duyệt kết xuất vượt 500 bản ghi */
+        /**
+         * Phê duyệt kết xuất vượt 500 bản ghi
+         * @description Quyền report.export.approve. Từ chối bắt buộc note. Task T4.C2 phần D, ghi lại hiện thực T4.1.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -483,7 +512,12 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @enum {string} */
+                        decision: "approve" | "reject";
+                        /** @description Lý do, bắt buộc khi decision = reject. */
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
@@ -503,6 +537,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         delete?: never;
@@ -544,6 +579,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -588,6 +624,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -642,6 +679,7 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         post?: never;
@@ -685,6 +723,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -728,10 +767,79 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/periodic-reports/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lập bản điều chỉnh của một kỳ đã chốt
+         * @description Task T4.C2 phần D (đề xuất của tài liệu, docs/04 QT-PP3, QT-PP9; từ báo cáo T4.1). Kỳ gốc phải ở finalized
+         *     và chưa có bản điều chỉnh đang lập (khác: 422 CASE_INVALID_TRANSITION). Tạo dòng periodic_report mới cùng
+         *     schedule_code, period_label, period_from, period_to, phạm vi, due_at của kỳ gốc, adjusts_report_id = id,
+         *     adjust_reason, status = preparing; kỳ gốc giữ nguyên số liệu và chữ ký. Bản điều chỉnh đi tiếp prepare,
+         *     finalize như kỳ thường (người chốt khác người lập, ký số, ghi mốc periodic_report_finalize); khi bản điều
+         *     chỉnh được chốt, kỳ gốc chuyển adjusted. Bản điều chỉnh không chuyển overdue (không có hạn nộp riêng,
+         *     QT-PP8 còn CẦN CHỐT). Quyền periodic_report.prepare. Ghi kiểm toán.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description periodic_report.adjust_reason (chk_pr_adjust). */
+                        adjust_reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Đã tạo bản điều chỉnh */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: Record<string, never>;
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -749,13 +857,22 @@ export interface paths {
         put?: never;
         /**
          * Chốt kỳ và ký phát hành
-         * @description Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc.
+         * @description Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc. Thiếu signature: 403 AUTH_SIGNATURE_REQUIRED
+         *     (QT-PP2); chữ ký không hợp lệ: 403 AUTH_SIGNATURE_INVALID; người chốt là người lập: 403
+         *     PUBLISH_SELF_APPROVAL_FORBIDDEN (QT-PP1). Task T4.C2 phần D, ghi lại hiện thực T4.1.
          *
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -763,7 +880,9 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        signature: components["schemas"]["Signature"];
+                    };
                 };
             };
             responses: {
@@ -783,6 +902,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         delete?: never;
@@ -800,11 +920,19 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lập hoặc chỉnh số liệu một kỳ */
+        /**
+         * Lập hoặc chỉnh số liệu một kỳ
+         * @description Số liệu tính từ kho báo cáo tại thời điểm gọi; kỳ đã chốt trả 422 CASE_INVALID_TRANSITION (QT-PP3). If-Match
+         *     là version của kỳ. Task T4.C2 phần D, ghi lại hiện thực T4.1.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -812,7 +940,10 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Ghi chú của người lập, lưu cùng số liệu. */
+                        notes?: string | null;
+                    };
                 };
             };
             responses: {
@@ -832,6 +963,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         delete?: never;
@@ -870,6 +1002,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -939,6 +1072,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -979,6 +1113,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1019,6 +1154,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1086,6 +1222,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1126,6 +1263,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1178,6 +1316,7 @@ export interface paths {
                     };
                 };
                 429: components["responses"]["RateLimited"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1236,6 +1375,7 @@ export interface paths {
                 };
                 400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1253,7 +1393,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tải dữ liệu mở dạng CSV */
+        /**
+         * Tải dữ liệu mở dạng CSV
+         * @description Tệp CSV UTF-8, tên gia-giao-dich-da-cong-bo.csv, cùng bộ lọc và cùng ngưỡng công bố với GET /market-prices.
+         *     Sửa ở task T4.C2 phần D: bản trước khai application/json, service trả text/csv.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1266,15 +1411,15 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        "Content-Disposition"?: string;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            data?: Record<string, never>;
-                        };
+                        "text/csv": string;
                     };
                 };
                 429: components["responses"]["RateLimited"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1762,6 +1907,25 @@ export interface components {
             retry_count?: number | null;
             last_error?: string | null;
         };
+        /** @description Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
+         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
+         *     chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
+         *     của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
+         *     (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+         *     xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+         *     ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+         *     với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+         *     nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+         *     đúng người gọi (docs/04 QT-SIG6).
+         *      */
+        Signature: {
+            /** @description SigningRequest.signature_id do nhà cung cấp cấp. */
+            signature_id: string;
+            /** @description SigningRequest.certificate_serial. */
+            certificate_serial: string;
+            /** Format: date-time */
+            signed_at?: string;
+        };
         /**
          * @description Enum case_type trong specs/schema.sql. Chuyển nhượng; tặng cho; thế chấp;
          *     thừa kế; cho thuê quyền sử dụng đất.
@@ -1793,6 +1957,32 @@ export interface components {
         };
     };
     responses: {
+        /** @description 502 INTEGRATION_UNAVAILABLE (task T4.C2 phần D, ghi lại hiện thực T4.1, đề xuất): kho báo cáo ClickHouse không
+         *     phản hồi hoặc quá thời gian chờ; kho chưa có lần tổng hợp ETL nào (etl_run rỗng: không trả số 0 thay cho
+         *     "chưa có số liệu"); hoặc lời gọi nội bộ (quyền, phạm vi dữ liệu, cấu hình, kiểm chữ ký số, kho đối tượng) lỗi.
+         *     Thử lại sau được.
+         *      */
+        ReportingUpstreamUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 503 INTEGRATION_NOT_CONNECTED (task T4.C2 phần D, đề xuất): kênh dữ liệu từ service nguồn chưa có. Áp cho
+         *     kết xuất chi tiết audit_trail, case_list, integration_call_log, treasury_reconciliation (CC-180 còn mở) và
+         *     cho danh sách, chi tiết, xử lý bản ghi lệch của chất lượng dữ liệu khi kho chưa có bảng sync_error_queue
+         *     từ CDC (docs/04 QT-DQ7). Không thử lại tự động.
+         *      */
+        ReportingSourceNotConnected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Dữ liệu đầu vào không hợp lệ */
         ValidationError: {
             headers: {
@@ -1876,6 +2066,10 @@ export interface components {
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
         /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
         Sort: string;
     };
