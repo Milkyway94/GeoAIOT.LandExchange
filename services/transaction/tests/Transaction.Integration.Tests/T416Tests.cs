@@ -1,4 +1,9 @@
+using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Transaction.Api.Auth;
 using Transaction.Application;
 using static Transaction.Integration.Tests.FakeOfficerAccess;
 
@@ -104,6 +109,65 @@ public sealed class T416Tests(ServiceFixture fixture)
         Assert.Equal(original, restored.Data["value"]!.GetValue<int>());
     }
 
+    /// <summary>
+    /// Task T4.23: đồng hồ hệ thống lùi giữa hai lần ghi (systemd-timesyncd trên WSL2 bước lùi khoảng 2 giây mỗi chu kỳ
+    /// đồng bộ). Thứ tự lịch sử và "đề nghị đang chờ" phải theo thứ tự ghi của khoá, không theo đồng hồ treo tường: đề
+    /// nghị sau vẫn là đề nghị chờ, dòng rejected vẫn đứng đầu lịch sử. Cùng lớp với test trên vì dùng chung khoá (chạy tuần tự).
+    /// </summary>
+    [Fact]
+    public async Task Settings_WallClockStepsBack_HistoryAndPendingFollowWriteOrder()
+    {
+        var clock = new SteppingClock();
+        await using var factory = fixture.Factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.RemoveAll<TimeProvider>();
+            s.AddSingleton<TimeProvider>(clock);
+        }));
+        HttpClient As(Guid officerId)
+        {
+            var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", fixture.Token(AuthOptions.OfficerScheme, officerId));
+            return client;
+        }
+
+        var leader = As(SettingsLeader);
+        var before = await Api.GetAsync(leader, Url);
+        Assert.True(before.Status == 200, before.Body);
+        var original = before.Data["value"]!.GetValue<int>();
+
+        var first = await Propose(leader, original + 400, before.Version);
+        Assert.True(first.Status == 200, first.Body);
+        clock.Offset = TimeSpan.FromSeconds(-2);
+        var second = await Propose(leader, original + 500, before.Version);
+        Assert.True(second.Status == 200, second.Body);
+        var firstId = first.Data["pending_change"]!["proposal_id"]!.GetValue<string>();
+        var secondId = second.Data["pending_change"]!["proposal_id"]!.GetValue<string>();
+
+        // Đọc lại từ CSDL: đề nghị ghi sau là đề nghị chờ; đề nghị trước không quyết được nữa (QT-S7).
+        var current = await Api.GetAsync(leader, Url);
+        Assert.Equal(secondId, current.Data["pending_change"]!["proposal_id"]!.GetValue<string>());
+        var decide = new JsonObject { ["proposal_id"] = firstId };
+        Assert.Equal(409, (await Api.SendAsync(As(ComplaintLeaderTa), HttpMethod.Post, Url + "/approve", decide)).Status);
+
+        clock.Offset = TimeSpan.FromSeconds(-4);
+        var rejected = await Api.SendAsync(As(ComplaintLeaderTa), HttpMethod.Post, Url + "/reject",
+            new JsonObject { ["proposal_id"] = secondId, ["decision_note"] = "Kiểm thử đồng hồ lùi khi từ chối" });
+        Assert.True(rejected.Status == 200, rejected.Body);
+        Assert.Null(rejected.Data["pending_change"]);
+        Assert.Null((await Api.GetAsync(leader, Url)).Data["pending_change"]);
+
+        var history = await Api.GetAsync(As(SettingsAdmin), "/api/v1/admin/settings/history?setting_key=" + Key);
+        Assert.True(history.Status == 200, history.Body);
+        var rows = history.Data.AsArray();
+        Assert.Equal(["rejected", "proposed", "proposed"], rows.Take(3).Select(r => r!["change_kind"]!.GetValue<string>()));
+        Assert.Equal(secondId, rows[0]!["proposal_id"]!.GetValue<string>());
+        Assert.Equal(secondId, rows[1]!["id"]!.GetValue<string>());
+        Assert.Equal(firstId, rows[2]!["id"]!.GetValue<string>());
+        Assert.All(rows.Take(3), r => Assert.False(r!["pending"]!.GetValue<bool>()));
+        var times = rows.Take(3).Select(r => DateTimeOffset.Parse(r!["created_at"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        Assert.All(times.Zip(times.Skip(1)), p => Assert.True(p.First > p.Second, history.Body));
+    }
+
     [Fact]
     public async Task Complaint_CodeFromBusinessSequence_Filters_FinalResponseAnchored()
     {
@@ -185,4 +249,12 @@ public sealed class T416Tests(ServiceFixture fixture)
             "SELECT payload->'ledger_record'->>'record_id' FROM \"transaction\".outbox_event WHERE event_name = 'audit.entry_recorded' AND aggregate_id = @a",
             ("a", auditId)));
     }
+}
+
+/// <summary>Đồng hồ hệ thống cộng độ lệch đặt được (mô phỏng đồng hồ treo tường bị đồng bộ NTP kéo lùi).</summary>
+internal sealed class SteppingClock : TimeProvider
+{
+    public TimeSpan Offset { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Offset;
 }
