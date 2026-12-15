@@ -12,7 +12,7 @@ import { Flash } from "../common/FormDialog";
 import { useCan } from "../common/useCan";
 import { DisabledAction, PageBar, Panel, StatRow } from "../common/ui";
 import { DraftDialog, PublishDialog, WithdrawDialog } from "./NewsDialogs";
-import { countNews, isOwnDraft, NEWS_CATEGORY_LABEL, NEWS_STATUS_VIEW, type NewsCategory, type NewsItem, type NewsStatus } from "./newsModel";
+import { countNews, isOwnDraft, NEWS_CATEGORY_LABEL, NEWS_STATUS_VIEW, pinNote, type NewsCategory, type NewsItem, type NewsStatus } from "./newsModel";
 
 type Dialog = { kind: "draft"; item?: NewsItem } | { kind: "publish"; item: NewsItem } | { kind: "withdraw"; item: NewsItem };
 
@@ -29,6 +29,7 @@ function Detail({ item, onAction }: { item: NewsItem; onAction: (d: Dialog) => v
           {item.published_by ? ` · Người duyệt và phát hành ${item.published_by.full_name}` : ""}
           {item.published_at ? ` · ${formatDateTime(item.published_at)}` : ""}
         </p>
+        {pinNote(item) ? <p className="a-sub">{pinNote(item)}</p> : null}
         <p>{item.summary}</p>
         {item.body ? <p className="a-preview__body">{item.body}</p> : null}
         {st === "withdrawn" ? (

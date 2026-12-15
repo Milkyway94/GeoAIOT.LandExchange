@@ -5421,6 +5421,14 @@ export interface components {
         };
         OfficerCaseDetail: components["schemas"]["OfficerCaseSummary"] & {
             /**
+             * Format: int64
+             * @description transaction_case.reference_price_vnd: giá tham chiếu (giá bảng nhân hệ số K nhân diện tích, đồng) đã ghi trên
+             *     hồ sơ; null khi chưa tính. Cùng giá trị với CasePriceAssessment.reference_price_vnd. Thêm ở task T4.C3 (đề
+             *     xuất của tài liệu, từ báo cáo T4.7).
+             *
+             */
+            reference_price_vnd?: number | null;
+            /**
              * Format: uuid
              * @description transaction_case.current_certificate_id (shared V005): Giấy chứng nhận đang có lúc
              *     lập hồ sơ. null khi hồ sơ lập trước V005 hoặc khi lúc lập thửa không có đúng một
@@ -5466,7 +5474,14 @@ export interface components {
              *     thay thế hoặc thu hồi; lọc theo status ở giao diện. Mỗi phần tử tối thiểu có id,
              *     certificate_no, issued_date, status. Mảng rỗng khi thửa chưa có giấy trên sàn.
              *      */
-            certificates: (components["schemas"]["Certificate"] & Record<string, never>)[];
+            certificates: (components["schemas"]["Certificate"] & {
+                /** Format: uuid */
+                id: string;
+                certificate_no: string;
+                /** Format: date */
+                issued_date: string | null;
+                status: components["schemas"]["CertificateStatus"];
+            })[];
         };
         CaseAssignment: {
             /** Format: uuid */

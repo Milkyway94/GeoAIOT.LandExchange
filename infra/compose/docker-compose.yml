@@ -937,8 +937,9 @@ services:
   # (docs/02 mục 2.1, dòng 843–844): http://localhost:<GATEWAY_PUBLIC_HOST_PORT>/ là cổng công dân (cùng nguồn với
   # /api/v1 và /realms/citizens), http://localhost:<GATEWAY_ADMIN_HOST_PORT>/admin là cổng quản trị (cùng nguồn với
   # /api/v1/admin và /realms/officers). Cổng quản trị không có tuyến trên gateway công khai.
-  # Không dùng env_file chung (x-env): web không cần bí mật nào của .env.example. NEXT_PUBLIC_* nhúng lúc build
-  # (build args); NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
+  # Không dùng env_file chung (x-env): web không cần bí mật nào của .env.example. URL công khai của bản triển khai là
+  # biến lúc chạy (task T4.20, web/src/lib/runtimeConfig.ts), không phải build arg: cùng một ảnh cho mọi bản triển khai.
+  # NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
   # ---------------------------------------------------------------------------------------------
   citizen-web:
     profiles: [v2]
@@ -947,13 +948,13 @@ services:
       dockerfile: ../infra/web/Dockerfile
       args:
         PORTAL: citizen
-        # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
-        NEXT_PUBLIC_TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
-        # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
-        # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
-        NEXT_PUBLIC_ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
     image: landexchange-dev/citizen-web:local
     environment:
+      # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
+      TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
+      # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
+      # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
+      ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
       # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
       # địa chỉ trình duyệt thấy (localhost của máy chủ không tới được từ container). Đúng cụm: công khai.
       API_INTERNAL_URL: http://gateway-public:9080/api/v1
@@ -969,10 +970,10 @@ services:
       dockerfile: ../infra/web/Dockerfile
       args:
         PORTAL: admin
-        # Issuer realm cán bộ trình duyệt thấy (cùng nguồn qua gateway quản trị), oidc.ts. CẦN CHỐT: T2.1-OIDC-HOSTNAME.
-        NEXT_PUBLIC_OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
     image: landexchange-dev/admin-web:local
     environment:
+      # Issuer realm cán bộ trình duyệt thấy (cùng nguồn qua gateway quản trị), oidc.ts. CẦN CHỐT: T2.1-OIDC-HOSTNAME.
+      OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
       # Gọi API phía máy chủ web đi qua gateway đúng cụm (quản trị), trong mạng Compose (xem citizen-web).
       API_INTERNAL_URL: http://gateway-admin:9080/api/v1
     healthcheck:

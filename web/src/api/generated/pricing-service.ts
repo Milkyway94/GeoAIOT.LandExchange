@@ -52,7 +52,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Hệ số K theo loại đất và địa bàn */
+        /**
+         * Hệ số K theo loại đất và địa bàn
+         * @description Mã quyền config.land_price. Lược đồ phần tử khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực pricing-service
+         *     KCoefficientDto, báo cáo T4.7).
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -72,8 +77,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
-                            meta?: components["schemas"]["PageMeta"];
+                            data: components["schemas"]["AdminKCoefficient"][];
+                            meta: components["schemas"]["PageMeta"];
                         };
                     };
                 };
@@ -153,7 +158,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách kỳ bảng giá */
+        /**
+         * Danh sách kỳ bảng giá
+         * @description Mã quyền config.land_price. Lược đồ phần tử khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực pricing-service
+         *     PeriodDto, báo cáo T4.7).
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -173,8 +183,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
-                            meta?: components["schemas"]["PageMeta"];
+                            data: components["schemas"]["AdminLandPricePeriod"][];
+                            meta: components["schemas"]["PageMeta"];
                         };
                     };
                 };
@@ -596,6 +606,38 @@ export interface components {
             /** Format: date */
             valid_to?: string | null;
             legal_basis?: string | null;
+        };
+        /** @description Một kỳ bảng giá ở GET /admin/land-prices/periods (task T4.C3, đề xuất của tài liệu, theo PeriodDto của pricing-service). */
+        AdminLandPricePeriod: {
+            /** Format: uuid */
+            period_id: string;
+            period_name: string;
+            /** Format: date */
+            valid_from: string;
+            /**
+             * Format: date
+             * @description null là kỳ đang áp dụng.
+             */
+            valid_to: string | null;
+            legal_basis: string | null;
+            /** @description Số dòng giá của kỳ. */
+            price_row_count: number;
+        };
+        /** @description Một hệ số K ở GET /admin/k-coefficients (task T4.C3, đề xuất của tài liệu, theo KCoefficientDto của pricing-service; cột pricing.k_coefficient). */
+        AdminKCoefficient: {
+            /** Format: uuid */
+            id: string;
+            land_type_code: string;
+            /** @description null là áp dụng toàn thành phố. */
+            admin_unit_code: string | null;
+            /** @description numeric(6,4), ghi dạng số JSON chính xác. */
+            coefficient: number;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string | null;
+            legal_basis: string | null;
+            version: number;
         };
         /** @description Kỳ bảng giá dùng cho phản hồi. Không xác định được kỳ thì endpoint trả 404, không
          *     trả số (docs/07 C-12).

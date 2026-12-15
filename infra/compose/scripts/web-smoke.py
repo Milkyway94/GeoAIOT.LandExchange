@@ -108,7 +108,7 @@ def public_gateway():
     st, hd, body = get(base + "/dang-nhap")
     check("GET /dang-nhap 200, HTML", st == 200 and is_html(hd), f"{st} title={title(body)!r}")
     web_page_headers("GET /dang-nhap", hd)
-    # T2.13g, T2.24: citizen-web build với NEXT_PUBLIC_ADMIN_PORTAL_URL = <origin gateway quản trị>/admin.
+    # T2.13g, T2.24: citizen-web chạy với ADMIN_PORTAL_URL = <origin gateway quản trị>/admin.
     hrefs = [html.unescape(h) for h in ADMIN_LINK_RE.findall(body)]
     want = kc.OFFICER_REDIRECT
     check(f"GET /dang-nhap: liên kết \"cổng quản trị nội bộ\" là URL tuyệt đối {want}", want in hrefs, str(hrefs))

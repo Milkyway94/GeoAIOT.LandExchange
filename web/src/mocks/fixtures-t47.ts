@@ -61,25 +61,33 @@ export const MOCK_K_COEFFICIENTS = [
 ];
 
 // ---- Báo cáo (A-09): số giả lập ----
-export const MOCK_CASE_VOLUME = {
+export const MOCK_CASE_VOLUME: Rp["schemas"]["CaseVolumeReport"] = {
   case_count: 48,
   total_value_vnd: 96_400_000_000,
   monthly: ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"].map((month, i) => ({
     month, case_count: [12, 15, 14, 18, 21, 19, 23, 26, 24, 29, 31, 18][i] ?? 0, total_value_vnd: null,
   })),
 };
-export const MOCK_BY_CASE_TYPE = [
+export const MOCK_BY_CASE_TYPE: Rp["schemas"]["CaseTypeReport"]["items"] = [
   { case_type: "transfer", case_count: 30, total_value_vnd: 72_000_000_000, completed_count: 12, rejected_count: 2, returned_count: 1 },
   { case_type: "mortgage", case_count: 9, total_value_vnd: 18_000_000_000, completed_count: 4, rejected_count: 0, returned_count: 0 },
   { case_type: "gift", case_count: 5, total_value_vnd: 4_400_000_000, completed_count: 2, rejected_count: 1, returned_count: 0 },
   { case_type: "inheritance", case_count: 4, total_value_vnd: 2_000_000_000, completed_count: 1, rejected_count: 0, returned_count: 1 },
 ];
-export const MOCK_ARTICLE55 = [
+export const MOCK_ARTICLE55: Rp["schemas"]["Article55PassRateReport"]["conditions"] = [
   { condition_code: "has_certificate", pass_count: 46, fail_count: 1, pending_count: 1, manual_check_count: 0, pass_rate_pct: 97.87, rejected_case_count: 1 },
   { condition_code: "no_dispute", pass_count: 45, fail_count: 2, pending_count: 1, manual_check_count: 0, pass_rate_pct: 95.74, rejected_case_count: 2 },
   { condition_code: "no_seizure", pass_count: 47, fail_count: 0, pending_count: 1, manual_check_count: 0, pass_rate_pct: 100, rejected_case_count: 0 },
   { condition_code: "within_term", pass_count: 46, fail_count: 1, pending_count: 1, manual_check_count: 0, pass_rate_pct: 97.87, rejected_case_count: 1 },
 ];
+
+export const MOCK_REVENUE: Rp["schemas"]["RevenueReport"] = {
+  total_amount_vnd: 1_240_000_000,
+  items: [
+    { fee_type: "registration_fee", month: "2026-11", amount_vnd: 640_000_000, item_count: 18 },
+    { fee_type: "personal_income_tax", month: "2026-11", amount_vnd: 600_000_000, item_count: 12 },
+  ],
+};
 
 // ---- Báo cáo định kỳ (A-20) ----
 export const MOCK_SCHEDULES: Rp["schemas"]["PeriodicReportSchedule"][] = [
@@ -127,10 +135,10 @@ export const MOCK_MAPPINGS: Mapping[] = [
 type News = Nt["schemas"]["NewsItem"];
 export function mockAdminNews(): News[] {
   return [
-    { id: id(9501), slug: "gl-thong-bao-1", title: "Thông báo giả lập về lịch tiếp nhận hồ sơ", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "announcement", status: "published", drafted_by: OTHER, published_by: ME, published_at: "2026-12-05T08:00:00+07:00", is_pinned: false, version_history: [{ version_no: 1, published_at: "2026-12-05T08:00:00+07:00", withdrawn_at: null }], version: 2 },
-    { id: id(9502), slug: "gl-huong-dan-1", title: "Hướng dẫn giả lập tra cứu mã xác minh", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "guide", status: "draft", drafted_by: OTHER, is_pinned: false, version: 1 },
-    { id: id(9503), slug: "gl-huong-dan-2", title: "Dự thảo giả lập hướng dẫn nộp hồ sơ thừa kế", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "guide", status: "draft", drafted_by: ME, is_pinned: false, version: 1 },
-    { id: id(9504), slug: "gl-gia-dat-1", title: "Thông báo giả lập về bảng giá đất (đã thu hồi)", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "price_notice", status: "withdrawn", drafted_by: OTHER, published_by: ME, published_at: "2026-10-14T08:00:00+07:00", withdrawn_at: "2026-10-20T10:00:00+07:00", withdraw_reason: "Sai sót nội dung — số liệu sai so với văn bản gốc (giả lập)", withdrawn_by: ME, is_pinned: false, version: 3 },
+    { id: id(9501), slug: "gl-thong-bao-1", title: "Thông báo giả lập về lịch tiếp nhận hồ sơ", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "announcement", status: "published", drafted_by: OTHER, published_by: ME, published_at: "2026-12-05T08:00:00+07:00", is_pinned: true, version_is_pinned: true, version_history: [{ version_no: 1, published_at: "2026-12-05T08:00:00+07:00", withdrawn_at: null }], version: 2 },
+    { id: id(9502), slug: "gl-huong-dan-1", title: "Hướng dẫn giả lập tra cứu mã xác minh", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "guide", status: "draft", drafted_by: OTHER, is_pinned: false, version_is_pinned: true, version: 1 },
+    { id: id(9503), slug: "gl-huong-dan-2", title: "Dự thảo giả lập hướng dẫn nộp hồ sơ thừa kế", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "guide", status: "draft", drafted_by: ME, is_pinned: false, version_is_pinned: false, version: 1 },
+    { id: id(9504), slug: "gl-gia-dat-1", title: "Thông báo giả lập về bảng giá đất (đã thu hồi)", summary: "Nội dung giả lập.", body: "Toàn văn giả lập.", category: "price_notice", status: "withdrawn", drafted_by: OTHER, published_by: ME, published_at: "2026-10-14T08:00:00+07:00", withdrawn_at: "2026-10-20T10:00:00+07:00", withdraw_reason: "Sai sót nội dung — số liệu sai so với văn bản gốc (giả lập)", withdrawn_by: ME, is_pinned: false, version_is_pinned: false, version: 3 },
   ];
 }
 

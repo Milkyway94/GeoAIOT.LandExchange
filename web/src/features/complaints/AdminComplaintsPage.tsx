@@ -142,9 +142,9 @@ function Detail({ c, onAction }: { c: Complaint; onAction: (d: Dialog) => void }
 }
 
 /**
- * Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo ở cổng quản trị. Không có artboard riêng và docs/07 chưa có route; dựng
- * theo docs/04 mục 3.11. CẦN CHỐT: T4.7-ADMIN-COMPLAINTS-ROUTE (route, vị trí trên điều hướng). Danh tính người tố cáo
- * che khi API trả identity_hidden (BR-072).
+ * A-22 Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo (/admin/phan-anh, docs/07 A-22, đề xuất của tài liệu ở T4.C3).
+ * Không có artboard, không có mục điều hướng; vào từ A-01 và A-03 (ComplaintsEntry). Dựng theo docs/04 mục 3.11.
+ * CẦN CHỐT: CC-236. Danh tính người tố cáo che khi API trả identity_hidden (BR-072).
  */
 export function AdminComplaintsPage() {
   const [type, setType] = useState<"" | ComplaintType>("");

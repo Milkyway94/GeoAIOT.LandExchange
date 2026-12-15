@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { ThemeToggle, WipInline } from "@/design";
 import { BrandMark } from "@/layout/BrandMark";
 import { currentPortal } from "@/lib/env";
+import { getRuntimeConfig } from "@/lib/runtimeConfig";
 import { adminPortalHref } from "./adminPortalLink";
 import { VneidLoginButton } from "./VneidLoginButton";
 
@@ -17,8 +18,8 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ children }: LoginPageProps = {}) {
-  // Truy cập nguyên văn process.env.NEXT_PUBLIC_* để Next nhúng giá trị lúc build.
-  const adminHref = adminPortalHref(currentPortal(), process.env.NEXT_PUBLIC_ADMIN_PORTAL_URL);
+  // ADMIN_PORTAL_URL đọc lúc chạy (task T4.20), không nhúng lúc build.
+  const adminHref = adminPortalHref(currentPortal(), getRuntimeConfig().adminPortalUrl);
   return (
     <div className="l-shell">
       <aside className="l-hero" aria-label="Giới thiệu sàn">

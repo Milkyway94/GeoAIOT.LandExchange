@@ -257,8 +257,8 @@ export function AddressMappingPage() {
         actions={
           <>
             <Button variant="secondary" size="sm" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}>Lịch sử phiên bản danh mục</Button>
-            <DisabledAction label="Tải bảng ánh xạ" reason="Danh mục mã báo cáo kết xuất chưa có mã cho bảng ánh xạ." />
-            {can("admin_unit_mapping.import") ? <DisabledAction label="Nhập phiên bản ánh xạ" reason="Định dạng tệp nhập theo lô chưa chốt (hợp đồng để trống thân yêu cầu)." /> : null}
+            {/* CẦN CHỐT: CC-235 — chưa có report_code kết xuất bảng ánh xạ; đề xuất đang áp (QT-RP7): ẩn nút kết xuất. */}
+            {can("admin_unit_mapping.import") ? <DisabledAction label="Nhập phiên bản ánh xạ" reason="Chưa dựng bước nhập tệp danh mục theo lô trên giao diện." /> : null}
           </>
         }
       />

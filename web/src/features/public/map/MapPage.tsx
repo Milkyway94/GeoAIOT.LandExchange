@@ -10,6 +10,7 @@ import { errorMessage, unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, ButtonLink, SelectField, listingStatusView } from "@/design";
+import { getRuntimeConfig } from "@/lib/runtimeConfig";
 import { formatArea, formatInt, formatPriceShort, unitName } from "@/lib/format";
 import { landTypeLabel, useLandTypes } from "../catalog/catalogs";
 import { useListingHeading, type ListingSummary } from "../listing/ListingCard";
@@ -30,7 +31,6 @@ import {
   type LayerKey,
 } from "./mapConfig";
 
-const TILES = tileConfig(process.env.NEXT_PUBLIC_TILE_URL);
 
 function geocodeOnce(q: string) {
   return unwrap(api.landParcel.GET("/map/geocode", { params: { query: { q, limit: GEOCODE_LIMIT } } }));
@@ -189,6 +189,8 @@ function GeocodeResults({ query, q, onPick }: GeocodeResultsProps) {
 /** C-03 Bản đồ đất đai — MapSearch.dc.html. */
 export function MapPage() {
   const listingHeading = useListingHeading();
+  // TILE_URL đọc lúc chạy (T4.20); giữ một đối tượng cố định suốt vòng đời trang vì MapCanvas dựng lại bản đồ khi đổi.
+  const [tiles] = useState(() => tileConfig(getRuntimeConfig().tileUrl));
   const [bounds, setBounds] = useState<Bounds>(INITIAL_BOUNDS);
   const [zoom, setZoom] = useState<number>(INITIAL_VIEW.zoom);
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
@@ -330,7 +332,7 @@ export function MapPage() {
               {l.unavailable ? <span className="mp-check__note">{l.unavailable}</span> : null}
             </label>
           ))}
-          {TILES.isMock ? <p className="mp-panel__note">Nguồn lớp vector chưa cấu hình: đang dùng tile giả lập rỗng.</p> : null}
+          {tiles.isMock ? <p className="mp-panel__note">Nguồn lớp vector chưa cấu hình: đang dùng tile giả lập rỗng.</p> : null}
         </fieldset>
         <SelectField
           id="mp-type"
@@ -373,7 +375,7 @@ export function MapPage() {
           <MockNote />
         </div>
         <MapCanvas
-          tiles={TILES}
+          tiles={tiles}
           layers={layers}
           pins={pins}
           focus={focus}

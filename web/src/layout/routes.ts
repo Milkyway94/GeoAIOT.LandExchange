@@ -131,7 +131,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { href: "/admin/cai-dat", label: "Cài đặt", icon: "settings", code: "A-12", title: "Cài đặt hệ thống", artboard: "Settings.dc.html", roles: ["system_admin"] },
 ];
 
-/** Chín màn con A-13..A-21 không chiếm mục trên thanh dọc (docs/07 mục 3). */
+/** Màn con A-13..A-22 không chiếm mục trên thanh dọc (docs/07 mục 3). */
 export const ADMIN_SUB_SCREENS: readonly (ScreenInfo & { href: string; roles: readonly OfficerRole[] })[] = [
   { href: "/admin/ban-do-dia-chi", code: "A-13", title: "Bản đồ chuyển đổi địa chỉ hành chính", artboard: "AddressMapping.dc.html", roles: ALL_OFFICERS },
   { href: "/admin/nhat-ky-ket-noi", code: "A-14", title: "Nhật ký gọi kết nối", artboard: "ApiCallLog.dc.html", roles: ["unit_leader", "system_admin"] },
@@ -142,9 +142,9 @@ export const ADMIN_SUB_SCREENS: readonly (ScreenInfo & { href: string; roles: re
   { href: "/admin/chat-luong-du-lieu", code: "A-19", title: "Chất lượng dữ liệu địa chính", artboard: "DataQuality.dc.html", roles: ALL_OFFICERS },
   { href: "/admin/bao-cao-dinh-ky", code: "A-20", title: "Báo cáo định kỳ theo biểu mẫu", artboard: "PeriodicReports.dc.html", roles: ALL_OFFICERS },
   { href: "/admin/tin-tuc", code: "A-21", title: "Quản lý tin tức và thông báo", artboard: "NewsAdmin.dc.html", roles: ["unit_leader", "system_admin"] },
-  // Xử lý phản ánh, khiếu nại, tố cáo (docs/04 mục 3.11, web ở T4.7): docs/07 chưa có mã màn, route và artboard riêng.
-  // CẦN CHỐT: T4.7-ADMIN-COMPLAINTS-ROUTE. Vai trò theo complaint.handle (identity V001); system_admin không có (AC-010).
-  { href: "/admin/phan-anh", code: "Chưa có mã", title: "Phản ánh, kiến nghị, khiếu nại, tố cáo", artboard: "Chưa có artboard", roles: ["receiving_officer", "verification_officer", "unit_leader"] },
+  // A-22 (docs/07, đề xuất của tài liệu ở T4.C3): không có artboard, không có mục điều hướng, vào từ A-01 và A-03.
+  // CẦN CHỐT: CC-236. Vai trò theo complaint.handle (identity V001); system_admin không có (AC-010).
+  { href: "/admin/phan-anh", code: "A-22", title: "Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo", artboard: "Chưa có artboard (CC-236)", roles: ["receiving_officer", "verification_officer", "unit_leader"] },
 ];
 
 export const OFFICER_ROLE_LABEL: Record<OfficerRole, string> = {
