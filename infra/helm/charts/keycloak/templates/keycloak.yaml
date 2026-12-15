@@ -1,0 +1,53 @@
+{{- include "gddd-lib.init" . -}}
+{{- $k := .Values.keycloak -}}
+{{- $_ := required "keycloak.proxyTrustedAddresses bắt buộc: rỗng là tin X-Forwarded-For từ mọi nguồn (CẦN CHỐT: T4.8-KC-PROXY-CIDR)" $k.proxyTrustedAddresses -}}
+{{- $_ := required "vneid.clientId bắt buộc (CẦN CHỐT: CC-04)" .Values.vneid.clientId -}}
+{{- $_ := required "vneid.issuer bắt buộc (CẦN CHỐT: CC-04)" .Values.vneid.issuer -}}
+{{- if eq $k.mode "dev" -}}
+{{- if eq .Values.global.environment "prod" }}{{ fail "keycloak.mode=dev không được dùng ở prod" }}{{ end -}}
+{{- $_ := set .Values "args" (list "start-dev" "--import-realm") -}}
+{{- else if eq $k.mode "production" -}}
+{{- $_ := set .Values "args" (list "start" "--import-realm") -}}
+{{- $_ := set .Values.env "KC_DB" "postgres" -}}
+{{- $_ := set .Values.env "KC_DB_URL" (required "keycloak.dbUrl bắt buộc khi mode=production (CẦN CHỐT: T4.8-KEYCLOAK-DB)" $k.dbUrl) -}}
+{{- $_ := set .Values "secretEnv" (concat .Values.secretEnv (list (dict "name" "KC_DB_USERNAME" "key" "db-username") (dict "name" "KC_DB_PASSWORD" "key" "db-password"))) -}}
+{{- else -}}
+{{- fail "keycloak.mode phải là dev hoặc production" -}}
+{{- end -}}
+{{- $cm := printf "%s-realms" (include "gddd-lib.fullname" .) -}}
+{{- $realms := .Files.Glob "files/realms/*.json" -}}
+{{- if not $realms }}{{ fail "không đọc được infra/keycloak/realms qua files/realms (liên kết tượng trưng)" }}{{ end -}}
+{{- $sum := "" -}}
+{{- range $p, $b := $realms }}{{ $sum = print $sum (sha256sum (toString $b)) }}{{ end -}}
+{{- $_ := set .Values "podAnnotations" (merge (default (dict) .Values.podAnnotations) (dict "checksum/realms" (sha256sum $sum))) -}}
+{{- $_ := set .Values "volumes" (concat (default (list) .Values.volumes) (list (dict "name" "realms" "configMap" (dict "name" $cm)))) -}}
+{{- $_ := set .Values "volumeMounts" (concat (default (list) .Values.volumeMounts) (list (dict "name" "realms" "mountPath" "/opt/keycloak/data/import" "readOnly" true))) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $cm }}
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+data:
+  {{- range $p, $b := $realms }}
+  {{ base $p }}: |
+    {{- toString $b | nindent 4 }}
+  {{- end }}
+---
+{{ include "gddd-lib.app" . }}
+---
+# Bí danh keycloak-edge: tên upstream của hai gateway trong infra/gateway/apisix (đường gateway -> Keycloak).
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak-edge
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "gddd-lib.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

@@ -1,0 +1,18 @@
+# Tài nguyên cấp namespace (task T4.8). Mỗi namespace của bản triển khai một bản phát hành.
+# zone: all (dev, staging: một namespace), public | internal | data (prod: ba namespace, docs/02 mục 6.1).
+zone: all
+# Bí danh: tên logic mà service, gateway dùng (giống infra/compose: postgres, kafka, redis, identity-service,
+# keycloak-edge...) -> tên DNS thật ở namespace khác hoặc của dịch vụ dữ liệu do bên vận hành dựng.
+# Chỉ khai tên KHÔNG có Service thật trong namespace này.
+aliases: {}
+networkPolicy:
+  enabled: true
+  # Tên namespace theo vùng (prod). zone=all thì bỏ qua.
+  namespaces:
+    public: ""
+    internal: ""
+    data: ""
+  # Namespace của ingress controller. CẦN CHỐT: T4.8-INGRESS-CLASS.
+  ingressControllerNamespace: ""
+  # Pod nhận lưu lượng từ ingress controller (theo app.kubernetes.io/name).
+  ingressTargets: [gateway-public, gateway-admin, vneid-mock]

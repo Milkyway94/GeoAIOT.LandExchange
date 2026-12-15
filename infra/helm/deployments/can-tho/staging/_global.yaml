@@ -1,0 +1,19 @@
+# can-tho / staging: kiểm thử nghiệp vụ, diễn tập; dữ liệu đã làm mờ, không có số định danh thật (docs/02 mục 6.1).
+# Một namespace gddd-staging. Hệ thống ngoài vẫn qua giả lập infra/mocks (CẦN CHỐT: T4.8-STAGING-EXTERNAL — có nối môi
+# trường thử của iLIS, VNeID, Kho bạc... hay không; nối thì thay địa chỉ đầu nối ở tệp từng service, bỏ bản phát hành mock-*).
+global:
+  environment: staging
+  domains:
+    scheme: https
+    # CẦN CHỐT: T4.8-DOMAIN.
+    public: cong-dan.staging.can-tho.can-chot.invalid
+    admin: quan-tri.staging.can-tho.can-chot.invalid
+  externalSecrets:
+    # CẦN CHỐT: T4.8-SECRET-STORE — kho bí mật thật của staging (không dùng kho giả của dev).
+    storeName: gddd-can-tho-staging
+    keyPrefix: can-tho/staging
+  postgres:
+    # Tầng dữ liệu do operator dựng có TLS. CẦN CHỐT: T4.8-DB-TLS — mức kiểm chứng thư (verify-full cần CA nội bộ).
+    sslModeNpgsql: Require
+    sslModeLibpq: require
+replicaCount: 1

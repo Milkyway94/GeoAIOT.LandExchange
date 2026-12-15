@@ -1,0 +1,3 @@
+# Giữ cây chứng thư giả lập qua khởi động lại (như volume của infra/compose).
+persistence:
+  enabled: true

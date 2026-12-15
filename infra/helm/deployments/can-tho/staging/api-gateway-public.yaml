@@ -1,0 +1,7 @@
+gateway:
+  # CẦN CHỐT: CC-16 — dải IP Cổng thanh toán gửi webhook. Dải tài liệu RFC 5737: chặn đến khi có dải thật.
+  webhookPaymentAllowCidr1: 192.0.2.1/32
+  webhookPaymentAllowCidr2: 192.0.2.2/32
+ingress:
+  # CẦN CHỐT: T4.8-TLS.
+  tlsSecretName: gddd-cong-dan-tls

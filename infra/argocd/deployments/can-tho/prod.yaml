@@ -1,0 +1,12 @@
+# Bản triển khai can-tho, môi trường prod: ApplicationSet gddd-prod đọc tệp này. Ba namespace (docs/02 mục 6.1).
+deployment: can-tho
+environment: prod
+project: gddd
+# prod theo thẻ phát hành, không theo nhánh. CẦN CHỐT: T4.8-RELEASE-TAG — quy ước thẻ.
+targetRevision: main
+# CẦN CHỐT: T4.8-CLUSTER — cụm prod riêng của bản triển khai (NB-09).
+server: https://kubernetes.default.svc
+namespaces:
+  public: gddd-prod-public
+  internal: gddd-prod-internal
+  data: gddd-prod-data

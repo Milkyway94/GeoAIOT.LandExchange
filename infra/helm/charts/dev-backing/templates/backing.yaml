@@ -1,0 +1,150 @@
+{{- $g := default (dict) .Values.global -}}
+{{- if ne (toString $g.environment) "dev" -}}
+{{- fail "dev-backing chỉ dùng cho global.environment=dev; staging, prod dùng tầng dữ liệu do operator dựng" -}}
+{{- end -}}
+{{- $root := . -}}
+{{- range $name, $c := .Values.components }}
+{{- if $c.enabled }}
+{{- $labels := dict "app.kubernetes.io/name" $name "app.kubernetes.io/instance" $root.Release.Name "app.kubernetes.io/part-of" "gddd" "app.kubernetes.io/managed-by" $root.Release.Service "gddd.vn/zone" "data" "gddd.vn/deployment" (toString $g.deployment) "gddd.vn/environment" "dev" }}
+{{- if $c.dataPath }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $root.Values.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $c.storage }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+      app.kubernetes.io/instance: {{ $root.Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- toYaml $labels | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: {{ $c.runAsUser }}
+        runAsGroup: {{ $c.runAsUser }}
+        fsGroup: {{ $c.runAsUser }}
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: {{ $name }}
+          image: {{ $c.image }}
+          {{- with $c.command }}
+          command: {{ toJson . }}
+          {{- end }}
+          {{- with $c.args }}
+          args: {{ toJson . }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: main
+              containerPort: {{ $c.port }}
+            {{- range $c.extraPorts }}
+            - name: {{ .name }}
+              containerPort: {{ .port }}
+            {{- end }}
+          env:
+            {{- range $k, $v := $c.secretEnv }}
+            - name: {{ $k }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.secretName }}
+                  key: {{ $v }}
+            {{- end }}
+            {{- range $k, $v := $c.env }}
+            - name: {{ $k }}
+              value: {{ toString $v | quote }}
+            {{- end }}
+          readinessProbe:
+            {{- toYaml $c.probe | nindent 12 }}
+            periodSeconds: 5
+            failureThreshold: 60
+          {{- if $c.dataPath }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ $c.dataPath }}
+              {{- with $c.subPath }}
+              subPath: {{ . }}
+              {{- end }}
+          {{- end }}
+      {{- if $c.dataPath }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}-data
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+    app.kubernetes.io/instance: {{ $root.Release.Name }}
+  ports:
+    - name: main
+      port: {{ $c.port }}
+      targetPort: main
+    {{- range $c.extraPorts }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .name }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- $es := default (dict) $g.externalSecrets }}
+{{- if ne (toString $es.enabled) "false" }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ .Values.secretName }}
+  labels:
+    app.kubernetes.io/part-of: gddd
+    gddd.vn/zone: data
+spec:
+  refreshInterval: {{ default "1h" $es.refreshInterval }}
+  secretStoreRef:
+    kind: {{ default "ClusterSecretStore" $es.storeKind }}
+    name: {{ required "global.externalSecrets.storeName bắt buộc" $es.storeName }}
+  target:
+    name: {{ .Values.secretName }}
+    creationPolicy: Owner
+  data:
+    {{- $keys := list }}
+    {{- range $name, $c := .Values.components }}{{ if $c.enabled }}{{ range $k, $v := $c.secretEnv }}{{ $keys = append $keys $v }}{{ end }}{{ end }}{{ end }}
+    {{- range (uniq $keys | sortAlpha) }}
+    - secretKey: {{ . }}
+      remoteRef:
+        key: {{ required "global.externalSecrets.keyPrefix bắt buộc" $es.keyPrefix }}/dev-backing
+        property: {{ . }}
+    {{- end }}
+{{- end }}

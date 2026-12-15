@@ -1,0 +1,39 @@
+# Kiểm chart Helm và manifest ArgoCD (task T4.8, docs/02 mục 6.3): helm lint, helm template mọi bản triển khai x môi
+# trường x bản phát hành, kiểm bí mật, ca âm ràng buộc 6 (không khoá nào tắt ghi mốc), ApplicationSet khớp bản sinh,
+# kubeconform -strict. Không có bước deploy.
+name: helm
+
+on:
+  pull_request:
+    paths:
+      - "infra/helm/**"
+      - "infra/argocd/**"
+      # Chart đọc nguyên văn các tệp này qua liên kết tượng trưng.
+      - "infra/gateway/apisix/**"
+      - "infra/keycloak/realms/**"
+      - "infra/compose/kafka/topics.txt"
+      - "infra/compose/rabbitmq/definitions.json"
+      - ".github/workflows/helm.yml"
+  push:
+    branches: [main, "moc-*"]
+    paths:
+      - "infra/helm/**"
+      - "infra/argocd/**"
+      - "infra/gateway/apisix/**"
+      - "infra/keycloak/realms/**"
+      - "infra/compose/kafka/topics.txt"
+      - "infra/compose/rabbitmq/definitions.json"
+      - ".github/workflows/helm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: helm lint, helm template, kubeconform
+        run: bash infra/helm/kiem-tra.sh "$RUNNER_TEMP/gddd-manifest"

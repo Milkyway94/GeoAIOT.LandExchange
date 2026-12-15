@@ -1,0 +1,10 @@
+# CẦN CHỐT: T2.4-ZALO-API, T2.4-SMS-PROVIDER, T2.4-EMAIL-RELAY — kênh thật.
+channels:
+  zaloBaseUrl: https://zalo.can-chot.invalid
+  smsBaseUrl: https://sms.can-chot.invalid
+  smsBrandname: ""
+  emailSmtpAddr: smtp.can-chot.invalid:587
+  emailFrom: ""
+  emailRequireTls: "true"
+  # CẦN CHỐT: EV-04.
+  taskRetryBackoff: ""

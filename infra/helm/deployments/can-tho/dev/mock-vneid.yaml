@@ -1,0 +1,5 @@
+mockConfig:
+  vneidIssuerHost: vneid.dev.can-tho.can-chot.invalid
+  vneidClientId: gddd-sandat-dev
+ingress:
+  className: nginx

@@ -1,0 +1,6 @@
+gateway:
+  # CẦN CHỐT: T1.9-ADMIN-CIDR — dải mạng cơ quan. dev: dải riêng RFC 1918 của cụm dev.
+  adminAllowCidr1: 10.0.0.0/8
+  adminAllowCidr2: 172.16.0.0/12
+ingress:
+  className: nginx

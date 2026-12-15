@@ -1,0 +1,9 @@
+# Kho bí mật giả cho dev (task T4.8): ClusterSecretStore loại fake của External Secrets Operator, để ExternalSecret của
+# mọi chart chạy được trên cụm dev không có kho bí mật thật. Chỉ dev. MỌI giá trị phải bắt đầu bằng "dev-" (template
+# kiểm và từ chối nếu không): đây là giá trị mẫu như .env.example, không phải bí mật thật.
+# staging, prod: kho bí mật thật của bản triển khai (Vault, HSM...) — CẦN CHỐT: CC-91, T4.8-SECRET-STORE.
+global: {}
+storeName: ""
+keyPrefix: ""
+# <tên workload>: { <khoá>: <giá trị dev-...> }. Tên workload khớp tên Service (identity-service, ilis-mock, dev-backing...).
+secrets: {}

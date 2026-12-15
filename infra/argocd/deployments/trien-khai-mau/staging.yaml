@@ -1,0 +1,11 @@
+# Bản triển khai trien-khai-mau, môi trường staging: ApplicationSet gddd-staging đọc tệp này.
+deployment: trien-khai-mau
+environment: staging
+project: gddd
+targetRevision: main
+# CẦN CHỐT: T4.8-CLUSTER.
+server: https://kubernetes.default.svc
+namespaces:
+  public: gddd-mau-staging
+  internal: gddd-mau-staging
+  data: gddd-mau-staging

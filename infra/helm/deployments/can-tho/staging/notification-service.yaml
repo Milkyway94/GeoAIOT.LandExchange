@@ -1,0 +1,6 @@
+channels:
+  smsBrandname: STNMT-GIALAP
+  # CẦN CHỐT: T2.4-EMAIL-RELAY — staging dùng hộp thư giả (bí danh mailpit).
+  emailFrom: khong-tra-loi@sandat-staging.invalid
+  # CẦN CHỐT: EV-04.
+  taskRetryBackoff: 2s,5s,15s,30s,60s

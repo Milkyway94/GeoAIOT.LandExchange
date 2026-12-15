@@ -1,0 +1,18 @@
+zone: internal
+# Tên logic của tầng dữ liệu trỏ sang namespace dữ liệu (CẦN CHỐT: T4.8-DATA-TIER — tên dự kiến).
+aliases:
+  postgres: gddd-pg-pooler.gddd-prod-data.svc.cluster.local
+  kafka: gddd-kafka-kafka-bootstrap.gddd-prod-data.svc.cluster.local
+  redis: gddd-redis.gddd-prod-data.svc.cluster.local
+  rabbitmq: gddd-rabbitmq.gddd-prod-data.svc.cluster.local
+  minio: gddd-minio.gddd-prod-data.svc.cluster.local
+  clickhouse: gddd-clickhouse.gddd-prod-data.svc.cluster.local
+  elasticsearch: gddd-es-http.gddd-prod-data.svc.cluster.local
+networkPolicy:
+  enabled: true
+  namespaces:
+    public: gddd-prod-public
+    internal: gddd-prod-internal
+    data: gddd-prod-data
+  # CẦN CHỐT: T4.8-INGRESS-CLASS — ingress nội bộ (mạng cơ quan) của cụm.
+  ingressControllerNamespace: ingress-nginx-internal

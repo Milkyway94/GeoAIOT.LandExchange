@@ -1,0 +1,3 @@
+storage:
+  # CẦN CHỐT: T2.5-PRESIGN-HOST.
+  publicEndpoint: https://tep.staging.trien-khai-mau.gia-lap.invalid

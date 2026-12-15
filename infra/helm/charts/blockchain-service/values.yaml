@@ -1,0 +1,101 @@
+# Giá trị mặc định của blockchain-service (task T4.8). Biến môi trường theo infra/compose/docker-compose.yml (cấu hình hiện hành).
+# Bí mật chỉ qua secretEnv (Secret do ExternalSecret sinh); không giá trị bí mật nào trong tệp này.
+# Giá trị cấp bản triển khai (global.*) đặt ở infra/helm/deployments/<bản triển khai>/; không đặt ở đây.
+global: {}
+zone: internal
+image:
+  repository: gddd/blockchain-service
+  tag: ""
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS — số bản sao theo môi trường. Tệp giá trị môi trường đặt.
+replicaCount: 1
+autoscaling:
+  enabled: false
+# CẦN CHỐT: T4.8-RESOURCES — yêu cầu và giới hạn tài nguyên.
+resources: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+probes:
+  startup:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 5
+    failureThreshold: 24
+  liveness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+  readiness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+ports:
+  - { name: http, port: 8080 }
+  - { name: grpc, port: 8081 }
+secretEnv:
+  - { name: SVC_PG_PASSWORD, key: pg-password }
+  - { name: GDDD_DECIDED_BY_PEPPER, key: decided-by-pepper }
+  - { name: GDDD_VERIFY_IP_PEPPER, key: verify-ip-pepper }
+  - { name: GDDD_IP_HASH_KEY, key: ip-hash-key }
+# Sổ cái ba lớp một lộ trình (CLAUDE.md ràng buộc 6, docs/11 mục 11.4a). Lớp 1 luôn ghi; chart không có khoá
+# nào tắt ghi mốc và từ chối dựng nếu primaryNetwork là none (gddd-lib.guard).
+ledger:
+  primaryNetwork: local_hash_chain
+  # none | besu. Bật besu thì phải khai besu.* và khoá ký trong kho bí mật (khoá besu-signer-key).
+  secondaryNetwork: none
+  # CẦN CHỐT: D-06 — chu kỳ gom lô; 600 giây là đề xuất của tài liệu.
+  anchorBatchIntervalSeconds: "600"
+  # CẦN CHỐT: T2.3-CHAIN-VERIFY-INTERVAL — tài liệu chỉ ghi "định kỳ". Tệp giá trị môi trường đặt.
+  chainVerifyInterval: ""
+# Mạng Besu không nằm trong Kubernetes của sàn (ADR-005, infra/besu/README.md): sàn chỉ gọi RPC ghi mốc của validator 1.
+# Khoá ký ghi-moc lấy từ kho bí mật (ExternalSecret), gắn tệp /besu/signer.key; không bao giờ trong kho mã.
+besu:
+  # CẦN CHỐT: CC-214 — địa chỉ RPC (qua kênh riêng có TLS), chain ID, địa chỉ hợp đồng, số xác nhận của bản triển khai.
+  rpcUrl: ""
+  chainId: ""
+  contractAddress: ""
+  contractDeployBlock: "0"
+  confirmations: "1"
+  opsRpcUrl: ""
+tsa:
+  # CẦN CHỐT: nhà cung cấp TSA thật (docs/05 mục 5.17). dev/staging: giả lập.
+  url: http://tsa-mock:8080/tsa
+  timeout: 10s
+verify:
+  # CẦN CHỐT: T2.3-VC1-FLOOR, T2.3-VC5-DELAY. Tệp giá trị môi trường đặt.
+  responseFloor: ""
+  scanDelayStep: ""
+  scanDelayMax: ""
+  # Dải proxy tin cậy để lấy IP người gọi (gateway). CẦN CHỐT: T4.8-TRUSTED-PROXY.
+  trustedProxyCidrs: ""
+trustBundle:
+  mode: fetch
+  configMapName: ""
+  fetchImage: curlimages/curl:8.11.1
+  fetchScript: |
+    set -e
+    curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://tsa-mock:8080/ca.pem -o /trust/tsa-root.pem
+env:
+  GDDD_SERVICE_NAME: blockchain-service
+  GDDD_ENV: "{{ .Values.global.environment }}"
+  GDDD_GRPC_ADDR: ":8081"
+  GDDD_HTTP_ADDR: ":8080"
+  GDDD_PG_URL: "postgres://svc_blockchain:$(SVC_PG_PASSWORD)@{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/{{ .Values.global.postgres.database }}?sslmode={{ .Values.global.postgres.sslModeLibpq }}&search_path=blockchain,common,public"
+  GDDD_KAFKA_BROKERS: "{{ .Values.global.kafka.brokers }}"
+  GDDD_OTLP_ENDPOINT: "{{ .Values.global.otlp.endpoint }}"
+  GDDD_LEDGER_PRIMARY_NETWORK: local_hash_chain
+  GDDD_LEDGER_SECONDARY_NETWORK: none
+  GDDD_ANCHOR_BATCH_INTERVAL_SECONDS: "600"
+  GDDD_CHAIN_VERIFY_INTERVAL: ""
+  GDDD_TSA_URL: "{{ .Values.tsa.url }}"
+  GDDD_TSA_TRUST_ROOTS_FILE: /trust/tsa-root.pem
+  GDDD_TSA_TIMEOUT: "{{ .Values.tsa.timeout }}"
+  GDDD_VERIFY_RESPONSE_FLOOR: "{{ .Values.verify.responseFloor }}"
+  GDDD_VERIFY_SCAN_DELAY_STEP: "{{ .Values.verify.scanDelayStep }}"
+  GDDD_VERIFY_SCAN_DELAY_MAX: "{{ .Values.verify.scanDelayMax }}"
+  GDDD_TRUSTED_PROXY_CIDRS: "{{ .Values.verify.trustedProxyCidrs }}"
+  GDDD_IDENTITY_GRPC_ADDR: identity-service:8081
+  GDDD_TRANSACTION_GRPC_ADDR: transaction-service:8081
+  GDDD_OFFICER_REALM_ISSUER: '{{ include "gddd-lib.adminOrigin" . }}/realms/officers'
+  GDDD_OFFICER_REALM_AUDIENCE: gddd-admin-api
+  GDDD_OFFICER_REALM_JWKS_URL: "{{ .Values.global.keycloak.internalUrl }}/realms/officers/protocol/openid-connect/certs"

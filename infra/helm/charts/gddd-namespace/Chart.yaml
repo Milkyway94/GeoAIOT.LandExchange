@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gddd-namespace
+description: Tài nguyên cấp namespace của một bản triển khai - bí danh tên logic (ExternalName) và NetworkPolicy theo vùng (docs/02 mục 6.1).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

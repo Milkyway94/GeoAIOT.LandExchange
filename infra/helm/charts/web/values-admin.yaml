@@ -1,0 +1,6 @@
+# Bản phát hành cổng quản trị (admin-web). Không có tuyến trên gateway công khai.
+portal: admin
+serviceName: admin-web
+zone: internal
+image:
+  repository: gddd/admin-web

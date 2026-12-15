@@ -1,0 +1,11 @@
+apiVersion: v2
+name: api-gateway
+description: API Gateway Apache APISIX DB-less (cụm công khai hoặc quản trị theo giá trị cluster), tuyến lấy từ infra/gateway/apisix.
+type: application
+# Phiên bản chart và appVersion (thẻ ảnh) của riêng workload này: mỗi workload một đường phát hành.
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: gddd-lib
+    version: 0.1.0
+    repository: file://../../gddd-lib

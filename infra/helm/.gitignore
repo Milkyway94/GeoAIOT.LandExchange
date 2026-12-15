@@ -1,0 +1,3 @@
+# Sinh bởi helm dependency build (thư viện gddd-lib nằm ngay trong kho).
+charts/*/charts/
+charts/*/Chart.lock

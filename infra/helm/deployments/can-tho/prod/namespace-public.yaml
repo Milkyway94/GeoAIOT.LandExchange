@@ -1,0 +1,24 @@
+zone: public
+# Gateway công khai gọi chín service, Keycloak (qua keycloak-edge) ở namespace nội bộ; giới hạn tần suất dùng Redis.
+aliases:
+  identity-service: identity-service.gddd-prod-internal.svc.cluster.local
+  land-parcel-service: land-parcel-service.gddd-prod-internal.svc.cluster.local
+  transaction-service: transaction-service.gddd-prod-internal.svc.cluster.local
+  pricing-service: pricing-service.gddd-prod-internal.svc.cluster.local
+  blockchain-service: blockchain-service.gddd-prod-internal.svc.cluster.local
+  notification-service: notification-service.gddd-prod-internal.svc.cluster.local
+  reporting-service: reporting-service.gddd-prod-internal.svc.cluster.local
+  document-service: document-service.gddd-prod-internal.svc.cluster.local
+  integration-gateway: integration-gateway.gddd-prod-internal.svc.cluster.local
+  keycloak-edge: keycloak-edge.gddd-prod-internal.svc.cluster.local
+  # CẦN CHỐT: T4.8-DATA-TIER — tên dự kiến.
+  redis: gddd-redis.gddd-prod-data.svc.cluster.local
+  postgres: gddd-pg-pooler.gddd-prod-data.svc.cluster.local
+networkPolicy:
+  enabled: true
+  namespaces:
+    public: gddd-prod-public
+    internal: gddd-prod-internal
+    data: gddd-prod-data
+  # CẦN CHỐT: T4.8-INGRESS-CLASS — ingress công khai của cụm.
+  ingressControllerNamespace: ingress-nginx

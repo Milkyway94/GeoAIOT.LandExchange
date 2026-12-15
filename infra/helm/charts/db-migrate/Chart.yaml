@@ -1,0 +1,10 @@
+apiVersion: v2
+name: db-migrate
+description: Bước di chuyển lược đồ db/ riêng trước khi phát hành service (docs/02 mục 6.3), Job chạy trước mỗi lần đồng bộ.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: gddd-lib
+    version: 0.1.0
+    repository: file://../../gddd-lib

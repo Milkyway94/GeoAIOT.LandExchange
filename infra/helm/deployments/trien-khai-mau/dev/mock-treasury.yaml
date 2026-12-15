@@ -1,0 +1,3 @@
+mockConfig:
+  # Số tài khoản GIẢ LẬP, khớp transaction-service finance.*. CẦN CHỐT: CC-15.
+  treasuryPresetAccounts: 999800000001=holding,999800000002=revenue

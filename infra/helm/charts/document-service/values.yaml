@@ -1,0 +1,75 @@
+# Giá trị mặc định của document-service (task T4.8). Biến môi trường theo infra/compose/docker-compose.yml (cấu hình hiện hành).
+# Bí mật chỉ qua secretEnv (Secret do ExternalSecret sinh); không giá trị bí mật nào trong tệp này.
+# Giá trị cấp bản triển khai (global.*) đặt ở infra/helm/deployments/<bản triển khai>/; không đặt ở đây.
+global: {}
+zone: internal
+image:
+  repository: gddd/document-service
+  tag: ""
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS — số bản sao theo môi trường (docs/10 mục 10.2 chưa có tham số quy mô). Tệp giá trị môi trường đặt.
+replicaCount: 1
+autoscaling:
+  enabled: false
+# CẦN CHỐT: T4.8-RESOURCES — yêu cầu và giới hạn tài nguyên; để trống đến khi có số đo tải.
+resources: {}
+ports:
+  - { name: http, port: 8080 }
+  - { name: grpc, port: 8081 }
+probes:
+  startup:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 5
+    failureThreshold: 36
+  liveness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    httpGet: { path: /readyz, port: http }
+    periodSeconds: 10
+    failureThreshold: 3
+secretEnv:
+  - { name: SVC_PG_PASSWORD, key: pg-password }
+  - { name: Storage__AccessKey, key: minio-access-key }
+  - { name: Storage__SecretKey, key: minio-secret-key }
+  - { name: Signatures__RemoteSigningToken, key: ca-token }
+signatures:
+  # Đầu nối CA và TSA (docs/05 mục 5.16, 5.17). dev/staging: giả lập infra/mocks. CẦN CHỐT: CC-150 — CA, TSA thật.
+  remoteSigningUrl: http://ca-mock:8080
+  tsaUrl: http://tsa-mock:8080/tsa
+  remoteSigningProviderCode: ca_mock
+  # CẦN CHỐT: CC-150 — hồ sơ khoá tổ chức Văn phòng Đăng ký đất đai.
+  decisionSigningKeyId: registry-office-org
+  # CẦN CHỐT: CC-194 — thời hạn, chu kỳ thăm dò, chu kỳ quét (giá trị theo compose, là mặc định của appsettings).
+  signingRequestTtl: "00:05:00"
+  signingRequestPollAfterSeconds: "2"
+  signingRequestSweepInterval: "00:00:30"
+# Tập tin cậy (gốc CA, gốc TSA, chứng thư ký TSA) gắn ở /trust. Xem trustBundle trong README.
+trustBundle:
+  # fetch: initContainer tải từ giả lập (dev, staging); configMap: bên vận hành cấp sẵn ConfigMap (prod).
+  mode: fetch
+  configMapName: ""
+  fetchImage: curlimages/curl:8.11.1
+  fetchScript: |
+    set -e
+    curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://ca-mock:8080/ca/v1/certs/root.pem -o /trust/ca-root.pem
+    curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://tsa-mock:8080/ca.pem -o /trust/tsa-root.pem
+    curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://tsa-mock:8080/tsa.pem -o /trust/tsa.pem
+    cat /trust/ca-root.pem /trust/tsa-root.pem > /trust/document-anchors.pem
+env:
+  ConnectionStrings__Document: "Host={{ .Values.global.postgres.host }};Port={{ .Values.global.postgres.port }};Database={{ .Values.global.postgres.database }};Username=svc_document;Password=$(SVC_PG_PASSWORD);SSL Mode={{ .Values.global.postgres.sslModeNpgsql }};Search Path=document,common,public"
+  Gddd__Observability__UseOtlpExporter: "{{ if .Values.global.otlp.endpoint }}true{{ else }}false{{ end }}"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "{{ .Values.global.otlp.endpoint }}"
+  Auth__Officer__Audience: gddd-admin-api
+  Auth__Citizen__Audience: gddd-public-api
+  Storage__Endpoint: http://minio:9000
+  Signatures__RemoteSigningUrl: "{{ .Values.signatures.remoteSigningUrl }}"
+  Signatures__TsaUrl: "{{ .Values.signatures.tsaUrl }}"
+  Signatures__TrustAnchorsPemPath: /trust/document-anchors.pem
+  Signatures__TsaCertificatesPemPath: /trust/tsa.pem
+  Signatures__DecisionSigningKeyId: "{{ .Values.signatures.decisionSigningKeyId }}"
+  Signatures__RemoteSigningProviderCode: "{{ .Values.signatures.remoteSigningProviderCode }}"
+  Signatures__SigningRequestTtl: "{{ .Values.signatures.signingRequestTtl }}"
+  Signatures__SigningRequestPollAfterSeconds: "{{ .Values.signatures.signingRequestPollAfterSeconds }}"
+  Signatures__SigningRequestSweepInterval: "{{ .Values.signatures.signingRequestSweepInterval }}"
