@@ -82,10 +82,9 @@ python3 infra/argocd/sinh-applicationset.py   # sinh lại ApplicationSet sau kh
 
 ## Giới hạn hiện có
 
-- **Web nhúng URL lúc build**: `NEXT_PUBLIC_TILE_URL`, `NEXT_PUBLIC_ADMIN_PORTAL_URL`, `NEXT_PUBLIC_OFFICER_OIDC_ISSUER` là
-  build arg của `infra/web/Dockerfile`, nên ảnh web phụ thuộc tên miền của bản triển khai, trái docs/02 mục 6.4 ("cùng một
-  ảnh"). Chart chỉ đặt được biến lúc chạy (`API_INTERNAL_URL`).
-- **Ảnh `gddd/db-migrate` chưa có** (CẦN CHỐT: T4.8-MIGRATION-TOOL); `db/nap-thu.sh` chỉ nạp vào CSDL trống.
+- **Web đọc URL lúc chạy** (T4.20): `TILE_URL`, `ADMIN_PORTAL_URL`, `OFFICER_OIDC_ISSUER`, `OFFICER_OIDC_CLIENT_ID`,
+  `MAP_STYLE_URL` là biến môi trường, chart suy từ `global.domains`; một ảnh web dùng cho mọi bản triển khai (docs/02 mục 6.4).
+- **Ảnh `gddd/db-migrate`** (T4.19, `infra/db-migrate/`; CẦN CHỐT: T4.8-MIGRATION-TOOL): CI chưa dựng và đẩy ảnh.
 - **Tầng dữ liệu staging, prod**: operator ghim phiên bản ở `infra/argocd/bootstrap/data-operators.yaml`, tài nguyên cụm
   (CR) của PostgreSQL, Kafka, Elasticsearch chưa viết; RabbitMQ, Redis Sentinel, ClickHouse, MinIO chưa có chart
   (CẦN CHỐT: T4.8-DATA-TIER). Tên đích của bí danh là tên dự kiến.
