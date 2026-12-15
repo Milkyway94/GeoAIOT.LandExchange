@@ -1,8 +1,10 @@
-# Di chuyển lược đồ (task T4.8). docs/02 mục 6.3: chạy ở bước riêng trước khi phát hành, không chạy khi service khởi động;
-# chạy bằng đúng ảnh dùng chung cho mọi bản triển khai (docs/02 mục 6.4 bước 4).
-# CẦN CHỐT: T4.8-MIGRATION-TOOL — công cụ chạy (Flyway hay tương đương đọc V<số>__*.sql) chưa chốt; db/nap-thu.sh hiện chỉ
-# nạp vào CSDL trống. Ảnh gddd/db-migrate (chứa db/ và công cụ chạy, đặt mật khẩu tài khoản svc_*, geo_tile_reader như
-# infra/compose/scripts/db-init.sh, db-accounts.sh, infra/geo-tile/init.sh) CHƯA được dựng: chart chỉ định nghĩa bước chạy.
+# Di chuyển lược đồ (task T4.8, T4.19). docs/02 mục 6.3: chạy ở bước riêng trước khi phát hành, không chạy khi service
+# khởi động; chạy bằng đúng ảnh dùng chung cho mọi bản triển khai (docs/02 mục 6.4 bước 4).
+# Ảnh gddd/db-migrate dựng từ infra/db-migrate/Dockerfile (T4.19): db/ cùng công cụ gddd-migrate.sh nạp theo
+# db/thu-tu-nap.txt, bảng theo dõi public.gddd_schema_migration (tên tệp + SHA-256), chạy lại chỉ nạp tệp mới, từ chối khi
+# tệp đã nạp bị đổi; nạp hàm MVT geo-tile; đặt mật khẩu svc_*, geo_tile_reader (băm SCRAM phía máy khách) từ secretEnv.
+# CẦN CHỐT: T4.8-MIGRATION-TOOL — công cụ tự viết là đề xuất của tài liệu (lý do ở infra/db-migrate/gddd-migrate.sh);
+# thay bằng Flyway/sqitch thì chỉ đổi ảnh, Job giữ nguyên.
 global: {}
 zone: data
 image:

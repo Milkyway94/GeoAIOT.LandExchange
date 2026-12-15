@@ -75,6 +75,11 @@ env:
   KC_OFFICERS_FRONTEND_URL: '{{ include "gddd-lib.adminOrigin" . }}'
   KC_WEB_ORIGIN: '{{ include "gddd-lib.publicOrigin" . }}'
   KC_ADMIN_WEB_ORIGIN: '{{ include "gddd-lib.adminOrigin" . }}'
+  # redirect_uri của ứng dụng điện thoại (docs/04 QT-VR7, task T4.19), phần tử thứ hai của Valid Redirect URIs client
+  # citizen-portal; dựng từ global.mobileApp.scheme của bản triển khai, cùng cách identity-service dựng
+  # Gddd__CitizenLogin__AllowedRedirectUris__1. Đề xuất của tài liệu, CẦN CHỐT: CC-228. Bản triển khai không có ứng dụng
+  # (scheme rỗng): lặp lại địa chỉ cổng web, Keycloak gộp trùng nên danh sách chỉ còn cổng web.
+  KC_CITIZEN_APP_REDIRECT_URI: '{{ with .Values.global.mobileApp.scheme }}{{ . }}://dang-nhap/xu-ly{{ else }}{{ include "gddd-lib.publicOrigin" . }}/dang-nhap/xu-ly{{ end }}'
   KC_SSL_REQUIRED: "{{ .Values.keycloak.sslRequired }}"
   KC_OFFICERS_PASSWORD_POLICY: "{{ .Values.keycloak.officersPasswordPolicy }}"
   KC_VNEID_CLIENT_ID: "{{ .Values.vneid.clientId }}"
