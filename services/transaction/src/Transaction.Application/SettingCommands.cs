@@ -128,12 +128,12 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         }
 
         await EnsureLedgerReadyAsync(setting, value!, cancellationToken);
-        var now = time.GetUtcNow();
+        var now = SettingRules.NextHistoryTime(time.GetUtcNow(), state?.Latest?.CreatedAt);
         var officerId = actor.RequireOfficerId();
         var proposal = setting.RequiresLeaderApproval;
         var history = new SystemSettingHistory
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             SettingKey = setting.Key,
             OldValue = setting.Value,
             NewValue = value!.ToJsonString(),
@@ -170,10 +170,10 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         var value = JsonNode.Parse(proposal.NewValue);
         Validate(setting, value);
         await EnsureLedgerReadyAsync(setting, value!, cancellationToken);
-        var now = time.GetUtcNow();
+        var now = SettingRules.NextHistoryTime(time.GetUtcNow(), state.Latest?.CreatedAt);
         var history = new SystemSettingHistory
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             SettingKey = setting.Key,
             OldValue = setting.Value,
             NewValue = proposal.NewValue,
@@ -216,10 +216,10 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         var (deciderId, note) = RequireDecider(decisionNote, required: true);
         var setting = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, cancellationToken) ?? throw Errors.NotFound();
         var (state, proposal) = await RequirePendingAsync(setting, proposalId, deciderId, cancellationToken);
-        var now = time.GetUtcNow();
+        var now = SettingRules.NextHistoryTime(time.GetUtcNow(), state.Latest?.CreatedAt);
         var history = new SystemSettingHistory
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             SettingKey = setting.Key,
             OldValue = setting.Value,
             NewValue = proposal.NewValue,
@@ -431,7 +431,7 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
             query.Where(h => h.ChangeKind == SettingChangeKinds.Applied || h.ChangeKind == SettingChangeKinds.Approved), cancellationToken);
         return latest.ToDictionary(
             p => p.Key,
-            p => new SettingHistoryState(p.Value.ChangeKind == SettingChangeKinds.Proposed ? p.Value : null, effective.GetValueOrDefault(p.Key)),
+            p => new SettingHistoryState(p.Value.ChangeKind == SettingChangeKinds.Proposed ? p.Value : null, effective.GetValueOrDefault(p.Key), p.Value),
             StringComparer.Ordinal);
     }
 
@@ -446,9 +446,9 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
     // Trạng thái sau khi ghi thêm một dòng (không đọc lại CSDL).
     private static SettingHistoryState NextState(SettingHistoryState? before, SystemSettingHistory added) => added.ChangeKind switch
     {
-        SettingChangeKinds.Proposed => new SettingHistoryState(added, before?.Effective),
-        SettingChangeKinds.Rejected => new SettingHistoryState(null, before?.Effective),
-        _ => new SettingHistoryState(null, added),
+        SettingChangeKinds.Proposed => new SettingHistoryState(added, before?.Effective, added),
+        SettingChangeKinds.Rejected => new SettingHistoryState(null, before?.Effective, added),
+        _ => new SettingHistoryState(null, added, added),
     };
 
     /// <summary>
@@ -525,5 +525,8 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
     private static string? Text(string json) => Parse(json) is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 }
 
-/// <summary>Đề nghị đang chờ (nếu có) và dòng áp dụng mới nhất của một khoá.</summary>
-internal sealed record SettingHistoryState(SystemSettingHistory? Pending, SystemSettingHistory? Effective);
+/// <summary>
+/// Đề nghị đang chờ (nếu có), dòng áp dụng mới nhất và dòng mới nhất (mọi change_kind) của một khoá; dòng mới nhất cho mốc
+/// created_at tối thiểu của dòng ghi kế tiếp (<see cref="SettingRules.NextHistoryTime"/>).
+/// </summary>
+internal sealed record SettingHistoryState(SystemSettingHistory? Pending, SystemSettingHistory? Effective, SystemSettingHistory? Latest);

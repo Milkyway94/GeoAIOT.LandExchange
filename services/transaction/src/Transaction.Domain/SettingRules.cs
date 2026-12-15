@@ -18,6 +18,32 @@ public sealed record SettingIssue(string Field, string Issue);
 /// </summary>
 public static class SettingRules
 {
+    /// <summary>
+    /// Thời điểm ghi (created_at) của dòng system_setting_history mới (task T4.23). Thứ tự của lịch sử và "đề nghị đang chờ"
+    /// (transaction V012: dòng proposed mới nhất theo created_at) phải là thứ tự ghi của khoá, nhưng đồng hồ treo tường có thể
+    /// lùi giữa hai lần ghi (đồng bộ NTP bước lùi). Lấy giờ hiện tại làm tròn xuống micro giây (độ chính xác timestamptz),
+    /// và nếu không sau dòng mới nhất của khoá thì lấy dòng đó cộng một micro giây: created_at tăng ngặt theo khoá, không
+    /// trùng nhau nên không phụ thuộc khoá phụ id.
+    /// </summary>
+    /// <param name="now">Giờ hiện tại của TimeProvider.</param>
+    /// <param name="latestOfKey">created_at của dòng mới nhất cùng khoá; null nếu khoá chưa có lịch sử.</param>
+    public static DateTimeOffset NextHistoryTime(DateTimeOffset now, DateTimeOffset? latestOfKey)
+    {
+        var at = TruncateToMicroseconds(now.ToUniversalTime());
+        if (latestOfKey is not { } latest)
+        {
+            return at;
+        }
+
+        var floor = TruncateToMicroseconds(latest.ToUniversalTime()).AddTicks(TicksPerMicrosecond);
+        return at >= floor ? at : floor;
+    }
+
+    private const long TicksPerMicrosecond = TimeSpan.TicksPerMillisecond / 1000;
+
+    private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset value) =>
+        value.AddTicks(-(value.Ticks % TicksPerMicrosecond));
+
     /// <summary>Khoá chọn lớp sổ cái primary.</summary>
     public const string LedgerPrimaryKey = "ledger_primary_network";
 
