@@ -142,6 +142,9 @@ export const ADMIN_SUB_SCREENS: readonly (ScreenInfo & { href: string; roles: re
   { href: "/admin/chat-luong-du-lieu", code: "A-19", title: "Chất lượng dữ liệu địa chính", artboard: "DataQuality.dc.html", roles: ALL_OFFICERS },
   { href: "/admin/bao-cao-dinh-ky", code: "A-20", title: "Báo cáo định kỳ theo biểu mẫu", artboard: "PeriodicReports.dc.html", roles: ALL_OFFICERS },
   { href: "/admin/tin-tuc", code: "A-21", title: "Quản lý tin tức và thông báo", artboard: "NewsAdmin.dc.html", roles: ["unit_leader", "system_admin"] },
+  // Xử lý phản ánh, khiếu nại, tố cáo (docs/04 mục 3.11, web ở T4.7): docs/07 chưa có mã màn, route và artboard riêng.
+  // CẦN CHỐT: T4.7-ADMIN-COMPLAINTS-ROUTE. Vai trò theo complaint.handle (identity V001); system_admin không có (AC-010).
+  { href: "/admin/phan-anh", code: "Chưa có mã", title: "Phản ánh, kiến nghị, khiếu nại, tố cáo", artboard: "Chưa có artboard", roles: ["receiving_officer", "verification_officer", "unit_leader"] },
 ];
 
 export const OFFICER_ROLE_LABEL: Record<OfficerRole, string> = {

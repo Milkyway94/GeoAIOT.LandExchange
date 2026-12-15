@@ -29,16 +29,24 @@ type RegistryBranch = Id["schemas"]["RegistryBranch"];
 
 /** Mã quyền theo vai trò, chép từ bảng role_permission nạp sẵn (db/identity/migrations/V001__init.sql). */
 export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[]>> = {
+  // Đủ bộ từ T4.7 theo role_permission của identity V001 cộng V005 (T3.C1); mã quyền phía công dân (privacy.data.*,
+  // account.*) bỏ qua vì cổng quản trị không dùng.
   receiving_officer: [
     "case.list", "case.read", "case.intake", "case.reject", "case.request_supplement", "case.internal_note",
-    "case.document.download", "case.print", "parcel.read", "report.read", "export.small", "audit.read_own",
+    "case.document.download", "case.print", "parcel.read", "listing.read_public", "report.read", "export.small", "export.large",
+    "audit.read_own", "complaint.handle", "admin_unit_mapping.read", "data_quality.read", "session.read_own", "session.revoke_own",
+    "periodic_report.read", "template.read", "news.read_public",
   ],
   verification_officer: [
     "case.list", "case.read", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
     "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend", "case.document.download",
     "case.print", "parcel.read", "parcel.legal.update", "parcel.admin_unit.resolve", "parcel.sync.trigger",
-    "parcel.sync.resolve", "restriction.create", "restriction.release", "report.read", "export.small", "audit.read_own",
-    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read", "retention.read",
+    "parcel.sync.resolve", "restriction.create", "restriction.release", "listing.read_public", "listing.delist",
+    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read",
+    "report.read", "export.small", "export.large", "audit.read_own", "complaint.handle", "admin_unit_mapping.read",
+    "admin_unit_mapping.update", "template.read", "session.read_own", "session.revoke_own", "privacy.request.handle",
+    "retention.read", "data_quality.read", "data_quality.resolve", "news.read_public", "periodic_report.read",
+    "periodic_report.prepare",
     // identity V005 (T3.C1, đề xuất).
     "case.register", "escrow.dispute.record",
   ],
@@ -47,19 +55,28 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "case.approve.dual", "case.reject", "case.request_supplement", "case.reassign", "case.bulk_assign",
     "case.internal_note", "case.suspend", "case.document.download", "case.print", "parcel.read", "parcel.legal.update",
     "parcel.admin_unit.resolve", "parcel.sync.trigger", "parcel.sync.resolve", "restriction.create",
-    "restriction.release", "report.read", "export.small", "export.large", "export.approve", "audit.read",
-    "audit.export", "audit.read_own", "security.alert.read", "user.list", "integration.log.read", "template.read", "template.publish",
-    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run",
-    "treasury.reconcile.read", "integration.log.verbose_enable", "integration.log.export", "retention.read",
+    "restriction.release", "listing.read_public", "listing.delist", "escrow.read", "escrow.release_order",
+    "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read", "report.read",
+    "export.small", "export.large", "export.approve", "audit.read", "audit.export", "audit.read_own",
+    "security.alert.read", "user.list", "complaint.handle", "complaint.view_protected", "admin_unit_mapping.read",
+    "admin_unit_mapping.update", "integration.log.read", "integration.log.verbose_enable", "integration.log.export",
+    "template.read", "template.publish", "session.read_own", "session.revoke_own", "session.read_any",
+    "session.revoke_any", "privacy.request.list", "privacy.request.handle", "privacy.request.refuse", "retention.read",
+    "retention.destroy.confirm", "data_quality.read", "data_quality.resolve", "news.read_public", "news.draft",
+    "news.publish", "periodic_report.read", "periodic_report.prepare", "periodic_report.finalize",
     // identity V005 (T3.C1, đề xuất).
     "case.register", "escrow.dispute.record", "integration.read",
   ],
   // Quản trị hệ thống không có quyền nào với nội dung hồ sơ nghiệp vụ (CLAUDE.md ràng buộc 9).
   system_admin: [
-    "parcel.sync.trigger", "audit.read", "audit.export", "audit.read_own", "security.alert.read", "user.list",
-    "user.manage", "user.scope.assign", "user.review.open", "config.business_rule", "integration.log.read",
-    "template.read", "template.draft", "treasury.reconcile.run", "integration.log.verbose_enable", "integration.log.export",
-    "retention.read", "integration.read",
+    "parcel.sync.trigger", "listing.read_public", "treasury.reconcile.run", "audit.read", "audit.export", "audit.read_own",
+    "security.alert.read", "user.list", "user.manage", "user.scope.assign", "user.review.open", "config.business_rule",
+    "config.automation", "config.admin_unit", "config.land_price", "config.template", "config.integration",
+    "admin_unit_mapping.read", "admin_unit_mapping.import", "integration.log.read", "integration.log.verbose_enable",
+    "integration.log.export", "template.read", "template.draft", "session.read_own", "session.revoke_own",
+    "session.read_any", "session.revoke_any", "retention.read", "retention.policy.update", "data_quality.read",
+    "data_quality.threshold.update", "news.read_public", "news.draft", "periodic_report.read",
+    "periodic_report.schedule.update", "integration.read",
   ],
 };
 
@@ -175,6 +192,7 @@ export function mockVerification(caseId: string): VerificationDetail {
 export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
   const legacy = summary.id === id(1);
   const completed = summary.state === "completed";
+  const twoIssued = summary.id === id(8);
   return {
     ...summary,
     parcel_detail: {
@@ -196,7 +214,17 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
       legacy_address_text: legacy ? "Phường giả lập cũ (trước 01/7/2025)" : null,
       admin_unit_candidates: legacy ? [{ admin_unit: TAN_AN }, { admin_unit: NINH_KIEU }] : [],
       case_history: [],
+      // T4.C0 (V3 G-17): mọi Giấy chứng nhận của thửa. Hồ sơ GL-HS-2026-0008 giả lập thửa có hai giấy issued và
+      // current_certificate_id null để A-03 hiện cảnh báo nhiều Giấy chứng nhận (QT-F15a).
+      // Kiểu sinh `Certificate & Record<string, never>` không dựng được (Cần sửa hợp đồng, báo cáo T4.7).
+      certificates: (twoIssued
+        ? [
+            { id: MOCK_CURRENT_CERTIFICATE_ID, certificate_no: "GL-CS 000148", issued_date: "2019-05-14", status: "issued" },
+            { id: id(1303), certificate_no: "GL-CS 000149", issued_date: "2021-03-02", status: "issued" },
+          ]
+        : [{ id: MOCK_CURRENT_CERTIFICATE_ID, certificate_no: "GL-CS 000148", issued_date: "2019-05-14", status: "issued" }]) as never,
     },
+    current_certificate_id: twoIssued ? null : MOCK_CURRENT_CERTIFICATE_ID,
     parties: [
       { id: id(601), role: "transferor", party_kind: "citizen", full_name: "Công dân giả lập A", national_id_masked: "0920******12", residence_admin_unit: TAN_AN, phone_masked: "09******21", vneid_verified: true, owner_match_status: "matched" },
       { id: id(602), role: "transferee", party_kind: "citizen", full_name: "Công dân giả lập B", national_id_masked: "0921******45", residence_admin_unit: NINH_KIEU, phone_masked: "09******88", vneid_verified: true },

@@ -1,10 +1,13 @@
-import { PlannedScreen } from "@/components/PlannedScreen";
-import { CITIZEN_PRIVATE_SCREENS } from "@/layout/routes";
+import { Suspense } from "react";
+import { LoadingState } from "@/design";
+import { CitizenComplaintsPage } from "@/features/complaints/CitizenComplaintsPage";
 
-const screen = CITIZEN_PRIVATE_SCREENS["phan-anh"]!;
-
-export const metadata = { title: screen.title };
+export const metadata = { title: "Phản ánh, kiến nghị, khiếu nại" };
 
 export default function Page() {
-  return <PlannedScreen screen={screen} variant="citizen" />;
+  return (
+    <Suspense fallback={<LoadingState label="Đang tải phản ánh, kiến nghị" />}>
+      <CitizenComplaintsPage />
+    </Suspense>
+  );
 }
