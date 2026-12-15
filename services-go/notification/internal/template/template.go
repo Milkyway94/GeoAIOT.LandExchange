@@ -35,15 +35,25 @@ const (
 )
 
 // Topics là giá trị hợp lệ của topic (chk_nt_topic, chk_notif_topic; account_security thêm ở
-// db/notification V004, task T2.C3).
-var Topics = []string{"case_state", "supplement", "financial", "area_news", "account_security"}
+// db/notification V004, task T2.C3; privacy_request, periodic_report thêm ở V005, task T4.C2).
+var Topics = []string{"case_state", "supplement", "financial", "area_news", "account_security", "privacy_request",
+	"periodic_report"}
 
 // TopicAccountSecurity là chủ đề thông báo an ninh tài khoản (phiên bị người khác thu hồi, QT-SS8).
 // Không thuộc notification_topics mà công dân bật tắt: không tắt được (db/notification V004).
 const TopicAccountSecurity = "account_security"
 
+// Chủ đề nhắc hạn gửi cán bộ (db/notification V005): hạn 72 giờ của yêu cầu chủ thể dữ liệu, kỳ báo cáo định kỳ quá
+// hạn. Nghĩa vụ thời hạn của cán bộ, không tắt được.
+const (
+	TopicPrivacyRequest = "privacy_request"
+	TopicPeriodicReport = "periodic_report"
+)
+
 // IsMandatoryTopic cho biết chủ đề luôn gửi, không phụ thuộc lựa chọn chủ đề của người nhận.
-func IsMandatoryTopic(topic string) bool { return topic == TopicAccountSecurity }
+func IsMandatoryTopic(topic string) bool {
+	return topic == TopicAccountSecurity || topic == TopicPrivacyRequest || topic == TopicPeriodicReport
+}
 
 // Channels là enum notification_channel (db/common V001).
 var Channels = []string{"zalo", "sms", "email", "in_app"}

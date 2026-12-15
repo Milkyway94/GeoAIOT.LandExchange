@@ -228,6 +228,12 @@ func setup(m *testing.M) (int, error) {
 	if err := app.SeedTemplates(ctx, cfg, officerAdmin, logger); err != nil {
 		return 0, fmt.Errorf("nạp mẫu khởi tạo: %w", err)
 	}
+	// Giả lập CSDL đã nạp ở T4.11: hai mẫu hạn yêu cầu mang chủ đề tạm case_state; lần nạp sau đổi sang
+	// privacy_request (db/notification V005, task T4.17). privacy_test.go kiểm topic của thông báo.
+	if _, err := adminPool.Exec(ctx, `UPDATE notification.notification_template SET topic = 'case_state'
+		WHERE code IN ('privacy_request_due_soon', 'privacy_request_overdue')`); err != nil {
+		return 0, fmt.Errorf("đặt chủ đề tạm: %w", err)
+	}
 	if err := app.SeedTemplates(ctx, cfg, officerAdmin, logger); err != nil {
 		return 0, fmt.Errorf("nạp mẫu khởi tạo lần hai phải không lỗi: %w", err)
 	}
@@ -268,8 +274,9 @@ func publishSeeds(ctx context.Context) error {
 		drafts[code] = id
 	}
 	rows.Close()
-	if len(drafts) != 7 {
-		return fmt.Errorf("phải có bảy bản nháp khởi tạo (T3.8 thêm case_party_linked, T4.11 thêm hai mẫu privacy_request_*), có %d", len(drafts))
+	if len(drafts) != 8 {
+		return fmt.Errorf("phải có tám bản nháp khởi tạo (T3.8 thêm case_party_linked, T4.11 thêm hai mẫu privacy_request_*, "+
+			"T4.17 thêm periodic_report_overdue), có %d", len(drafts))
 	}
 	tok, err := signOfficer("kc-leader", "sid-leader")
 	if err != nil {
@@ -306,9 +313,11 @@ func createTopic(ctx context.Context) error {
 	}
 	id := "0193b8a4-7c1e-7d2a-9f3b-0000000000ff"
 	// Một sự kiện service bỏ qua trên mỗi topic: gddd.domain.case, gddd.domain.security,
-	// gddd.domain.privacy_request (tiêu thụ; tên sự kiện thăm dò không có trong catalog, handler bỏ qua),
+	// gddd.domain.privacy_request, gddd.domain.periodic_report (tiêu thụ; tên sự kiện thăm dò không có trong catalog,
+	// handler bỏ qua),
 	// gddd.domain.audit (service phát audit.entry_recorded).
-	for _, name := range []string{"case.created", "security.alert_raised", "privacy_request.topic_probe", "audit.anchor_confirmed"} {
+	for _, name := range []string{"case.created", "security.alert_raised", "privacy_request.topic_probe", "periodic_report.topic_probe",
+		"audit.anchor_confirmed"} {
 		if err := prod.Publish(ctx, id, kafka.Envelope{EventID: kafka.NewEventID(), EventName: name, EventVersion: 1,
 			OccurredAt: time.Now().UTC(), AggregateType: "transaction_case", AggregateID: id,
 			Actor: kafka.Actor{Kind: kafka.ActorSystem, Label: "Hệ thống"}, Payload: json.RawMessage(`{"case_id":"` + id + `"}`)}); err != nil {
@@ -510,6 +519,18 @@ func (fakeIdentity) ListOfficersForAssignment(_ context.Context, r *idv1.ListOff
 	n := officerNames[officerLeader]
 	return &idv1.ListOfficersForAssignmentResponse{Officers: []*idv1.OfficerName{{OfficerId: officerLeader, FullName: n[0], UnitName: n[1],
 		AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE}}}, nil
+}
+
+// cityWideLeader là lãnh đạo có phạm vi toàn thành phố trả về từ ListCityWideOfficersByRole (giả lập).
+const cityWideLeader = officerLeader
+
+func (fakeIdentity) ListCityWideOfficersByRole(_ context.Context, r *idv1.ListCityWideOfficersByRoleRequest) (*idv1.ListCityWideOfficersByRoleResponse, error) {
+	if r.GetRoleCode() != "unit_leader" {
+		return &idv1.ListCityWideOfficersByRoleResponse{}, nil
+	}
+	n := officerNames[cityWideLeader]
+	return &idv1.ListCityWideOfficersByRoleResponse{Officers: []*idv1.OfficerName{{OfficerId: cityWideLeader, FullName: n[0],
+		UnitName: n[1], AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE}}}, nil
 }
 
 // startGRPC phục vụ CaseAccessService và AccessService giả trên một cổng.

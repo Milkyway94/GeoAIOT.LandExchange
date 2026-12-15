@@ -48,13 +48,15 @@ var (
 // Server hiện thực bcv1.AnchorServiceServer.
 type Server struct {
 	bcv1.UnimplementedAnchorServiceServer
-	Store     Store
-	TSA       LinkStamper
-	Verify    *verify.Service
-	Layers    []ledger.Layer
-	Immediate map[ledger.RecordType]bool
-	Pepper    []byte
-	Logger    *slog.Logger
+	Store  Store
+	TSA    LinkStamper
+	Verify *verify.Service
+	// LedgerStatus là nguồn của GetLedgerStatus, cùng nguồn với REST GET /admin/ledger/status.
+	LedgerStatus LedgerStatusReader
+	Layers       []ledger.Layer
+	Immediate    map[ledger.RecordType]bool
+	Pepper       []byte
+	Logger       *slog.Logger
 }
 
 func invalid(msg string) error { return status.Error(codes.InvalidArgument, msg) }

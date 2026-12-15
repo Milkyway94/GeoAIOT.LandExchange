@@ -51,6 +51,7 @@ import (
 	"gddd-cantho/services-go/blockchain/internal/ingest"
 	"gddd-cantho/services-go/blockchain/internal/integrity"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
+	"gddd-cantho/services-go/blockchain/internal/ledgerstatus"
 	"gddd-cantho/services-go/blockchain/internal/outbox"
 	"gddd-cantho/services-go/blockchain/internal/partition"
 	"gddd-cantho/services-go/blockchain/internal/settings"
@@ -212,8 +213,10 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	if err != nil {
 		return nil, err
 	}
+	// Cùng nguồn với REST GET /admin/ledger/status (QT-AL8).
+	statusReporter := &ledgerstatus.Reporter{Stats: st, Registry: registry, Layers: layers, Logger: logger}
 	bcv1.RegisterAnchorServiceServer(app.GRPC.GRPC(), &grpcapi.Server{Store: st, TSA: linkStamper, Verify: verifySvc,
-		Layers: layers, Immediate: immediate, Pepper: []byte(cfg.DecidedByPepper), Logger: logger})
+		LedgerStatus: statusReporter, Layers: layers, Immediate: immediate, Pepper: []byte(cfg.DecidedByPepper), Logger: logger})
 
 	app.Scanner = &verify.Scanner{Step: cfg.VerifyScanDelayStep, Max: cfg.VerifyScanDelayMax}
 	vh := &verify.Handler{Service: verifySvc, Scanner: app.Scanner, Alerts: st, Floor: cfg.VerifyResponseFloor,

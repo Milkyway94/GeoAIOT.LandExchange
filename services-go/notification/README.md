@@ -11,7 +11,8 @@ service nguồn ──tác vụ──▶ RabbitMQ gddd.tasks ─┬─ notificat
                                                ├─ notification.dispatch.sms    ─▶ SMS brandname (giả lập infra/mocks/sms)
 Kafka gddd.domain.case ─────▶ events ─tác vụ──┤─ notification.dispatch.email  ─▶ SMTP (mailpit ở dev)
 Kafka gddd.domain.security ─▶ events ─tác vụ──┤
-Kafka gddd.domain.privacy_request ─▶ events ──└─ notification.dispatch.in_app ─▶ chỉ ghi bảng notification
+Kafka gddd.domain.privacy_request ─▶ events ──┤
+Kafka gddd.domain.periodic_report ─▶ events ──└─ notification.dispatch.in_app ─▶ chỉ ghi bảng notification
                                                  sai schema, lỗi dữ liệu, hoặc lỗi quá 1 + 5 lần giao ─▶ gddd.tasks.dlq
 ```
 
@@ -37,12 +38,16 @@ Sự kiện:
   `case_party_linked:<case_party_id>:<citizen_id>` (một lần gắn một thông báo dù sự kiện phát lại).
 
 - `privacy_request.due_soon`, `privacy_request.overdue` (topic `gddd.domain.privacy_request`, task T4.11,
-  QT-PR5, QT-PR6): lãnh đạo đơn vị (`unit_leader`, qua `ListOfficersForAssignment` theo `admin_unit_code`
-  của yêu cầu) nhận trong ứng dụng, mẫu `privacy_request_due_soon`, `privacy_request_overdue` (chỉ `in_app`,
-  biến là mã yêu cầu và hạn, đường dẫn `/admin/yeu-cau-du-lieu`). Chủ đề `case_state` là giá trị gần nhất của
-  `chk_notif_topic` (chờ sửa hợp đồng). `dedup_key` `<mẫu>:<request_id>:<officer_id>`. Cán bộ được giao chưa
-  được báo (payload không có `assigned_officer_id`). `admin_unit_code` null hoặc không có lãnh đạo nào: dead
-  letter (CẦN CHỐT T4.11-PRIVACY-CITYWIDE), không bỏ âm thầm.
+  T4.17; QT-PR5, QT-PR6): cán bộ được giao (`assigned_officer_id`, nếu có) và lãnh đạo đơn vị (`unit_leader`,
+  qua `ListOfficersForAssignment` theo `admin_unit_code` của yêu cầu; vắng hoặc null thì
+  `ListCityWideOfficersByRole`) nhận trong ứng dụng, mẫu `privacy_request_due_soon`, `privacy_request_overdue`
+  (chỉ `in_app`, biến là mã yêu cầu và hạn, đường dẫn `/admin/yeu-cau-du-lieu`). Chủ đề `privacy_request`
+  (notification V005), không tắt được. `dedup_key` `<mẫu>:<request_id>:<officer_id>`. Không có ai nhận: ghi
+  nhật ký lỗi và dead letter, không bỏ âm thầm (thời hạn 72 giờ là luật định).
+- `periodic_report.overdue` (topic `gddd.domain.periodic_report`, task T4.17, QT-PP7): lãnh đạo đơn vị theo
+  `admin_unit_code` của kỳ (kỳ cấp thành phố: toàn thành phố), mẫu `periodic_report_overdue` (chỉ `in_app`,
+  biến `period_label`, `schedule_code`, `due_at`; không số liệu của kỳ; đường dẫn `/admin/bao-cao-dinh-ky`).
+  Chủ đề `periodic_report`. `dedup_key` `periodic_report_overdue:<periodic_report_id>:<officer_id>`.
 
 ## Mẫu thông báo
 
@@ -69,11 +74,13 @@ qua `libs/go/apperr/pgerr`.
 notification-service -config cau-hinh.env -seed-templates -seed-drafted-by <officer.id người soạn>
 ```
 
-Lệnh ghi đầu mục và **bản nháp v1** cho bảy mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4,
+Lệnh ghi đầu mục và **bản nháp v1** cho tám mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4,
 `officer_session_revoked`, `case_party_linked` của T3.8, `privacy_request_due_soon`, `privacy_request_overdue`
-của T4.11), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì (đầu mục đã có
-thì giữ nguyên, kể cả `topic`: CSDL đã nạp trước T2.4c còn `officer_session_revoked` chủ đề
-`case_state` phải sửa tay hoặc nạp lại). Sau đó một lãnh
+của T4.11, `periodic_report_overdue` của T4.17), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi nội dung
+(đầu mục đã có thì giữ nguyên, kể cả `topic`: CSDL đã nạp trước T2.4c còn `officer_session_revoked` chủ đề
+`case_state` phải sửa tay hoặc nạp lại). Ngoại lệ duy nhất: mẫu khởi tạo có `replaces_topic` (hai mẫu
+`privacy_request_*`, T4.11 ghi tạm `case_state`) thì đầu mục đang mang đúng chủ đề tạm đó được đổi sang chủ đề
+đúng (`privacy_request`, notification V005); không đụng phiên bản. Sau đó một lãnh
 đạo khác người soạn phát hành từng bản nháp:
 `POST /api/v1/admin/templates/{code}/drafts/{draft_id}/publish`. Chưa phát hành thì tác vụ dùng mẫu đó
 vào dead letter.
@@ -94,8 +101,11 @@ mục 3.24). Tuyến:
 
 - `NewsDraftWrite` (QT-NW9, T4.C0): `category`, `title`, `summary`, `body` bắt buộc ở cả POST và PATCH; `slug`
   tuỳ chọn (vắng thì dựng từ tiêu đề); `is_pinned` vắng thì giữ; `attachment_keys` vắng thì rỗng. Không có cờ
-  phát hành trên endpoint soạn (QT-NW1): trường lạ trả 400. `is_pinned` là cột của tin, không theo phiên bản:
-  chỉ đổi được khi tin chưa từng phát hành, nếu không trả 422 (CẦN CHỐT T4.11-NEWS-PIN).
+  phát hành trên endpoint soạn (QT-NW1): trường lạ trả 400. Ghim theo phiên bản (QT-NW13, notification V006,
+  task T4.17; CẦN CHỐT T4.11-NEWS-PIN): `is_pinned` của thân bản nháp ghi vào `news_article_version.is_pinned`
+  (vắng thì lấy của phiên bản trước), không đổi trang công khai; phát hành chép giá trị của phiên bản vào
+  `news_article.is_pinned` trong cùng giao dịch; thu hồi đặt `false`. `is_pinned` trong phản hồi `/admin/news**`
+  là `news_article.is_pinned` (trang công khai) theo hợp đồng.
 - Phản hồi tạo, sửa, phát hành, thu hồi là `NewsItem`; ở `/admin/news**` có thêm `article_status`,
   `published_version_no`, `is_pinned`, `attachment_keys`.
 - Dòng `audit_log` của phát hành, thu hồi dùng `category = config_change` (QT-NW12), mã `news.publish`,

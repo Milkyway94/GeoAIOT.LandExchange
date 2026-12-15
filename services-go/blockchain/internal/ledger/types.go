@@ -104,10 +104,10 @@ const (
 	CrossMismatched    CrossCheck = "mismatched"
 )
 
-// RecordType là enum ledger_record_type: danh sách đóng mười một loại bản ghi bắt buộc ghi mốc (blockchain V007).
+// RecordType là enum ledger_record_type: danh sách đóng mười ba loại bản ghi bắt buộc ghi mốc (blockchain V008).
 type RecordType string
 
-// Mười một loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6, docs/04 QT-LG4b).
+// Mười ba loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6, docs/04 QT-LG4b).
 const (
 	RecordCaseApproval           RecordType = "case_approval"
 	RecordCaseRejection          RecordType = "case_rejection"
@@ -124,12 +124,21 @@ const (
 	// RecordRetentionLegalHold: quyết định đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ (QT-RT9;
 	// db/blockchain V007, task T4.C1, đề xuất của tài liệu). Ghi theo lô.
 	RecordRetentionLegalHold RecordType = "retention_legal_hold"
+	// RecordSettingChange: thay đổi cấu hình có hiệu lực, phê duyệt hoặc từ chối đề nghị thay đổi cấu hình
+	// (system_setting_history change_kind applied, approved, rejected; QT-S9; db/blockchain V008, task T4.C2, đề
+	// xuất của tài liệu, CẦN CHỐT: CC-233). Ghi theo lô.
+	RecordSettingChange RecordType = "setting_change"
+	// RecordComplaintResponse: văn bản trả lời cuối cùng của phản ánh, khiếu nại, tố cáo (complaint_response
+	// is_final = true; QT-K8; db/blockchain V008, task T4.C2, đề xuất, CẦN CHỐT: CC-233). Ghi theo lô; chỉ mã băm,
+	// không có danh tính người tố cáo.
+	RecordComplaintResponse RecordType = "complaint_response"
 )
 
-// RecordTypes là đúng mười một giá trị của ledger_record_type, theo thứ tự trong lược đồ.
+// RecordTypes là đúng mười ba giá trị của ledger_record_type, theo thứ tự trong lược đồ.
 var RecordTypes = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordCaseStepChange,
 	RecordLegalDataChange, RecordRestrictionAdd, RecordRestrictionRemove, RecordSyncErrorResolution,
-	RecordRetentionDestruction, RecordPeriodicReportFinalize, RecordPrivacyRequestDecision, RecordRetentionLegalHold}
+	RecordRetentionDestruction, RecordPeriodicReportFinalize, RecordPrivacyRequestDecision, RecordRetentionLegalHold,
+	RecordSettingChange, RecordComplaintResponse}
 
 // ParseRecordType kiểm giá trị ledger_record_type.
 func ParseRecordType(s string) (RecordType, error) {

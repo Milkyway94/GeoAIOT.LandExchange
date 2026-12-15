@@ -325,6 +325,7 @@ func SeedTemplates(ctx context.Context, cfg config.Config, draftedBy string, log
 			return err
 		}
 		logger.InfoContext(ctx, "nạp mẫu thông báo", slog.String("code", res.Code), slog.Bool("header_added", res.HeaderAdded),
+			slog.Bool("topic_replaced", res.TopicReplaced),
 			slog.String("draft_id", res.DraftID), slog.String("skipped", res.SkippedCause))
 	}
 	return nil

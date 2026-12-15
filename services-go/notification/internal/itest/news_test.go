@@ -104,8 +104,11 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	}
 	code, r = api(t, "PATCH", patch, both, edited, map[string]string{"If-Match": "1"})
 	if code != 200 || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["category"] != "policy" || r.Data["version"] != float64(2) ||
-		r.Data["is_pinned"] != true || toJSON(r.Data["attachment_keys"]) != `["gia-lap/phu-luc-1.pdf"]` {
-		t.Fatalf("sửa bản nháp: %d %+v", code, r)
+		r.Data["is_pinned"] != false || toJSON(r.Data["attachment_keys"]) != `["gia-lap/phu-luc-1.pdf"]` {
+		t.Fatalf("sửa bản nháp (ghim của bản nháp chưa đổi trang công khai, QT-NW13): %d %+v", code, r)
+	}
+	if pinned := pinState(t, id); pinned != "article=false v1=true" {
+		t.Fatalf("PATCH is_pinned ghi vào phiên bản, không vào tin: %s", pinned)
 	}
 	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 403 || r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
 		t.Fatalf("người đã sửa tự phát hành: %d %+v", code, r)
@@ -113,8 +116,9 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	code, r = api(t, "POST", pubPath, leader, `{"effective_from":null,"publish_note":"Đã rà soát nội dung"}`, nil)
 	if code != 200 || r.Data["status"] != "published" || r.Data["article_status"] != "published" || r.Data["published_version_no"] != float64(1) ||
 		toJSON(r.Data["published_by"]) !=
-			`{"full_name":"Trần Thị Lãnh Đạo","id":"`+officerLeader+`","unit_name":"Văn phòng Đăng ký đất đai"}` {
-		t.Fatalf("lãnh đạo phát hành: %d %+v", code, r)
+			`{"full_name":"Trần Thị Lãnh Đạo","id":"`+officerLeader+`","unit_name":"Văn phòng Đăng ký đất đai"}` ||
+		r.Data["is_pinned"] != true {
+		t.Fatalf("lãnh đạo phát hành (ghim có hiệu lực khi phát hành): %d %+v", code, r)
 	}
 	if code, r := api(t, "POST", pubPath, leader, `{}`, nil); code != 422 || r.Error.Code != "CASE_INVALID_TRANSITION" {
 		t.Fatalf("phát hành lại khi không còn bản nháp: %d %+v", code, r)
@@ -137,15 +141,15 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	// Phiên bản 2: quản trị soạn từ bản đang phát hành; công khai vẫn là phiên bản 1 tới khi phát hành.
 	v2 := `{"article_id":"` + id + `","category":"policy","title":"` + title + ` (cập nhật)","summary":"Tóm tắt đã sửa (giả lập)",` +
 		`"body":"Toàn văn giả lập, dùng cho kiểm thử."`
-	// Tin đã phát hành: đổi is_pinned qua bản nháp bị chặn (ErrNewsPinFrozen, CẦN CHỐT T4.11-NEWS-PIN).
-	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`,"is_pinned":false}`, nil); code != 422 ||
-		r.Error.Code != "CASE_INVALID_TRANSITION" {
-		t.Fatalf("đổi ghim tin đã phát hành qua bản nháp: %d %+v", code, r)
-	}
-	code, r = api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`}`, nil)
+	// Bỏ ghim tin đang phát hành là một phiên bản mới qua đủ hai bước (QT-NW13): bản nháp mang is_pinned = false,
+	// trang công khai vẫn ghim tới khi phát hành.
+	code, r = api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`,"is_pinned":false}`, nil)
 	if code != 201 || r.Data["version_no"] != float64(2) || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["article_status"] != "published" ||
 		r.Data["is_pinned"] != true || toJSON(r.Data["attachment_keys"]) != `[]` {
 		t.Fatalf("bản nháp phiên bản 2: %d %+v", code, r)
+	}
+	if pinned := pinState(t, id); pinned != "article=true v1=true v2=false" {
+		t.Fatalf("bỏ ghim ở bản nháp chưa đổi trang công khai: %s", pinned)
 	}
 	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`}`, nil); code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" {
 		t.Fatalf("hai bản nháp mở: %d %+v", code, r)
@@ -153,8 +157,8 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(1) || r.Data["title"] != title {
 		t.Fatalf("công khai vẫn phiên bản 1: %d %+v", code, r)
 	}
-	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 200 || r.Data["version_no"] != float64(2) {
-		t.Fatalf("kc-both phát hành phiên bản 2 do quản trị soạn: %d %+v", code, r)
+	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 200 || r.Data["version_no"] != float64(2) || r.Data["is_pinned"] != false {
+		t.Fatalf("kc-both phát hành phiên bản 2 do quản trị soạn (bỏ ghim có hiệu lực): %d %+v", code, r)
 	}
 	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(2) || len(r.Data["version_history"].([]any)) != 2 {
 		t.Fatalf("chi tiết phiên bản 2: %d %+v", code, r)
@@ -174,6 +178,9 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	if code, r := api(t, "POST", wd, leader, `{"reason":"Văn bản đã được thay thế (giả lập)","reason_code":null}`, nil); code != 200 ||
 		r.Data["status"] != "withdrawn" || r.Data["article_status"] != "withdrawn" {
 		t.Fatalf("thu hồi: %d %+v", code, r)
+	}
+	if pinned := pinState(t, id); pinned != "article=false v1=true v2=false" {
+		t.Fatalf("thu hồi: tin không ghim: %s", pinned)
 	}
 	if code, r := api(t, "POST", wd, leader, `{"reason":"lần hai"}`, nil); code != 422 {
 		t.Fatalf("thu hồi tin đã thu hồi: %d %+v", code, r)
@@ -251,4 +258,17 @@ func TestNewsDrafterCannotSelfPublish(t *testing.T) {
 		WHERE article_id = $1::uuid`, id); err == nil {
 		t.Fatal("chk_nav_no_self_publish phải chặn ở CSDL")
 	}
+}
+
+// pinState đọc news_article.is_pinned và is_pinned của từng phiên bản (QT-NW13).
+func pinState(t *testing.T, articleID string) string {
+	t.Helper()
+	var out string
+	if err := adminPool.QueryRow(context.Background(), `SELECT 'article=' || a.is_pinned || coalesce(' ' || string_agg(
+		'v' || v.version_no || '=' || v.is_pinned, ' ' ORDER BY v.version_no), '')
+		FROM notification.news_article a LEFT JOIN notification.news_article_version v ON v.article_id = a.id
+		WHERE a.id = $1::uuid GROUP BY a.is_pinned`, articleID).Scan(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
