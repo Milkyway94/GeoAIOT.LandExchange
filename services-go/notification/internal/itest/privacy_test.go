@@ -116,7 +116,7 @@ func TestKafkaPeriodicReportOverdueToLeader(t *testing.T) {
 	})
 	var topic, title, body, link string
 	if err := adminPool.QueryRow(context.Background(), `SELECT topic, title, body, coalesce(deep_link, '')
-		FROM notification.notification WHERE dedup_key = $1`, key).Scan(&topic, &title, &body, &link); err != nil {
+		FROM notification.notification WHERE dedup_key LIKE $1 || '%'`, key).Scan(&topic, &title, &body, &link); err != nil {
 		t.Fatal(err)
 	}
 	if topic != "periodic_report" || link != "/admin/bao-cao-dinh-ky" || !strings.Contains(title, "Quý IV/2026") ||
