@@ -8874,6 +8874,297 @@ SELECT 'anchor_immediate', cur.old_value, upd.new_value,
        'migration'
   FROM cur, upd;
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V008__setting_complaint_ledger.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V008__setting_complaint_ledger.sql
+--
+-- Task T4.C2 (hợp đồng sau T4.5 transaction-service). ĐỀ XUẤT của tài liệu, không phải bản chốt (CC-233).
+--
+-- ledger_record_type thêm hai giá trị, đặt SAU giá trị cũ để số thứ tự trong .proto không đổi:
+--   'setting_change'     (LEDGER_RECORD_TYPE_SETTING_CHANGE = 12): một lần thay đổi cấu hình hệ thống có hiệu lực
+--                        hoặc quyết định của lãnh đạo về đề nghị thay đổi (dòng transaction.system_setting_history có
+--                        change_kind applied, approved hoặc rejected; docs/04 QT-S6). Dòng proposed không ghi mốc
+--                        (chưa là quyết định).
+--   'complaint_response' (LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE = 13): văn bản trả lời cuối cùng của khiếu nại, tố cáo,
+--                        phản ánh (transaction.complaint_response, is_final = true; docs/04 QT-K8).
+-- Căn cứ: CLAUDE.md ràng buộc 6 "mọi quyết định hành chính phải vào nhật ký kiểm toán kèm người quyết định, và
+-- phải ghi mốc lên sổ cái"; docs/09 mục 9.6 (danh sách đóng, sửa ở cùng task). Ghi theo lô, không thêm vào
+-- anchor_immediate.
+--
+-- Cách làm như blockchain V006, V007: đổi tên kiểu cũ, tạo kiểu mới cùng tên, đổi kiểu bốn cột, xoá kiểu cũ.
+-- Phụ thuộc: blockchain V007.
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+ALTER TYPE ledger_record_type RENAME TO ledger_record_type_v007;
+CREATE TYPE ledger_record_type AS ENUM (
+  'case_approval', 'case_rejection', 'case_step_change', 'legal_data_change',
+  'restriction_add', 'restriction_remove', 'sync_error_resolution',
+  'retention_destruction', 'periodic_report_finalize', 'privacy_request_decision',
+  'retention_legal_hold', 'setting_change', 'complaint_response');
+
+ALTER TABLE transaction_hash_chain
+  ALTER COLUMN record_type TYPE ledger_record_type USING record_type::text::ledger_record_type;
+ALTER TABLE anchor_record_link
+  ALTER COLUMN record_type TYPE ledger_record_type USING record_type::text::ledger_record_type;
+ALTER TABLE verification_code
+  ALTER COLUMN record_type TYPE ledger_record_type USING record_type::text::ledger_record_type;
+ALTER TABLE audit_log
+  ALTER COLUMN ledger_record_type TYPE ledger_record_type USING ledger_record_type::text::ledger_record_type;
+
+DROP TYPE ledger_record_type_v007;
+
+COMMENT ON TYPE ledger_record_type IS
+  'Loại bản ghi bắt buộc ghi mốc, danh sách đóng mười ba giá trị (T4.C2 thêm setting_change, complaint_response, đề xuất).';
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V012__setting_approval_complaint_code.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V012__setting_approval_complaint_code.sql
+--
+-- Task T4.C2 (hợp đồng sau T4.5 transaction-service). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- 1. Phê duyệt đề nghị thay đổi cấu hình (docs/04 QT-S3, QT-S6–QT-S9). system_setting_history vẫn chỉ INSERT;
+--    mỗi dòng là một sự kiện, phân loại bằng cột mới change_kind:
+--      applied   thay đổi có hiệu lực ngay (khoá không cần lãnh đạo duyệt, hoặc hệ thống, migration);
+--      proposed  đề nghị chờ lãnh đạo duyệt, giá trị chưa đổi;
+--      approved  lãnh đạo phê duyệt một đề nghị (proposal_id), giá trị được áp dụng;
+--      rejected  lãnh đạo từ chối một đề nghị (proposal_id), giá trị không đổi, bắt buộc decision_note.
+--    Đề nghị còn chờ = dòng proposed mới nhất của khoá, chưa có dòng approved hoặc rejected trỏ tới, và không có
+--    dòng applied hoặc approved nào ghi sau nó (đề nghị mới thay đề nghị cũ). Người phê duyệt, từ chối khác người
+--    đề nghị (docs/06 mục 2.5), chặn ở trigger. Mỗi đề nghị nhiều nhất một quyết định (uq_ssh_decision).
+--    Tương thích ngược: mặc định change_kind = 'applied', nên mã T4.5 chưa ghi cột mới vẫn chạy (dòng đề nghị của nó
+--    được ghi là applied, approved_by rỗng); transaction-service phải ghi đúng change_kind ở task sau.
+--    Dòng có sẵn được phân loại lại theo quy ước T4.5 (IsProposal): khoá requires_leader_approval, có người đề nghị,
+--    chưa có người duyệt là proposed; dòng có approved_by_officer_id mà tìm được đề nghị cùng khoá, cùng new_value,
+--    ghi trước nó là approved. Cập nhật dòng cũ phải tạm tắt trigger chỉ-INSERT trong giao dịch của migration.
+-- 2. business_code_sequence.chk_bcs_kind thêm 'complaint': một bộ đếm theo năm dùng chung cho mã văn bản
+--    PA-/KN-/TC-yyyy-nnnnn và số giấy biên nhận BN-yyyy-nnnnn (cùng số thứ tự, docs/04 QT-K5, BR-070). Một loại
+--    chứ không hai vì biên nhận mang đúng số của văn bản; hai bộ đếm sẽ lệch nhau. CẦN CHỐT: BR-070.
+-- Phụ thuộc: transaction V001, V008.
+-- =============================================================================
+
+SET search_path TO transaction, common, public;
+
+-- 1. system_setting_history --------------------------------------------------------
+ALTER TABLE system_setting_history
+  ADD COLUMN change_kind             text NOT NULL DEFAULT 'applied',
+  ADD COLUMN proposal_id             uuid REFERENCES system_setting_history(id),
+  ADD COLUMN rejected_by_officer_id  uuid,  -- tham chiếu identity.officer(id), đồng bộ qua sự kiện, không khoá ngoại
+  ADD COLUMN decision_note           text;
+
+COMMENT ON COLUMN system_setting_history.change_kind IS
+  'applied, proposed, approved, rejected (T4.C2, đề xuất; docs/04 QT-S6).';
+COMMENT ON COLUMN system_setting_history.proposal_id IS
+  'Dòng proposed mà dòng approved hoặc rejected quyết định. Rỗng với applied, proposed.';
+COMMENT ON COLUMN system_setting_history.decision_note IS
+  'Ghi chú phê duyệt (tuỳ chọn) hoặc lý do từ chối (bắt buộc với rejected).';
+
+ALTER TABLE system_setting_history DISABLE TRIGGER trg_setting_history_immutable;
+
+UPDATE system_setting_history h
+   SET change_kind = 'proposed'
+  FROM system_setting s
+ WHERE s.key = h.setting_key
+   AND s.requires_leader_approval
+   AND h.changed_by_officer_id IS NOT NULL
+   AND h.approved_by_officer_id IS NULL;
+
+WITH pair AS (
+  SELECT a.id AS approval_id,
+         (SELECT q.id FROM system_setting_history q
+           WHERE q.setting_key = a.setting_key
+             AND q.change_kind = 'proposed'
+             AND q.new_value = a.new_value
+             AND q.created_at <= a.created_at
+             AND q.id <> a.id
+           ORDER BY q.created_at DESC, q.id DESC
+           LIMIT 1) AS proposal_id
+    FROM system_setting_history a
+   WHERE a.approved_by_officer_id IS NOT NULL
+)
+UPDATE system_setting_history h
+   SET change_kind = 'approved',
+       proposal_id = pair.proposal_id
+  FROM pair
+ WHERE h.id = pair.approval_id
+   AND pair.proposal_id IS NOT NULL;
+
+ALTER TABLE system_setting_history ENABLE TRIGGER trg_setting_history_immutable;
+
+ALTER TABLE system_setting_history
+  ADD CONSTRAINT chk_ssh_change_kind CHECK (change_kind IN ('applied', 'proposed', 'approved', 'rejected')),
+  ADD CONSTRAINT chk_ssh_proposal_link CHECK (
+    (change_kind IN ('approved', 'rejected')) = (proposal_id IS NOT NULL)),
+  ADD CONSTRAINT chk_ssh_proposed CHECK (
+    change_kind <> 'proposed'
+    OR (changed_by_officer_id IS NOT NULL AND approved_by_officer_id IS NULL AND rejected_by_officer_id IS NULL)),
+  ADD CONSTRAINT chk_ssh_approved CHECK (
+    change_kind <> 'approved'
+    OR (approved_by_officer_id IS NOT NULL AND rejected_by_officer_id IS NULL)),
+  ADD CONSTRAINT chk_ssh_rejected CHECK (
+    change_kind <> 'rejected'
+    OR (rejected_by_officer_id IS NOT NULL AND approved_by_officer_id IS NULL
+        AND decision_note IS NOT NULL AND length(btrim(decision_note)) > 0)),
+  ADD CONSTRAINT chk_ssh_rejected_by_only_rejected CHECK (
+    rejected_by_officer_id IS NULL OR change_kind = 'rejected');
+
+CREATE UNIQUE INDEX uq_ssh_decision ON system_setting_history (proposal_id) WHERE proposal_id IS NOT NULL;
+
+-- Dòng quyết định phải trỏ tới một đề nghị cùng khoá, và người quyết định khác người đề nghị.
+-- Chỉ INSERT (bảng không cho UPDATE, DELETE), nên một trigger BEFORE INSERT.
+CREATE OR REPLACE FUNCTION guard_setting_history_decision() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  p "transaction".system_setting_history%ROWTYPE;
+  decider uuid;
+BEGIN
+  IF NEW.change_kind NOT IN ('approved', 'rejected') THEN
+    RETURN NEW;
+  END IF;
+  SELECT * INTO p FROM "transaction".system_setting_history WHERE id = NEW.proposal_id;
+  IF NOT FOUND OR p.change_kind <> 'proposed' OR p.setting_key <> NEW.setting_key THEN
+    RAISE EXCEPTION 'system_setting_history %: proposal_id phai tro toi mot de nghi (proposed) cung khoa', NEW.setting_key
+      USING ERRCODE = 'check_violation';
+  END IF;
+  decider := COALESCE(NEW.approved_by_officer_id, NEW.rejected_by_officer_id);
+  IF decider = p.changed_by_officer_id THEN
+    RAISE EXCEPTION 'system_setting_history %: nguoi de nghi khong tu phe duyet hay tu choi de nghi cua minh', NEW.setting_key
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_ssh_decision_ins BEFORE INSERT ON system_setting_history
+  FOR EACH ROW EXECUTE FUNCTION guard_setting_history_decision();
+
+-- 2. business_code_sequence ---------------------------------------------------------
+ALTER TABLE business_code_sequence DROP CONSTRAINT chk_bcs_kind;
+ALTER TABLE business_code_sequence
+  ADD CONSTRAINT chk_bcs_kind CHECK (code_kind IN ('payment_order', 'complaint'));
+COMMENT ON TABLE business_code_sequence IS
+  'Bo dem ma nghiep vu toan thanh pho theo nam: payment_order (order_code DN-<nam>-<6 chu so>, CC-200); complaint (complaint_code PA/KN/TC-<nam>-<5 chu so> va receipt_no BN-<nam>-<5 chu so> cung so thu tu, T4.C2, BR-070). De xuat.';
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V007__cdc_branch_sync_error.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V007__cdc_branch_sync_error.sql
+--
+-- Task T4.C2 phần D (gom "Cần sửa hợp đồng" của T4.1 reporting-service). ĐỀ XUẤT của tài liệu, không phải bản
+-- chốt; danh sách bảng CDC vẫn CẦN CHỐT: T1.C5-CDC-TABLES (CC-125).
+--
+-- Thêm hai bảng vào publication gddd_cdc_publication (định nghĩa ở common V003):
+--   identity.registry_branch     tên, địa chỉ, số điện thoại cơ quan của 28 chi nhánh (dữ liệu tổ chức, không phải
+--                                dữ liệu cá nhân) cho báo cáo theo chi nhánh (docs/03 mục 14.2).
+--   land_parcel.sync_error_queue nguồn đọc của /admin/data-quality/issues, /summary (docs/04 QT-DQ2, QT-DQ7). Chỉ
+--                                công bố DANH SÁCH CỘT (publication column list, PostgreSQL 15+) không chứa nội dung có
+--                                thể có dữ liệu cá nhân: bỏ error_message, platform_value, external_value,
+--                                resolution_note, admin_unit_candidate_codes, ilis_parcel_id, reconcile_request_id,
+--                                requested_by_citizen_id, request_payload_sha256, resolution_audit_log_id (quy tắc
+--                                cdc_no_pii_topics, docs/05 mục 5.15). Quyền SELECT cũng cấp theo cột để bản chụp
+--                                ban đầu của Debezium không đọc được cột ngoài danh sách.
+-- Ghi (xử lý bản ghi lệch) không đi qua CDC: reporting-service không ghi bảng của service khác (QT-DQ7).
+-- Debezium phải thêm hai bảng vào table.include.list (infra/etl/debezium/gddd-postgres.json, việc của platform-infra).
+--
+-- PHẢI CHẠY BẰNG SIÊU NGƯỜI DÙNG, sau common V003 và các migration tạo cột của sync_error_queue (land_parcel V013).
+-- Chạy lại không lỗi.
+-- =============================================================================
+
+SET search_path TO common, public;
+
+GRANT SELECT ON identity.registry_branch TO gddd_cdc;
+GRANT SELECT (id, endpoint_code, sync_job_id, error_code, parcel_id, case_id, payment_transaction_id,
+              occurrence_count, first_seen_at, last_seen_at, status, resolution_action, resolved_by, resolved_at,
+              locked_parcel, created_at, updated_at, version, admin_unit_code, treasury_reconciliation_id)
+  ON land_parcel.sync_error_queue TO gddd_cdc;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+                  WHERE pubname = 'gddd_cdc_publication' AND schemaname = 'identity' AND tablename = 'registry_branch') THEN
+    ALTER PUBLICATION gddd_cdc_publication ADD TABLE identity.registry_branch;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+                  WHERE pubname = 'gddd_cdc_publication' AND schemaname = 'land_parcel' AND tablename = 'sync_error_queue') THEN
+    ALTER PUBLICATION gddd_cdc_publication ADD TABLE land_parcel.sync_error_queue
+      (id, endpoint_code, sync_job_id, error_code, parcel_id, case_id, payment_transaction_id,
+       occurrence_count, first_seen_at, last_seen_at, status, resolution_action, resolved_by, resolved_at,
+       locked_parcel, created_at, updated_at, version, admin_unit_code, treasury_reconciliation_id);
+  END IF;
+END;
+$$;
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/notification/migrations/V005__officer_deadline_topics.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/notification/migrations/V005__officer_deadline_topics.sql
+--
+-- Task T4.C2 phần E (từ báo cáo T4.11 notification-service). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+-- chk_notif_topic và chk_nt_topic thêm hai chủ đề nhắc hạn gửi CÁN BỘ:
+--   privacy_request  nhắc hạn, quá hạn 72 giờ của yêu cầu chủ thể dữ liệu (privacy_request.due_soon, .overdue;
+--                    T4.11 tạm ghi case_state).
+--   periodic_report  kỳ báo cáo định kỳ quá hạn nộp (periodic_report.overdue, docs/04 QT-PP7, task T4.C2).
+-- Hai chủ đề này không nằm trong notification_topics mà công dân bật tắt (identity): thông báo nghĩa vụ thời hạn
+-- của cán bộ không tắt được.
+-- Phụ thuộc: notification V004.
+-- =============================================================================
+
+SET search_path TO notification, common, public;
+
+ALTER TABLE notification DROP CONSTRAINT chk_notif_topic;
+ALTER TABLE notification ADD CONSTRAINT chk_notif_topic CHECK (topic IN
+    ('case_state', 'supplement', 'financial', 'area_news', 'account_security', 'privacy_request', 'periodic_report'));
+
+ALTER TABLE notification_template DROP CONSTRAINT chk_nt_topic;
+ALTER TABLE notification_template ADD CONSTRAINT chk_nt_topic CHECK (topic IN
+    ('case_state', 'supplement', 'financial', 'area_news', 'account_security', 'privacy_request', 'periodic_report'));
+
+CALL common.transfer_schema_ownership('notification');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/notification/migrations/V006__news_version_pin.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/notification/migrations/V006__news_version_pin.sql
+--
+-- Task T4.C2 phần E (từ báo cáo T4.11, CẦN CHỐT T4.11-NEWS-PIN). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+-- news_article.is_pinned không theo phiên bản: đổi qua bản nháp (PATCH /admin/news/drafts/{id}) làm đổi trang công
+-- khai ngay, không qua người phát hành (AC-006). Đề xuất: ghim là thuộc tính của PHIÊN BẢN. Bản nháp mang
+-- is_pinned; khi phát hành (news.publish, người phát hành khác người soạn) service chép is_pinned của phiên bản
+-- vào news_article.is_pinned trong cùng giao dịch; thu hồi tin thì news_article.is_pinned = false. Bỏ ghim hay ghim
+-- một tin đang phát hành là một phiên bản mới qua đủ hai bước (docs/04 QT-NW13).
+-- Dòng có sẵn: phiên bản đang phát hành của mỗi tin nhận is_pinned hiện tại của tin. Cập nhật dòng cũ không chạm
+-- ràng buộc nào của bảng phiên bản.
+-- Chưa thêm trigger buộc news_article.is_pinned bằng is_pinned của phiên bản đang phát hành, để mã T4.11 đang ghi
+-- cột của tin không lỗi ngay; notification-service sửa theo QT-NW13 rồi thêm trigger ở task sau.
+-- Phụ thuộc: notification V001.
+-- =============================================================================
+
+SET search_path TO notification, common, public;
+
+ALTER TABLE news_article_version ADD COLUMN is_pinned boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN news_article_version.is_pinned IS
+  'Ghim lên đầu chuyên trang khi phiên bản này được phát hành (T4.C2, đề xuất; QT-NW13).';
+
+UPDATE news_article_version v
+   SET is_pinned = a.is_pinned
+  FROM news_article a
+ WHERE a.id = v.article_id
+   AND a.published_version_no = v.version_no
+   AND a.is_pinned;
+
+CALL common.transfer_schema_ownership('notification');
+
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem
 -- db/README.md mục "Dữ liệu không nằm trong migration".

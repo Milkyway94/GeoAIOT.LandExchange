@@ -18,6 +18,8 @@ public sealed record CaseParty(Guid? CitizenId, Guid? DelegationId);
 /// <param name="AdminUnitCode">Phường, xã nơi có thửa đất (AC-001).</param>
 /// <param name="CreatedByCitizenId">Công dân lập hồ sơ.</param>
 /// <param name="Parties">Các bên.</param>
+/// <param name="CompletedAt">Thời điểm hồ sơ vào completed (T4.C1, QT-RT8); null khi chưa hoàn tất.</param>
+/// <param name="DecisionIssuedAt">Thời điểm ban hành quyết định về nội dung (T4.C1, QT-RT8); null khi chưa có.</param>
 public sealed record CaseAccess(
     Guid CaseId,
     string CaseCode,
@@ -25,7 +27,9 @@ public sealed record CaseAccess(
     CaseState State,
     string AdminUnitCode,
     Guid? CreatedByCitizenId,
-    IReadOnlyList<CaseParty> Parties);
+    IReadOnlyList<CaseParty> Parties,
+    DateTimeOffset? CompletedAt = null,
+    DateTimeOffset? DecisionIssuedAt = null);
 
 /// <summary>Tra khoá kiểm quyền của hồ sơ qua gRPC CaseAccessService.</summary>
 public interface ICaseAccessDirectory

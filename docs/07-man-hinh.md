@@ -491,11 +491,11 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
 | 1 | C-01, C-02 | **Đã đóng ở task T1.C6** (đề xuất của tài liệu): `GET /api/v1/admin-units` và `GET /api/v1/land-types` của `land-parcel-service` | — |
-| 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
+| 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ứng dụng điện thoại (`M-Main`, task T4.6) gặp cùng chỗ thiếu; ghi lại ở task T4.C2, không mở mục mới. Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
 | 3 | C-07, C-15 | Thông báo của công dân: danh sách, đếm chưa đọc, đánh dấu đã đọc. Bảng `notification` đã có trong lược đồ nhưng chưa có endpoint | Khối thông báo và lối tắt việc cần làm không dựng được, trong khi thông báo loại yêu cầu bổ sung có thời hạn 15 ngày |
 | 4 | C-09, C-17, C-18, C-19, C-20 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `GET /api/v1/document-types?case_type=` (`document-service`) cho thành phần hồ sơ và `GET /api/v1/case-procedures?case_type=` (`transaction-service`) cho các bước và thời hạn; cơ quan đang giải quyết một hồ sơ cụ thể ở `handling_agency` của `GET /api/v1/cases/{id}` | — |
 | 5 | C-11 | Danh sách điểm nộp tiền tại quầy theo đơn vị hành chính | Người dân chọn nộp tại quầy mà không biết nộp ở đâu |
-| 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
+| 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`). Ghi ở task T4.C2 (từ báo cáo T4.6, `M-Guide`): mức phí trong `GET /api/v1/case-procedures` cũng chưa có vì mức phí chưa có số liệu (`CC-51`) và thủ tục chưa có bảng nguồn (`CC-132`); không thêm trường phí tới khi hai mục chốt. Số điện thoại cơ quan xử lý của một hồ sơ **đã có** ở task T4.C2: `handling_agency.registry_branch.phone` của `GET /api/v1/cases/{id}` (`RegistryBranchContact`, đề xuất) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
 | 7 | C-15 | Phần phiên **đã đóng ở task T2.C3** (đề xuất): `GET /api/v1/me/sessions`; đăng xuất từ xa phiên công dân chờ `CC-155`. Còn lại: Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
 | 8 | C-18 | Danh mục tổ chức tín dụng đã kết nối với sàn, dùng làm bên nhận thế chấp. Danh mục do Văn phòng Đăng ký đất đai thành phố quản lý | Công dân không chọn được bên nhận thế chấp từ danh mục; nếu nhập tự do thì bước đăng ký biện pháp bảo đảm không đối chiếu được tên tổ chức |
 | 9 | C-20 | Đối chiếu mã số doanh nghiệp của bên thuê với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp, ở vùng công dân | Thông tin tổ chức thuê không đối chiếu được tự động. Đầu nối này cũng chưa được cấp quyền truy cập (xem [tích hợp](05-tich-hop.md)), nên phải có đường kiểm thủ công |
@@ -1273,6 +1273,8 @@ Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xá
 
 ### 6.2 Khuyến nghị: một ứng dụng web tự thích ứng, không làm ứng dụng di động riêng
 
+**Hiện trạng (ghi ở task T4.C2).** Kiến trúc theo bản chốt của chủ đầu tư có ứng dụng di động ([kiến trúc](02-kien-truc.md) mục 3.4: "Có cả ba trong bản chốt", gồm ứng dụng di động), và bản Technical Design chọn React Native ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) bảng 13.3). Khi khuyến nghị dưới đây khác bản chốt thì bản chốt thắng, nên ứng dụng React Native **đã được dựng** ở task T4.6 (`mobile/`, 15 màn `M-*`). Khuyến nghị dưới đây giữ lại làm lập luận của tài liệu, không phải quyết định; cổng web vẫn tự thích ứng theo các ràng buộc dưới vì bảy màn hình chưa có bản điện thoại (mục 4) và các bước ký số, nộp hồ sơ ứng dụng đang chuyển sang cổng web (mã `MOB-02`). Câu hỏi còn mở cho chủ đầu tư: `CC-231` ở [việc cần chốt](12-viec-can-chot.md).
+
 Khuyến nghị của tài liệu này: hiện thực cổng công dân là một ứng dụng web Next.js tự thích ứng, dùng cùng route cho máy tính và điện thoại. Không làm ứng dụng di động riêng cho giai đoạn thí điểm.
 
 Lý do:
@@ -1293,7 +1295,7 @@ Ràng buộc kỹ thuật khi hiện thực tự thích ứng:
 | Bản đồ | Trên điện thoại, bộ lọc bản đồ là một tấm trượt từ dưới lên, không phải cột bên |
 | Điều hướng | Trên điện thoại dùng 5 thẻ ở thanh dưới; trên máy tính dùng thanh ngang 6 mục |
 
-`[CẦN CHỐT]` Nếu chủ quản vẫn yêu cầu ứng dụng di động riêng, phải chốt: nền tảng (iOS, Android hoặc cả hai), đơn vị phát hành trên cửa hàng ứng dụng, và cơ chế cập nhật. Ai trả lời: Sở Nông nghiệp và Môi trường.
+`[CẦN CHỐT]` (`CC-231`) Ứng dụng di động đã dựng theo bản chốt (task T4.6); còn phải chốt: nền tảng phát hành (iOS, Android hoặc cả hai), đơn vị đứng tên phát hành trên cửa hàng ứng dụng, cơ chế cập nhật, địa chỉ gateway công khai cho ứng dụng (mã `MOB-03`), và ký số trên ứng dụng hay chuyển sang cổng web (mã `MOB-02`). Ai trả lời: Sở Nông nghiệp và Môi trường.
 
 ### 6.3 Quyết định có chủ ý về mật độ bảng ở cổng quản trị
 

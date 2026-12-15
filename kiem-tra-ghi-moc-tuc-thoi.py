@@ -23,10 +23,9 @@ MARK = re.compile(r"<!--\s*kiem-tra:ghi-moc-tuc-thoi\s*=\s*([a-z_,\s]+?)\s*-->")
 # Loai da vao tap bat buoc o hop dong (db, docs) nhung ma nguon chua cap nhat. Ma nguon THIEU dung loai trong
 # danh sach nay thi ghi [CHO] va khong tinh la lech; thieu loai khac van la lech. Xoa dong khi ma nguon da co.
 # docs/09 muc 9.6. Khong bao gio dung danh sach nay de bot loai khoi tap cua db hay docs.
-CHO_MA_NGUON = {
-    "privacy_request_decision": "T4.C1 (tu bao cao T4.9): services-go/blockchain MandatoryImmediate, "
-    "GDDD_ANCHOR_IMMEDIATE_TYPES va libs/dotnet/Gddd.Outbox AuditRecorder.MandatoryImmediateTypes phai them",
-}
+# Danh sach cho: loai da vao tap bat buoc o CSDL va tai lieu nhung ma nguon chua cap nhat. Rong tu task T4.C2
+# (T4.11 Go blockchain va T4.12 libs/dotnet da them privacy_request_decision).
+CHO_MA_NGUON: dict[str, str] = {}
 
 
 def doc(path):

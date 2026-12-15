@@ -317,7 +317,9 @@
         "restriction_remove",
         "sync_error_resolution",
         "retention_destruction",
-        "periodic_report_finalize"
+        "periodic_report_finalize",
+        "privacy_request_decision",
+        "retention_legal_hold"
       ],
       "x-source": "specs/schema.sql: CREATE TYPE ledger_record_type",
       "description": "Loại bản ghi bắt buộc ghi mốc. Danh sách đóng theo docs/09-bao-mat.md mục 9.6; không có giá trị nào nghĩa là bỏ ghi mốc."

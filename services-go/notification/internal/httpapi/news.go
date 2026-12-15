@@ -74,7 +74,7 @@ func (h *Handler) newsError(w http.ResponseWriter, r *http.Request, err error) {
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("tin không có bản nháp đang mở"))
 	case errors.Is(err, store.ErrNotPublished):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("tin không ở trạng thái đã phát hành"))
-	case errors.Is(err, store.ErrNewsCategoryFrozen):
+	case errors.Is(err, store.ErrNewsCategoryFrozen), errors.Is(err, store.ErrNewsPinFrozen):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason(err.Error()))
 	case errors.As(err, &fe):
 		err = fieldError(fe.Field, fe.Issue)
@@ -104,8 +104,15 @@ func newsJSON(e store.NewsEntry, r refs, public, withBody bool) map[string]any {
 	}
 	// Quản trị: status là của phiên bản đang trả (bản mới nhất, có thể là bản nháp); hai trường
 	// thêm cho biết trạng thái của tin và phiên bản đang hiển thị công khai (đề xuất của T4.4).
+	// is_pinned, attachment_keys chỉ ở /admin/news** (docs/04 QT-NW9, task T4.C0).
 	out["article_status"] = e.Article.Status
 	out["published_version_no"] = e.Article.PublishedVersionNo
+	out["is_pinned"] = e.Article.IsPinned
+	keys := v.AttachmentKeys
+	if keys == nil {
+		keys = []string{}
+	}
+	out["attachment_keys"] = keys
 	return out
 }
 
@@ -141,39 +148,46 @@ func (h *Handler) listNewsAdmin(w http.ResponseWriter, r *http.Request, _ caller
 	writeJSON(w, http.StatusOK, map[string]any{"data": data, "meta": pageMeta(page, size, total)})
 }
 
-// newsDraftBody là thân soạn tin. Lược đồ chi tiết OpenAPI để "chốt khi lập trình": đề xuất của
-// T4.4 là các trường ghi được của NewsItem cộng article_id (tạo bản nháp phiên bản mới cho tin đã
-// có, QT-NW4). Không có trường status, published_* hay cờ phát hành (QT-NW1). Trường lạ trả 400.
+// newsDraftBody là NewsDraftWrite (contracts/openapi notification-service, docs/04 QT-NW9, task T4.C0):
+// thân của cả POST /admin/news/drafts và PATCH /admin/news/drafts/{id}. category, title, summary, body
+// bắt buộc ở cả hai; article_id chỉ ở POST. Không có trường status, published_* hay cờ phát hành
+// (QT-NW1). Trường lạ trả 400 (additionalProperties: false).
 type newsDraftBody struct {
-	ArticleID *string `json:"article_id"`
-	Slug      *string `json:"slug"`
-	Category  *string `json:"category"`
-	Title     *string `json:"title"`
-	Summary   *string `json:"summary"`
-	Body      *string `json:"body"`
+	ArticleID      *string   `json:"article_id"`
+	Slug           *string   `json:"slug"`
+	Category       *string   `json:"category"`
+	Title          *string   `json:"title"`
+	Summary        *string   `json:"summary"`
+	Body           *string   `json:"body"`
+	IsPinned       *bool     `json:"is_pinned"`
+	AttachmentKeys *[]string `json:"attachment_keys"`
 }
 
-// input kiểm dạng từng trường; creatingArticle đòi đủ category, title, summary, body.
-func (b newsDraftBody) input(creatingArticle bool) (store.NewsDraftInput, error) {
+// input kiểm dạng từng trường theo NewsDraftWrite.
+func (b newsDraftBody) input() (store.NewsDraftInput, error) {
 	in := store.NewsDraftInput{ArticleID: b.ArticleID, Slug: b.Slug, Category: b.Category,
-		Title: b.Title, Summary: b.Summary, Body: b.Body}
+		Title: b.Title, Summary: b.Summary, Body: b.Body, IsPinned: b.IsPinned, AttachmentKeys: []string{}}
+	for _, f := range []struct {
+		name string
+		v    *string
+	}{{"category", b.Category}, {"title", b.Title}, {"summary", b.Summary}, {"body", b.Body}} {
+		if f.v == nil {
+			return in, fieldError(f.name, "bắt buộc")
+		}
+	}
 	switch {
 	case b.ArticleID != nil && uuid.Validate(*b.ArticleID) != nil:
 		return in, fieldError("article_id", "phải là uuid của tin đã có")
 	case b.Slug != nil && !news.ValidSlug(*b.Slug):
 		return in, fieldError("slug", "chữ thường không dấu, số, nối bằng gạch ngang")
-	case b.Category != nil && !news.ValidCategory(*b.Category):
+	case !news.ValidCategory(*b.Category):
 		return in, fieldError("category", "một giá trị của news_category")
 	}
-	if creatingArticle {
-		for _, f := range []struct {
-			name string
-			v    any
-		}{{"category", b.Category}, {"title", b.Title}, {"summary", b.Summary}, {"body", b.Body}} {
-			if p, _ := f.v.(*string); p == nil {
-				return in, fieldError(f.name, "bắt buộc")
-			}
+	if b.AttachmentKeys != nil {
+		if err := news.ValidateAttachmentKeys(*b.AttachmentKeys); err != nil {
+			return in, err
 		}
+		in.AttachmentKeys = append([]string{}, *b.AttachmentKeys...)
 	}
 	return in, nil
 }
@@ -184,9 +198,9 @@ func (h *Handler) createNewsDraft(w http.ResponseWriter, r *http.Request, c call
 		h.fail(w, r, err)
 		return
 	}
-	in, err := body.input(body.ArticleID == nil)
+	in, err := body.input()
 	if err != nil {
-		h.fail(w, r, err)
+		h.newsError(w, r, err)
 		return
 	}
 	e, err := h.News.CreateNewsDraft(r.Context(), c.by(), in, h.now())
@@ -224,13 +238,9 @@ func (h *Handler) updateNewsDraft(w http.ResponseWriter, r *http.Request, c call
 		h.fail(w, r, fieldError("article_id", "không dùng khi sửa bản nháp"))
 		return
 	}
-	in, err := body.input(false)
+	in, err := body.input()
 	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	if in == (store.NewsDraftInput{}) {
-		h.fail(w, r, apperr.New(apperr.ValidationFailed, apperr.WithReason("cần ít nhất một trường")))
+		h.newsError(w, r, err)
 		return
 	}
 	e, err := h.News.UpdateNewsDraft(r.Context(), id, ifMatch, c.by(), in, h.now())
@@ -283,11 +293,18 @@ func (h *Handler) withdrawNews(w http.ResponseWriter, r *http.Request, c caller)
 		h.newsError(w, r, store.ErrNotFound)
 		return
 	}
+	// NewsWithdrawRequest (docs/04 QT-NW11, task T4.C0).
 	var body struct {
-		Reason *string `json:"reason"`
+		Reason     *string `json:"reason"`
+		ReasonCode *string `json:"reason_code"`
 	}
 	if err := decodeStrict(r, &body, false); err != nil {
 		h.fail(w, r, err)
+		return
+	}
+	// CẦN CHỐT: CC-224 — danh mục lý do thu hồi chưa có; reason_code có giá trị thì 400 tới khi chốt.
+	if body.ReasonCode != nil {
+		h.fail(w, r, fieldError("reason_code", "chưa có danh mục lý do thu hồi (CC-224), để trống và ghi lý do ở reason"))
 		return
 	}
 	reason := ""

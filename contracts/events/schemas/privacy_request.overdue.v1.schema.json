@@ -46,6 +46,17 @@
             }
           ],
           "description": "data_subject_request.admin_unit_code; vắng hoặc null thì chỉ người nhận toàn thành phố."
+        },
+        "assigned_officer_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "data_subject_request.assigned_officer_id: cán bộ được giao xử lý, nhận thông báo cùng lãnh đạo đơn vị. Vắng hoặc null khi chưa giao. Thêm ở task T4.C2 (đề xuất, từ báo cáo T4.11)."
         }
       },
       "additionalProperties": false

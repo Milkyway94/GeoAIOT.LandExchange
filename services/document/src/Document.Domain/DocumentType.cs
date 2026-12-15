@@ -82,6 +82,12 @@ public sealed class DocumentType
     /// <summary>is_active.</summary>
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// retention_policy_code (V007, QT-RT5a): dòng danh mục thời hạn áp cho loại giấy tờ; null thì chưa gắn, tiến
+    /// trình nền không lập mục đến hạn cho loại này (QT-RT6).
+    /// </summary>
+    public string? RetentionPolicyCode { get; private set; }
+
     /// <summary>version (khoá lạc quan).</summary>
     public int Version { get; private set; } = 1;
 

@@ -182,8 +182,8 @@ public sealed class PrivacyRequestHandlingService(
         EnsureOpen(request);
         if (request.RequestType != DataSubjectRequestType.Deletion)
         {
-            // QT-PR12: 422 refuse_only_deletion; cùng vướng mã lỗi như already_closed (xem EnsureOpen).
-            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("request_type", "refuse_only_deletion")]);
+            // QT-PR12 (T4.C1): chỉ từ chối được yêu cầu xoá.
+            throw new GdddException(ErrorCodes.PrivacyRequestInvalidTransition, details: [new ErrorDetail("request_type", "refuse_only_deletion")]);
         }
 
         var now = time.GetUtcNow();
@@ -344,9 +344,8 @@ public sealed class PrivacyRequestHandlingService(
     {
         if (!request.IsOpen)
         {
-            // QT-PR12 ghi 422 details already_closed. Cần sửa hợp đồng: docs/04 mục 1.5 (và Gddd.Errors) chưa có mã 422
-            // nào cho yêu cầu của chủ thể dữ liệu; VALIDATION_FAILED là 400. Tạm giữ VALIDATION_FAILED tới khi có mã.
-            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("status", "already_closed")]);
+            // QT-PR12 (T4.C1): yêu cầu đã answered hoặc refused không assign, respond, refuse lại được.
+            throw new GdddException(ErrorCodes.PrivacyRequestInvalidTransition, details: [new ErrorDetail("status", "already_closed")]);
         }
     }
 

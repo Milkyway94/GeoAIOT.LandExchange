@@ -28,7 +28,9 @@ public sealed class T43RetentionTests(DocumentAppFixture app)
               (code, name, document_group, retention_months, is_permanent, start_event, action_on_expiry, legal_basis, effective_from)
             VALUES ('{TestData.RetentionTestPolicy}', 'Bản vẽ (giả lập)', 'ban_ve_gia_lap', 1, false, 'record_created', 'destroy',
                     'Căn cứ giả lập cho kiểm thử', DATE '2000-01-01')
-            ON CONFLICT (code) DO NOTHING
+            ON CONFLICT (code) DO NOTHING;
+            UPDATE document.document_type SET retention_policy_code = '{TestData.RetentionTestPolicy}'
+             WHERE code = 'partial_area_sketch' AND retention_policy_code IS DISTINCT FROM '{TestData.RetentionTestPolicy}';
             """);
     }
 
@@ -97,11 +99,15 @@ public sealed class T43RetentionTests(DocumentAppFixture app)
         var today = DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         string Body(string basis, string from) => new JsonObject
         {
+            ["name"] = "Bản vẽ (giả lập)",
             ["document_group"] = "ban_ve_gia_lap",
             ["retention_months"] = 1,
             ["is_permanent"] = false,
+            ["start_event"] = "record_created",
+            ["action_on_expiry"] = "destroy",
             ["legal_basis"] = basis,
             ["effective_from"] = from,
+            ["effective_to"] = null,
         }.ToJsonString();
 
         // Lãnh đạo không có retention.policy.update.
@@ -124,7 +130,8 @@ public sealed class T43RetentionTests(DocumentAppFixture app)
         Assert.Equal(1L, await Db.ScalarAsync<long>(app,
             "SELECT count(*) FROM document.outbox_event WHERE payload->>'action_code' = 'retention_policy.update' AND (payload->>'is_sensitive')::boolean AND payload->'details'->'before' IS NOT NULL AND payload->'details'->>'code' = @c AND (payload->'details'->'after'->>'version')::int = @v",
             ("c", TestData.RetentionTestPolicy), ("v", version + 1)));
-        await Db.ScalarAsync<int?>(app, "UPDATE document.retention_policy SET effective_from = DATE '2000-01-01' WHERE code = @c", ("c", TestData.RetentionTestPolicy));
+        // V007: mọi lần sửa dòng danh mục phải tăng version (trg_retention_policy_guard), kể cả lần khôi phục của phép thử.
+        await Db.ScalarAsync<int?>(app, "UPDATE document.retention_policy SET effective_from = DATE '2000-01-01', version = version + 1 WHERE code = @c", ("c", TestData.RetentionTestPolicy));
     }
 
     [Fact]
@@ -248,9 +255,11 @@ public sealed class T43RetentionTests(DocumentAppFixture app)
         using var farList = await SendAsync(HttpMethod.Get, "/admin/retention-due-items?page_size=100", TestData.FarLeader);
         Assert.DoesNotContain(itemId.ToString("D"), await farList.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
 
-        // Quản trị hệ thống xem được danh sách (chỉ siêu dữ liệu, docs/06 retention.read "Có").
+        // Quản trị hệ thống có retention.read nhưng nhận danh sách rỗng (ràng buộc 9, QT-RT12, CC-227).
         using var adminList = await SendAsync(HttpMethod.Get, "/admin/retention-due-items?page_size=100", TestData.ContentAdmin);
-        Assert.Contains(itemId.ToString("D"), await adminList.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        var adminBody = await adminList.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.OK, adminList.StatusCode);
+        Assert.Equal(0, JsonNode.Parse(adminBody)!["meta"]!["total_items"]!.GetValue<int>());
 
         Assert.Equal("due", await Db.ScalarAsync<string>(app, "SELECT status::text FROM document.retention_due_item WHERE id = @id", ("id", itemId)));
     }

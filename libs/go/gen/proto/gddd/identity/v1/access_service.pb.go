@@ -1246,6 +1246,96 @@ func (x *OfficerName) GetAccountStatus() AccountStatus {
 	return AccountStatus_ACCOUNT_STATUS_UNSPECIFIED
 }
 
+type ListCityWideOfficersByRoleRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// role.code, ví dụ "unit_leader". Rỗng hoặc system_admin: INVALID_ARGUMENT.
+	RoleCode      string `protobuf:"bytes,1,opt,name=role_code,json=roleCode,proto3" json:"role_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCityWideOfficersByRoleRequest) Reset() {
+	*x = ListCityWideOfficersByRoleRequest{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCityWideOfficersByRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCityWideOfficersByRoleRequest) ProtoMessage() {}
+
+func (x *ListCityWideOfficersByRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCityWideOfficersByRoleRequest.ProtoReflect.Descriptor instead.
+func (*ListCityWideOfficersByRoleRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListCityWideOfficersByRoleRequest) GetRoleCode() string {
+	if x != nil {
+		return x.RoleCode
+	}
+	return ""
+}
+
+type ListCityWideOfficersByRoleResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Cán bộ phù hợp, xếp theo full_name.
+	Officers      []*OfficerName `protobuf:"bytes,1,rep,name=officers,proto3" json:"officers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCityWideOfficersByRoleResponse) Reset() {
+	*x = ListCityWideOfficersByRoleResponse{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCityWideOfficersByRoleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCityWideOfficersByRoleResponse) ProtoMessage() {}
+
+func (x *ListCityWideOfficersByRoleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCityWideOfficersByRoleResponse.ProtoReflect.Descriptor instead.
+func (*ListCityWideOfficersByRoleResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ListCityWideOfficersByRoleResponse) GetOfficers() []*OfficerName {
+	if x != nil {
+		return x.Officers
+	}
+	return nil
+}
+
 type BatchGetOfficerNamesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// identity.officer.id, tối đa 200.
@@ -1256,7 +1346,7 @@ type BatchGetOfficerNamesRequest struct {
 
 func (x *BatchGetOfficerNamesRequest) Reset() {
 	*x = BatchGetOfficerNamesRequest{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[15]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1268,7 +1358,7 @@ func (x *BatchGetOfficerNamesRequest) String() string {
 func (*BatchGetOfficerNamesRequest) ProtoMessage() {}
 
 func (x *BatchGetOfficerNamesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[15]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1281,7 +1371,7 @@ func (x *BatchGetOfficerNamesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchGetOfficerNamesRequest.ProtoReflect.Descriptor instead.
 func (*BatchGetOfficerNamesRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{15}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *BatchGetOfficerNamesRequest) GetOfficerIds() []string {
@@ -1301,7 +1391,7 @@ type BatchGetOfficerNamesResponse struct {
 
 func (x *BatchGetOfficerNamesResponse) Reset() {
 	*x = BatchGetOfficerNamesResponse{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[16]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1313,7 +1403,7 @@ func (x *BatchGetOfficerNamesResponse) String() string {
 func (*BatchGetOfficerNamesResponse) ProtoMessage() {}
 
 func (x *BatchGetOfficerNamesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[16]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1326,7 +1416,7 @@ func (x *BatchGetOfficerNamesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchGetOfficerNamesResponse.ProtoReflect.Descriptor instead.
 func (*BatchGetOfficerNamesResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{16}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *BatchGetOfficerNamesResponse) GetOfficers() []*OfficerName {
@@ -1354,7 +1444,7 @@ type CheckDelegationRequest struct {
 
 func (x *CheckDelegationRequest) Reset() {
 	*x = CheckDelegationRequest{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[17]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1366,7 +1456,7 @@ func (x *CheckDelegationRequest) String() string {
 func (*CheckDelegationRequest) ProtoMessage() {}
 
 func (x *CheckDelegationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[17]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1379,7 +1469,7 @@ func (x *CheckDelegationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDelegationRequest.ProtoReflect.Descriptor instead.
 func (*CheckDelegationRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{17}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CheckDelegationRequest) GetPrincipalCitizenId() string {
@@ -1431,7 +1521,7 @@ type CheckDelegationResponse struct {
 
 func (x *CheckDelegationResponse) Reset() {
 	*x = CheckDelegationResponse{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[18]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1443,7 +1533,7 @@ func (x *CheckDelegationResponse) String() string {
 func (*CheckDelegationResponse) ProtoMessage() {}
 
 func (x *CheckDelegationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[18]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1456,7 +1546,7 @@ func (x *CheckDelegationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDelegationResponse.ProtoReflect.Descriptor instead.
 func (*CheckDelegationResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{18}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CheckDelegationResponse) GetAllowed() bool {
@@ -1495,7 +1585,7 @@ type ResolveCitizenByNationalIdRequest struct {
 
 func (x *ResolveCitizenByNationalIdRequest) Reset() {
 	*x = ResolveCitizenByNationalIdRequest{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[19]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1507,7 +1597,7 @@ func (x *ResolveCitizenByNationalIdRequest) String() string {
 func (*ResolveCitizenByNationalIdRequest) ProtoMessage() {}
 
 func (x *ResolveCitizenByNationalIdRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[19]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1520,7 +1610,7 @@ func (x *ResolveCitizenByNationalIdRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ResolveCitizenByNationalIdRequest.ProtoReflect.Descriptor instead.
 func (*ResolveCitizenByNationalIdRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{19}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ResolveCitizenByNationalIdRequest) GetNationalId() string {
@@ -1547,7 +1637,7 @@ type GetCitizenSignerIdentityRequest struct {
 
 func (x *GetCitizenSignerIdentityRequest) Reset() {
 	*x = GetCitizenSignerIdentityRequest{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[20]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1559,7 +1649,7 @@ func (x *GetCitizenSignerIdentityRequest) String() string {
 func (*GetCitizenSignerIdentityRequest) ProtoMessage() {}
 
 func (x *GetCitizenSignerIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[20]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1572,7 +1662,7 @@ func (x *GetCitizenSignerIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCitizenSignerIdentityRequest.ProtoReflect.Descriptor instead.
 func (*GetCitizenSignerIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{20}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetCitizenSignerIdentityRequest) GetCitizenId() string {
@@ -1598,7 +1688,7 @@ type GetCitizenSignerIdentityResponse struct {
 
 func (x *GetCitizenSignerIdentityResponse) Reset() {
 	*x = GetCitizenSignerIdentityResponse{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[21]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1610,7 +1700,7 @@ func (x *GetCitizenSignerIdentityResponse) String() string {
 func (*GetCitizenSignerIdentityResponse) ProtoMessage() {}
 
 func (x *GetCitizenSignerIdentityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[21]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1623,7 +1713,7 @@ func (x *GetCitizenSignerIdentityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCitizenSignerIdentityResponse.ProtoReflect.Descriptor instead.
 func (*GetCitizenSignerIdentityResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{21}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetCitizenSignerIdentityResponse) GetCitizenId() string {
@@ -1670,7 +1760,7 @@ type ResolveCitizenByNationalIdResponse struct {
 
 func (x *ResolveCitizenByNationalIdResponse) Reset() {
 	*x = ResolveCitizenByNationalIdResponse{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[22]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1682,7 +1772,7 @@ func (x *ResolveCitizenByNationalIdResponse) String() string {
 func (*ResolveCitizenByNationalIdResponse) ProtoMessage() {}
 
 func (x *ResolveCitizenByNationalIdResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[22]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1695,7 +1785,7 @@ func (x *ResolveCitizenByNationalIdResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ResolveCitizenByNationalIdResponse.ProtoReflect.Descriptor instead.
 func (*ResolveCitizenByNationalIdResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{22}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResolveCitizenByNationalIdResponse) GetCitizenId() string {
@@ -1736,7 +1826,7 @@ type ResolveRegistryBranchRequest struct {
 
 func (x *ResolveRegistryBranchRequest) Reset() {
 	*x = ResolveRegistryBranchRequest{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[23]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1748,7 +1838,7 @@ func (x *ResolveRegistryBranchRequest) String() string {
 func (*ResolveRegistryBranchRequest) ProtoMessage() {}
 
 func (x *ResolveRegistryBranchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[23]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1761,7 +1851,7 @@ func (x *ResolveRegistryBranchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRegistryBranchRequest.ProtoReflect.Descriptor instead.
 func (*ResolveRegistryBranchRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{23}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResolveRegistryBranchRequest) GetAdminUnitCode() string {
@@ -1780,14 +1870,17 @@ type ResolveRegistryBranchResponse struct {
 	// registry_branch.name.
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	// registry_branch.address.
-	Address       *string `protobuf:"bytes,4,opt,name=address,proto3,oneof" json:"address,omitempty"`
+	Address *string `protobuf:"bytes,4,opt,name=address,proto3,oneof" json:"address,omitempty"`
+	// registry_branch.phone: số điện thoại công khai của chi nhánh (thêm ở task T4.C2, đề xuất; từ báo cáo T4.6,
+	// RegistryBranchContact của OpenAPI). Vắng khi chưa nạp.
+	Phone         *string `protobuf:"bytes,5,opt,name=phone,proto3,oneof" json:"phone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResolveRegistryBranchResponse) Reset() {
 	*x = ResolveRegistryBranchResponse{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[24]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1799,7 +1892,7 @@ func (x *ResolveRegistryBranchResponse) String() string {
 func (*ResolveRegistryBranchResponse) ProtoMessage() {}
 
 func (x *ResolveRegistryBranchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[24]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1812,7 +1905,7 @@ func (x *ResolveRegistryBranchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveRegistryBranchResponse.ProtoReflect.Descriptor instead.
 func (*ResolveRegistryBranchResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{24}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ResolveRegistryBranchResponse) GetRegistryBranchId() string {
@@ -1839,6 +1932,13 @@ func (x *ResolveRegistryBranchResponse) GetName() string {
 func (x *ResolveRegistryBranchResponse) GetAddress() string {
 	if x != nil && x.Address != nil {
 		return *x.Address
+	}
+	return ""
+}
+
+func (x *ResolveRegistryBranchResponse) GetPhone() string {
+	if x != nil && x.Phone != nil {
+		return *x.Phone
 	}
 	return ""
 }
@@ -1956,7 +2056,11 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\tunit_name\x18\x03 \x01(\tR\bunitName\x121\n" +
 	"\x12registry_branch_id\x18\x04 \x01(\tH\x00R\x10registryBranchId\x88\x01\x01\x12F\n" +
 	"\x0eaccount_status\x18\x05 \x01(\x0e2\x1f.gddd.identity.v1.AccountStatusR\raccountStatusB\x15\n" +
-	"\x13_registry_branch_id\">\n" +
+	"\x13_registry_branch_id\"@\n" +
+	"!ListCityWideOfficersByRoleRequest\x12\x1b\n" +
+	"\trole_code\x18\x01 \x01(\tR\broleCode\"_\n" +
+	"\"ListCityWideOfficersByRoleResponse\x129\n" +
+	"\bofficers\x18\x01 \x03(\v2\x1d.gddd.identity.v1.OfficerNameR\bofficers\">\n" +
 	"\x1bBatchGetOfficerNamesRequest\x12\x1f\n" +
 	"\vofficer_ids\x18\x01 \x03(\tR\n" +
 	"officerIds\"Y\n" +
@@ -2000,21 +2104,23 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x12national_id_masked\x18\x03 \x01(\tR\x10nationalIdMasked\x12F\n" +
 	"\x0eaccount_status\x18\x04 \x01(\x0e2\x1f.gddd.identity.v1.AccountStatusR\raccountStatus\"F\n" +
 	"\x1cResolveRegistryBranchRequest\x12&\n" +
-	"\x0fadmin_unit_code\x18\x01 \x01(\tR\radminUnitCode\"\xad\x01\n" +
+	"\x0fadmin_unit_code\x18\x01 \x01(\tR\radminUnitCode\"\xd2\x01\n" +
 	"\x1dResolveRegistryBranchResponse\x12,\n" +
 	"\x12registry_branch_id\x18\x01 \x01(\tR\x10registryBranchId\x12\x1f\n" +
 	"\vbranch_code\x18\x02 \x01(\tR\n" +
 	"branchCode\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n" +
-	"\aaddress\x18\x04 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
+	"\aaddress\x18\x04 \x01(\tH\x00R\aaddress\x88\x01\x01\x12\x19\n" +
+	"\x05phone\x18\x05 \x01(\tH\x01R\x05phone\x88\x01\x01B\n" +
 	"\n" +
-	"\b_address*\x9f\x01\n" +
+	"\b_addressB\b\n" +
+	"\x06_phone*\x9f\x01\n" +
 	"\rAccountStatus\x12\x1e\n" +
 	"\x1aACCOUNT_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15ACCOUNT_STATUS_ACTIVE\x10\x01\x12\x19\n" +
 	"\x15ACCOUNT_STATUS_LOCKED\x10\x02\x12\x1c\n" +
 	"\x18ACCOUNT_STATUS_SUSPENDED\x10\x03\x12\x1a\n" +
-	"\x16ACCOUNT_STATUS_REVOKED\x10\x042\x97\v\n" +
+	"\x16ACCOUNT_STATUS_REVOKED\x10\x042\xa1\f\n" +
 	"\rAccessService\x12~\n" +
 	"\x17GetOfficerAccessContext\x120.gddd.identity.v1.GetOfficerAccessContextRequest\x1a1.gddd.identity.v1.GetOfficerAccessContextResponse\x12c\n" +
 	"\x0eCheckDataScope\x12'.gddd.identity.v1.CheckDataScopeRequest\x1a(.gddd.identity.v1.CheckDataScopeResponse\x12\xa2\x01\n" +
@@ -2026,7 +2132,8 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x0fCheckDelegation\x12(.gddd.identity.v1.CheckDelegationRequest\x1a).gddd.identity.v1.CheckDelegationResponse\x12\x87\x01\n" +
 	"\x1aResolveCitizenByNationalId\x123.gddd.identity.v1.ResolveCitizenByNationalIdRequest\x1a4.gddd.identity.v1.ResolveCitizenByNationalIdResponse\x12x\n" +
 	"\x15ResolveRegistryBranch\x12..gddd.identity.v1.ResolveRegistryBranchRequest\x1a/.gddd.identity.v1.ResolveRegistryBranchResponse\x12\x81\x01\n" +
-	"\x18GetCitizenSignerIdentity\x121.gddd.identity.v1.GetCitizenSignerIdentityRequest\x1a2.gddd.identity.v1.GetCitizenSignerIdentityResponseB\xc7\x01\n" +
+	"\x18GetCitizenSignerIdentity\x121.gddd.identity.v1.GetCitizenSignerIdentityRequest\x1a2.gddd.identity.v1.GetCitizenSignerIdentityResponse\x12\x87\x01\n" +
+	"\x1aListCityWideOfficersByRole\x123.gddd.identity.v1.ListCityWideOfficersByRoleRequest\x1a4.gddd.identity.v1.ListCityWideOfficersByRoleResponseB\xc7\x01\n" +
 	"\x14com.gddd.identity.v1B\x12AccessServiceProtoP\x01Z9gddd-cantho/libs/go/gen/proto/gddd/identity/v1;identityv1\xa2\x02\x03GIX\xaa\x02\x10Gddd.Identity.V1\xca\x02\x10Gddd\\Identity\\V1\xe2\x02\x1cGddd\\Identity\\V1\\GPBMetadata\xea\x02\x12Gddd::Identity::V1b\x06proto3"
 
 var (
@@ -2042,7 +2149,7 @@ func file_gddd_identity_v1_access_service_proto_rawDescGZIP() []byte {
 }
 
 var file_gddd_identity_v1_access_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_gddd_identity_v1_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_gddd_identity_v1_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_gddd_identity_v1_access_service_proto_goTypes = []any{
 	(AccountStatus)(0),                                  // 0: gddd.identity.v1.AccountStatus
 	(*GetOfficerAccessContextRequest)(nil),              // 1: gddd.identity.v1.GetOfficerAccessContextRequest
@@ -2060,68 +2167,73 @@ var file_gddd_identity_v1_access_service_proto_goTypes = []any{
 	(*ListOfficersForAssignmentRequest)(nil),            // 13: gddd.identity.v1.ListOfficersForAssignmentRequest
 	(*ListOfficersForAssignmentResponse)(nil),           // 14: gddd.identity.v1.ListOfficersForAssignmentResponse
 	(*OfficerName)(nil),                                 // 15: gddd.identity.v1.OfficerName
-	(*BatchGetOfficerNamesRequest)(nil),                 // 16: gddd.identity.v1.BatchGetOfficerNamesRequest
-	(*BatchGetOfficerNamesResponse)(nil),                // 17: gddd.identity.v1.BatchGetOfficerNamesResponse
-	(*CheckDelegationRequest)(nil),                      // 18: gddd.identity.v1.CheckDelegationRequest
-	(*CheckDelegationResponse)(nil),                     // 19: gddd.identity.v1.CheckDelegationResponse
-	(*ResolveCitizenByNationalIdRequest)(nil),           // 20: gddd.identity.v1.ResolveCitizenByNationalIdRequest
-	(*GetCitizenSignerIdentityRequest)(nil),             // 21: gddd.identity.v1.GetCitizenSignerIdentityRequest
-	(*GetCitizenSignerIdentityResponse)(nil),            // 22: gddd.identity.v1.GetCitizenSignerIdentityResponse
-	(*ResolveCitizenByNationalIdResponse)(nil),          // 23: gddd.identity.v1.ResolveCitizenByNationalIdResponse
-	(*ResolveRegistryBranchRequest)(nil),                // 24: gddd.identity.v1.ResolveRegistryBranchRequest
-	(*ResolveRegistryBranchResponse)(nil),               // 25: gddd.identity.v1.ResolveRegistryBranchResponse
-	(v1.CaseType)(0),                                    // 26: gddd.common.v1.CaseType
-	(*v1.CalendarDate)(nil),                             // 27: gddd.common.v1.CalendarDate
+	(*ListCityWideOfficersByRoleRequest)(nil),           // 16: gddd.identity.v1.ListCityWideOfficersByRoleRequest
+	(*ListCityWideOfficersByRoleResponse)(nil),          // 17: gddd.identity.v1.ListCityWideOfficersByRoleResponse
+	(*BatchGetOfficerNamesRequest)(nil),                 // 18: gddd.identity.v1.BatchGetOfficerNamesRequest
+	(*BatchGetOfficerNamesResponse)(nil),                // 19: gddd.identity.v1.BatchGetOfficerNamesResponse
+	(*CheckDelegationRequest)(nil),                      // 20: gddd.identity.v1.CheckDelegationRequest
+	(*CheckDelegationResponse)(nil),                     // 21: gddd.identity.v1.CheckDelegationResponse
+	(*ResolveCitizenByNationalIdRequest)(nil),           // 22: gddd.identity.v1.ResolveCitizenByNationalIdRequest
+	(*GetCitizenSignerIdentityRequest)(nil),             // 23: gddd.identity.v1.GetCitizenSignerIdentityRequest
+	(*GetCitizenSignerIdentityResponse)(nil),            // 24: gddd.identity.v1.GetCitizenSignerIdentityResponse
+	(*ResolveCitizenByNationalIdResponse)(nil),          // 25: gddd.identity.v1.ResolveCitizenByNationalIdResponse
+	(*ResolveRegistryBranchRequest)(nil),                // 26: gddd.identity.v1.ResolveRegistryBranchRequest
+	(*ResolveRegistryBranchResponse)(nil),               // 27: gddd.identity.v1.ResolveRegistryBranchResponse
+	(v1.CaseType)(0),                                    // 28: gddd.common.v1.CaseType
+	(*v1.CalendarDate)(nil),                             // 29: gddd.common.v1.CalendarDate
 }
 var file_gddd_identity_v1_access_service_proto_depIdxs = []int32{
 	0,  // 0: gddd.identity.v1.GetOfficerAccessContextResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
 	9,  // 1: gddd.identity.v1.GetOfficerAccessContextResponse.roles:type_name -> gddd.identity.v1.OfficerRole
 	10, // 2: gddd.identity.v1.GetOfficerAccessContextResponse.data_scopes:type_name -> gddd.identity.v1.DataScope
-	26, // 3: gddd.identity.v1.GetOfficerAccessContextResponse.assigned_case_types:type_name -> gddd.common.v1.CaseType
+	28, // 3: gddd.identity.v1.GetOfficerAccessContextResponse.assigned_case_types:type_name -> gddd.common.v1.CaseType
 	2,  // 4: gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse.access_context:type_name -> gddd.identity.v1.GetOfficerAccessContextResponse
 	0,  // 5: gddd.identity.v1.ResolveCitizenBySubjectResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
 	0,  // 6: gddd.identity.v1.GetCitizenContactPreferencesResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
-	27, // 7: gddd.identity.v1.OfficerRole.valid_from:type_name -> gddd.common.v1.CalendarDate
-	27, // 8: gddd.identity.v1.OfficerRole.valid_to:type_name -> gddd.common.v1.CalendarDate
-	27, // 9: gddd.identity.v1.DataScope.valid_from:type_name -> gddd.common.v1.CalendarDate
-	27, // 10: gddd.identity.v1.DataScope.valid_to:type_name -> gddd.common.v1.CalendarDate
-	26, // 11: gddd.identity.v1.CheckDataScopeRequest.case_type:type_name -> gddd.common.v1.CaseType
+	29, // 7: gddd.identity.v1.OfficerRole.valid_from:type_name -> gddd.common.v1.CalendarDate
+	29, // 8: gddd.identity.v1.OfficerRole.valid_to:type_name -> gddd.common.v1.CalendarDate
+	29, // 9: gddd.identity.v1.DataScope.valid_from:type_name -> gddd.common.v1.CalendarDate
+	29, // 10: gddd.identity.v1.DataScope.valid_to:type_name -> gddd.common.v1.CalendarDate
+	28, // 11: gddd.identity.v1.CheckDataScopeRequest.case_type:type_name -> gddd.common.v1.CaseType
 	0,  // 12: gddd.identity.v1.CheckDataScopeResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
-	26, // 13: gddd.identity.v1.ListOfficersForAssignmentRequest.case_type:type_name -> gddd.common.v1.CaseType
+	28, // 13: gddd.identity.v1.ListOfficersForAssignmentRequest.case_type:type_name -> gddd.common.v1.CaseType
 	15, // 14: gddd.identity.v1.ListOfficersForAssignmentResponse.officers:type_name -> gddd.identity.v1.OfficerName
 	0,  // 15: gddd.identity.v1.OfficerName.account_status:type_name -> gddd.identity.v1.AccountStatus
-	15, // 16: gddd.identity.v1.BatchGetOfficerNamesResponse.officers:type_name -> gddd.identity.v1.OfficerName
-	27, // 17: gddd.identity.v1.CheckDelegationRequest.on_date:type_name -> gddd.common.v1.CalendarDate
-	27, // 18: gddd.identity.v1.CheckDelegationResponse.valid_to:type_name -> gddd.common.v1.CalendarDate
-	0,  // 19: gddd.identity.v1.GetCitizenSignerIdentityResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
-	0,  // 20: gddd.identity.v1.ResolveCitizenByNationalIdResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
-	1,  // 21: gddd.identity.v1.AccessService.GetOfficerAccessContext:input_type -> gddd.identity.v1.GetOfficerAccessContextRequest
-	11, // 22: gddd.identity.v1.AccessService.CheckDataScope:input_type -> gddd.identity.v1.CheckDataScopeRequest
-	3,  // 23: gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId:input_type -> gddd.identity.v1.GetOfficerAccessContextByExternalIdRequest
-	7,  // 24: gddd.identity.v1.AccessService.GetCitizenContactPreferences:input_type -> gddd.identity.v1.GetCitizenContactPreferencesRequest
-	5,  // 25: gddd.identity.v1.AccessService.ResolveCitizenBySubject:input_type -> gddd.identity.v1.ResolveCitizenBySubjectRequest
-	13, // 26: gddd.identity.v1.AccessService.ListOfficersForAssignment:input_type -> gddd.identity.v1.ListOfficersForAssignmentRequest
-	16, // 27: gddd.identity.v1.AccessService.BatchGetOfficerNames:input_type -> gddd.identity.v1.BatchGetOfficerNamesRequest
-	18, // 28: gddd.identity.v1.AccessService.CheckDelegation:input_type -> gddd.identity.v1.CheckDelegationRequest
-	20, // 29: gddd.identity.v1.AccessService.ResolveCitizenByNationalId:input_type -> gddd.identity.v1.ResolveCitizenByNationalIdRequest
-	24, // 30: gddd.identity.v1.AccessService.ResolveRegistryBranch:input_type -> gddd.identity.v1.ResolveRegistryBranchRequest
-	21, // 31: gddd.identity.v1.AccessService.GetCitizenSignerIdentity:input_type -> gddd.identity.v1.GetCitizenSignerIdentityRequest
-	2,  // 32: gddd.identity.v1.AccessService.GetOfficerAccessContext:output_type -> gddd.identity.v1.GetOfficerAccessContextResponse
-	12, // 33: gddd.identity.v1.AccessService.CheckDataScope:output_type -> gddd.identity.v1.CheckDataScopeResponse
-	4,  // 34: gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId:output_type -> gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse
-	8,  // 35: gddd.identity.v1.AccessService.GetCitizenContactPreferences:output_type -> gddd.identity.v1.GetCitizenContactPreferencesResponse
-	6,  // 36: gddd.identity.v1.AccessService.ResolveCitizenBySubject:output_type -> gddd.identity.v1.ResolveCitizenBySubjectResponse
-	14, // 37: gddd.identity.v1.AccessService.ListOfficersForAssignment:output_type -> gddd.identity.v1.ListOfficersForAssignmentResponse
-	17, // 38: gddd.identity.v1.AccessService.BatchGetOfficerNames:output_type -> gddd.identity.v1.BatchGetOfficerNamesResponse
-	19, // 39: gddd.identity.v1.AccessService.CheckDelegation:output_type -> gddd.identity.v1.CheckDelegationResponse
-	23, // 40: gddd.identity.v1.AccessService.ResolveCitizenByNationalId:output_type -> gddd.identity.v1.ResolveCitizenByNationalIdResponse
-	25, // 41: gddd.identity.v1.AccessService.ResolveRegistryBranch:output_type -> gddd.identity.v1.ResolveRegistryBranchResponse
-	22, // 42: gddd.identity.v1.AccessService.GetCitizenSignerIdentity:output_type -> gddd.identity.v1.GetCitizenSignerIdentityResponse
-	32, // [32:43] is the sub-list for method output_type
-	21, // [21:32] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	15, // 16: gddd.identity.v1.ListCityWideOfficersByRoleResponse.officers:type_name -> gddd.identity.v1.OfficerName
+	15, // 17: gddd.identity.v1.BatchGetOfficerNamesResponse.officers:type_name -> gddd.identity.v1.OfficerName
+	29, // 18: gddd.identity.v1.CheckDelegationRequest.on_date:type_name -> gddd.common.v1.CalendarDate
+	29, // 19: gddd.identity.v1.CheckDelegationResponse.valid_to:type_name -> gddd.common.v1.CalendarDate
+	0,  // 20: gddd.identity.v1.GetCitizenSignerIdentityResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
+	0,  // 21: gddd.identity.v1.ResolveCitizenByNationalIdResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
+	1,  // 22: gddd.identity.v1.AccessService.GetOfficerAccessContext:input_type -> gddd.identity.v1.GetOfficerAccessContextRequest
+	11, // 23: gddd.identity.v1.AccessService.CheckDataScope:input_type -> gddd.identity.v1.CheckDataScopeRequest
+	3,  // 24: gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId:input_type -> gddd.identity.v1.GetOfficerAccessContextByExternalIdRequest
+	7,  // 25: gddd.identity.v1.AccessService.GetCitizenContactPreferences:input_type -> gddd.identity.v1.GetCitizenContactPreferencesRequest
+	5,  // 26: gddd.identity.v1.AccessService.ResolveCitizenBySubject:input_type -> gddd.identity.v1.ResolveCitizenBySubjectRequest
+	13, // 27: gddd.identity.v1.AccessService.ListOfficersForAssignment:input_type -> gddd.identity.v1.ListOfficersForAssignmentRequest
+	18, // 28: gddd.identity.v1.AccessService.BatchGetOfficerNames:input_type -> gddd.identity.v1.BatchGetOfficerNamesRequest
+	20, // 29: gddd.identity.v1.AccessService.CheckDelegation:input_type -> gddd.identity.v1.CheckDelegationRequest
+	22, // 30: gddd.identity.v1.AccessService.ResolveCitizenByNationalId:input_type -> gddd.identity.v1.ResolveCitizenByNationalIdRequest
+	26, // 31: gddd.identity.v1.AccessService.ResolveRegistryBranch:input_type -> gddd.identity.v1.ResolveRegistryBranchRequest
+	23, // 32: gddd.identity.v1.AccessService.GetCitizenSignerIdentity:input_type -> gddd.identity.v1.GetCitizenSignerIdentityRequest
+	16, // 33: gddd.identity.v1.AccessService.ListCityWideOfficersByRole:input_type -> gddd.identity.v1.ListCityWideOfficersByRoleRequest
+	2,  // 34: gddd.identity.v1.AccessService.GetOfficerAccessContext:output_type -> gddd.identity.v1.GetOfficerAccessContextResponse
+	12, // 35: gddd.identity.v1.AccessService.CheckDataScope:output_type -> gddd.identity.v1.CheckDataScopeResponse
+	4,  // 36: gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId:output_type -> gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse
+	8,  // 37: gddd.identity.v1.AccessService.GetCitizenContactPreferences:output_type -> gddd.identity.v1.GetCitizenContactPreferencesResponse
+	6,  // 38: gddd.identity.v1.AccessService.ResolveCitizenBySubject:output_type -> gddd.identity.v1.ResolveCitizenBySubjectResponse
+	14, // 39: gddd.identity.v1.AccessService.ListOfficersForAssignment:output_type -> gddd.identity.v1.ListOfficersForAssignmentResponse
+	19, // 40: gddd.identity.v1.AccessService.BatchGetOfficerNames:output_type -> gddd.identity.v1.BatchGetOfficerNamesResponse
+	21, // 41: gddd.identity.v1.AccessService.CheckDelegation:output_type -> gddd.identity.v1.CheckDelegationResponse
+	25, // 42: gddd.identity.v1.AccessService.ResolveCitizenByNationalId:output_type -> gddd.identity.v1.ResolveCitizenByNationalIdResponse
+	27, // 43: gddd.identity.v1.AccessService.ResolveRegistryBranch:output_type -> gddd.identity.v1.ResolveRegistryBranchResponse
+	24, // 44: gddd.identity.v1.AccessService.GetCitizenSignerIdentity:output_type -> gddd.identity.v1.GetCitizenSignerIdentityResponse
+	17, // 45: gddd.identity.v1.AccessService.ListCityWideOfficersByRole:output_type -> gddd.identity.v1.ListCityWideOfficersByRoleResponse
+	34, // [34:46] is the sub-list for method output_type
+	22, // [22:34] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_gddd_identity_v1_access_service_proto_init() }
@@ -2138,17 +2250,17 @@ func file_gddd_identity_v1_access_service_proto_init() {
 	file_gddd_identity_v1_access_service_proto_msgTypes[9].OneofWrappers = []any{}
 	file_gddd_identity_v1_access_service_proto_msgTypes[11].OneofWrappers = []any{}
 	file_gddd_identity_v1_access_service_proto_msgTypes[14].OneofWrappers = []any{}
-	file_gddd_identity_v1_access_service_proto_msgTypes[17].OneofWrappers = []any{}
-	file_gddd_identity_v1_access_service_proto_msgTypes[18].OneofWrappers = []any{}
 	file_gddd_identity_v1_access_service_proto_msgTypes[19].OneofWrappers = []any{}
-	file_gddd_identity_v1_access_service_proto_msgTypes[24].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[20].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[21].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_identity_v1_access_service_proto_rawDesc), len(file_gddd_identity_v1_access_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   25,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

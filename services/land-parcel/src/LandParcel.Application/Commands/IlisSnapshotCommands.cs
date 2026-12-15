@@ -176,6 +176,7 @@ public sealed partial class IlisSnapshotCommands(
     private bool ApplyCertificates(Parcel parcel, IlisParcelSnapshotEvent evt)
     {
         var changed = false;
+        var applied = new List<(IlisSnapshotCertificate Source, Certificate Row)>(evt.Certificates.Count);
         foreach (var c in evt.Certificates)
         {
             var existing = parcel.Certificates.FirstOrDefault(x =>
@@ -183,17 +184,46 @@ public sealed partial class IlisSnapshotCommands(
                 ?? parcel.Certificates.FirstOrDefault(x => string.Equals(x.CertificateNo, c.CertificateNo, StringComparison.Ordinal));
             if (existing is null)
             {
-                db.Certificates.Add(Certificate.FromIlis(parcel.Id, c.CertificateNo, c.IssuedDate, null, c.Status, c.IlisCertificateId, evt.FetchedAt));
+                existing = Certificate.FromIlis(parcel.Id, c.CertificateNo, c.IssuedDate, null, c.Status, c.IlisCertificateId, evt.FetchedAt);
+                db.Certificates.Add(existing);
                 changed = true;
             }
             else
             {
                 changed |= existing.ApplyIlis(c.IssuedDate, c.Status, c.IlisCertificateId, evt.FetchedAt);
             }
+
+            applied.Add((c, existing));
         }
 
         // Giấy chứng nhận vắng trong ảnh dữ liệu không bị xoá hay đổi: bản sao giữ lịch sử, trạng thái
-        // thu hồi hoặc cấp đổi do iLIS báo qua cột status của chính giấy đó.
+        // thu hồi hoặc cấp đổi do iLIS báo qua cột status của chính giấy đó (ràng buộc 3, không tự suy ra đã bị thay).
+        return LinkReplacements(parcel, applied) | changed;
+    }
+
+    /// <summary>
+    /// docs/05 mục 5.2 "Giấy chứng nhận bị thay" (T4.C1, G-21): giấy <c>replaced</c> có replaced_by_certificate_no trùng
+    /// một giấy của cùng thửa (đã có hoặc vừa đến trong ảnh) thì ghi replaced_by_id. Không trùng giấy nào thì chỉ giữ
+    /// status theo iLIS, không đoán, không xoá liên kết cũ. Là cập nhật từ nguồn gốc, không vào sync_error_queue.
+    /// </summary>
+    private static bool LinkReplacements(Parcel parcel, List<(IlisSnapshotCertificate Source, Certificate Row)> applied)
+    {
+        var changed = false;
+        foreach (var (source, row) in applied)
+        {
+            if (source.Status != CertificateStatus.Replaced || string.IsNullOrEmpty(source.ReplacedByCertificateNo))
+            {
+                continue;
+            }
+
+            var replacement = applied.Select(a => a.Row).FirstOrDefault(r => string.Equals(r.CertificateNo, source.ReplacedByCertificateNo, StringComparison.Ordinal))
+                ?? parcel.Certificates.FirstOrDefault(r => string.Equals(r.CertificateNo, source.ReplacedByCertificateNo, StringComparison.Ordinal));
+            if (replacement is not null)
+            {
+                changed |= row.LinkReplacement(replacement);
+            }
+        }
+
         return changed;
     }
 

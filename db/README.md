@@ -785,3 +785,22 @@ hợp nhất, trừ một điểm: `retention_due_item` bật chính sách hàng
 phiên `system` và đọc, xác nhận dưới phiên cán bộ có phạm vi (đã làm vậy ở T4.3 theo báo cáo; nếu chưa thì danh sách
 trả rỗng). Bộ ánh xạ `ledger_record_type` của `libs/dotnet/Gddd.Outbox` và `services-go/blockchain` phải thêm
 `retention_legal_hold` trước khi `document-service` ghi loại này. `specs/kiem-thu-rang-buoc.sql` T71 kiểm phần mới.
+
+## Thay đổi ở T4.C2 (hợp đồng sau T4.5, T4.6, T4.12; phần D từ T4.1, phần E từ T4.11)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `blockchain/migrations/V008__setting_complaint_ledger.sql` | `ledger_record_type` thêm `setting_change`, `complaint_response` (`docs/04` `QT-S9`, `QT-K8`, `CC-233`); dựng lại kiểu như V006, V007. Ghi theo lô. |
+| `transaction/migrations/V012__setting_approval_complaint_code.sql` | (1) `system_setting_history` thêm `change_kind` (`applied`, `proposed`, `approved`, `rejected`; mặc định `applied`), `proposal_id` (tự tham chiếu), `rejected_by_officer_id`, `decision_note`; ràng buộc `chk_ssh_change_kind`, `chk_ssh_proposal_link`, `chk_ssh_proposed`, `chk_ssh_approved`, `chk_ssh_rejected`, `chk_ssh_rejected_by_only_rejected`; `uq_ssh_decision`; trigger `trg_ssh_decision_ins` (đề nghị cùng khoá, người quyết định khác người đề nghị). Dòng có sẵn phân loại lại theo quy ước T4.5 (tạm tắt trigger chỉ-INSERT trong giao dịch của migration). (2) `business_code_sequence.chk_bcs_kind` thêm `complaint`. |
+| `common/migrations/V007__cdc_branch_sync_error.sql` | Publication CDC thêm `identity.registry_branch` và `land_parcel.sync_error_queue` với **danh sách cột** không có dữ liệu cá nhân; `GRANT SELECT` của `gddd_cdc` theo cột. Chạy bằng siêu người dùng; chạy lại không lỗi. |
+| `notification/migrations/V005__officer_deadline_topics.sql` | `chk_notif_topic`, `chk_nt_topic` thêm `privacy_request`, `periodic_report`. |
+| `notification/migrations/V006__news_version_pin.sql` | `news_article_version.is_pinned` (ghim theo phiên bản, `docs/04` `QT-NW13`); phiên bản đang phát hành nhận giá trị hiện tại của tin. |
+
+Tương thích với mã đã hợp nhất: mọi cột mới có mặc định hoặc cho phép rỗng, giá trị enum thêm cuối danh sách, nên mã
+hiện có vẫn chạy. Việc của từng service: `transaction-service` ghi `change_kind`, `proposal_id`, phục vụ
+`approve`/`reject`, cấp mã khiếu nại bằng `business_code_sequence` (`QT-K9`), ghi mốc `setting_change`,
+`complaint_response`; `libs/dotnet/Gddd.Outbox` và `services-go/blockchain` thêm hai giá trị `ledger_record_type`;
+`notification-service` dùng hai chủ đề mới và ghi ghim theo phiên bản; `platform-infra` thêm hai bảng vào
+`table.include.list` của Debezium. `specs/kiem-thu-rang-buoc.sql` T72 kiểm phần mới (8 lệnh bị chặn, tổng 213).

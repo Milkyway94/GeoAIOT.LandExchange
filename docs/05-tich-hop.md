@@ -92,6 +92,8 @@ Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch
 
 Điểm phải chốt sớm vì ảnh hưởng nghiệp vụ: bước nộp hồ sơ cần xác thực **bên nhận chuyển nhượng**, người này có thể chưa đăng nhập sàn. Nếu sàn không được tra cứu công dân khác, bên nhận buộc phải tự đăng nhập xác nhận, và luồng nộp hồ sơ ở bước 1 phải thiết kế theo kiểu hai bên cùng xác nhận.
 
+**Địa chỉ quay về sau đăng nhập** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-VR1`, `QT-VR7`): mỗi cổng công dân một `redirect_uri`, khai cùng giá trị ở ba nơi (`identity-service` `CitizenLogin:AllowedRedirectUris` là danh sách, Valid Redirect URIs của client realm công dân trên Keycloak, client). Cổng web: `<origin cổng công dân>/dang-nhap/xu-ly`. Ứng dụng điện thoại: mặc định `sangddcantho://dang-nhap/xu-ly`, `[CẦN CHỐT]` `CC-228` (lược đồ riêng, App Link/Universal Link `https://`, hay lược đồ tên miền đảo). VNeID chỉ thấy địa chỉ quay về của Keycloak, không thấy địa chỉ của ứng dụng.
+
 **Tần suất:** realtime theo yêu cầu, không có đồng bộ theo lô. Không cache dữ liệu định danh lâu hơn thời gian phiên, trừ trường đã gắn vào hồ sơ đã nộp (lúc đó là dữ liệu của hồ sơ, không phải bản sao danh mục).
 
 ## 5.4. `payment_gateway` — Cổng thanh toán Dịch vụ công quốc gia
@@ -115,6 +117,8 @@ Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch
 - Mọi webhook phải idempotent theo `payment_transaction.idempotency_key`. Nhận lại cùng một thông báo không được tạo hai bản ghi thu.
 - Kết quả từ webhook là **tạm tin**. Khoản thu chỉ chuyển `fee_status = paid` sau khi bản ghi `treasury_reconciliation` khớp với sao kê Kho bạc (`reconciliation_status = matched`, mục 5.5).
 - Không bao giờ tin tham số trả về trên URL chuyển hướng của trình duyệt để xác nhận đã thu tiền.
+
+**Địa chỉ quay về sau thanh toán** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-F28`): `return_url` chỉ nhận tiền tố trong danh sách `Payment:AllowedReturnUrlPrefixes` của `transaction-service` (cổng web `<origin>/ho-so/`, ứng dụng `sangddcantho://ho-so/`). `[CẦN CHỐT]` `CC-229`: Cổng thanh toán có chấp nhận địa chỉ quay về không phải `https://` không; nếu không, ứng dụng cần App Link/Universal Link trên tên miền của sàn. Kết quả thanh toán không bao giờ đọc từ địa chỉ quay về.
 
 **Tần suất:** realtime (gọi khi công dân bấm thanh toán) và webhook khi có kết quả.
 
@@ -445,7 +449,7 @@ Với năm tích hợp kỹ thuật ở mục 5.15 đến 5.19, mức ưu tiên 
 | Plugin giải mã | `pgoutput` (có sẵn trong PostgreSQL, không cần cài thêm) |
 | Mức `REPLICA IDENTITY` | `FULL` với bảng cần biết giá trị **trước** khi sửa (`land_parcel`, `transaction_case`, `system_setting`); `DEFAULT` với các bảng còn lại |
 | Đặt tên topic | `gddd.<schema>.<table>`, ví dụ `gddd.shared.transaction_case`. Tiền tố `gddd.domain.` dành riêng cho sự kiện nghiệp vụ, không có schema nào tên `domain` |
-| Định dạng thông điệp | JSON kèm lược đồ, hoặc Avro qua Schema Registry. `[CẦN CHỐT]` chọn JSON hay Avro — Avro chặt lược đồ hơn nhưng thêm một thành phần phải vận hành. Ai trả lời: kiến trúc trưởng dự án |
+| Định dạng thông điệp | JSON kèm lược đồ, hoặc Avro qua Schema Registry. `[CẦN CHỐT]` chọn JSON hay Avro — Avro chặt lược đồ hơn nhưng thêm một thành phần phải vận hành. Ai trả lời: kiến trúc trưởng dự án Hiện trạng (task T4.1, ghi ở task T4.C2 phần D): `infra/etl/debezium` dùng JSON (`JsonConverter`) làm mặc định tới khi chốt. |
 | Thứ tự | Bảo đảm trong một phân vùng. Khoá phân vùng là khoá chính của bảng, nên mọi thay đổi của **cùng một bản ghi** luôn đúng thứ tự. Không có bảo đảm thứ tự giữa hai bảng khác nhau |
 | Ngữ nghĩa phân phát | **At-least-once**. Mọi bên tiêu thụ phải idempotent theo cặp (`table`, `pk`, `lsn`) |
 
@@ -467,6 +471,8 @@ Bốn quy tắc bắt buộc, vì CDC đọc thẳng dữ liệu gốc nên sai 
 | Tác vụ gửi thông báo | `notification-service` và service nguồn | RabbitMQ `gddd.tasks`, dead letter `gddd.dlx` | Gửi Zalo, SMS, Email, trong ứng dụng; thử lại theo từng thông điệp |
 
 **Tài khoản và publication** (đề xuất, task T1.C5): Debezium đăng nhập bằng vai trò gddd_cdc (`REPLICATION`, `BYPASSRLS` vì câu đọc của lần chụp đầu chịu chính sách hàng; chỉ đọc), đọc publication gddd_cdc_publication do migration tạo sẵn. Danh sách bảng `[CẦN CHỐT]` ([việc cần chốt](12-viec-can-chot.md) `CC-125`); chi tiết ở `db/README.md`.
+
+Task T4.C2 phần D (đề xuất của tài liệu, gom báo cáo T4.1): publication thêm `identity.registry_branch` (tên, địa chỉ, số điện thoại chi nhánh, dữ liệu tổ chức) và `land_parcel.sync_error_queue` chỉ với **danh sách cột** không có dữ liệu cá nhân (`common` V007; bỏ `error_message`, `platform_value`, `external_value`, `resolution_note` và cột định danh yêu cầu; quyền `SELECT` của `gddd_cdc` cũng cấp theo cột). `infra/etl/debezium/gddd-postgres.json` phải thêm hai bảng vào `table.include.list`. **Mật khẩu của `gddd_cdc`**: migration tạo vai trò `NOLOGIN`; ở máy phát triển `infra/etl/debezium/mo-dang-nhap-cdc.sh` mở đăng nhập từ biến môi trường, ở môi trường thật xem [phi chức năng](10-phi-chuc-nang.md) (bí mật trong kho bí mật, không trong migration hay Git).
 
 Bảng `outbox_event` của mọi service **không** theo dõi bằng CDC: publisher của chính service đọc bảng đó và đẩy lên topic `gddd.domain.*`, nên theo dõi thêm bằng CDC là phát một sự kiện hai lần.
 

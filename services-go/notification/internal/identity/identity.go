@@ -197,3 +197,22 @@ func (cl *Client) OfficerNames(ctx context.Context, ids []string) (map[string]Of
 	}
 	return out, nil
 }
+
+// OfficersInUnit trả mã cán bộ ACTIVE có vai trò đang hiệu lực roleCode và phạm vi dữ liệu phủ
+// adminUnitCode (AccessService.ListOfficersForAssignment, task T2.C3; không bao giờ có system_admin).
+// Không có ai: danh sách rỗng. id không phải UUID bỏ qua, trùng bỏ qua.
+func (cl *Client) OfficersInUnit(ctx context.Context, roleCode, adminUnitCode string) ([]string, error) {
+	resp, err := cl.c.ListOfficersForAssignment(ctx, &idv1.ListOfficersForAssignmentRequest{RoleCode: roleCode,
+		AdminUnitCode: adminUnitCode})
+	if err != nil {
+		return nil, classify("ListOfficersForAssignment", err)
+	}
+	out := make([]string, 0, len(resp.GetOfficers()))
+	for _, o := range resp.GetOfficers() {
+		id := strings.ToLower(o.GetOfficerId())
+		if uuid.Validate(id) == nil && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}

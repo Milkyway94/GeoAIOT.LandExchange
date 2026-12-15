@@ -84,3 +84,30 @@ func TestOfficerNamesBatchesAndDedups(t *testing.T) {
 		t.Fatal("không có id thì không gọi")
 	}
 }
+
+// fakeLeaders hiện thực ListOfficersForAssignment.
+type fakeLeaders struct {
+	idv1.AccessServiceClient
+	req *idv1.ListOfficersForAssignmentRequest
+}
+
+func (f *fakeLeaders) ListOfficersForAssignment(_ context.Context, r *idv1.ListOfficersForAssignmentRequest, _ ...grpc.CallOption) (*idv1.ListOfficersForAssignmentResponse, error) {
+	f.req = r
+	return &idv1.ListOfficersForAssignmentResponse{Officers: []*idv1.OfficerName{
+		{OfficerId: "0193B8A4-7C1E-7D2A-9F3B-0000000000A1"}, {OfficerId: "0193b8a4-7c1e-7d2a-9f3b-0000000000a1"},
+		{OfficerId: "khong-phai-uuid"}, {OfficerId: "0193b8a4-7c1e-7d2a-9f3b-0000000000a2"}}}, nil
+}
+
+func TestOfficersInUnit(t *testing.T) {
+	f := &fakeLeaders{}
+	got, err := (&Client{c: f}).OfficersInUnit(context.Background(), "unit_leader", "92TA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.req.GetRoleCode() != "unit_leader" || f.req.GetAdminUnitCode() != "92TA" {
+		t.Fatalf("yêu cầu sai: %+v", f.req)
+	}
+	if len(got) != 2 || got[0] != "0193b8a4-7c1e-7d2a-9f3b-0000000000a1" || got[1] != "0193b8a4-7c1e-7d2a-9f3b-0000000000a2" {
+		t.Fatalf("bỏ trùng, bỏ id sai dạng, chữ thường: %v", got)
+	}
+}

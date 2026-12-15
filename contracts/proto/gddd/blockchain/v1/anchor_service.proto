@@ -59,6 +59,14 @@ service AnchorService {
   // Đề xuất: bên gọi nội bộ của phương thức này chưa nêu trong chương 02/04; endpoint công khai
   // do chính blockchain-service phục vụ. Giữ phương thức để mọi đường tra mã dùng chung một hợp đồng.
   rpc VerifyVerificationCode(VerifyVerificationCodeRequest) returns (VerifyVerificationCodeResponse);
+
+  // Thêm ở task T4.C2 (đề xuất của tài liệu, từ báo cáo T4.5). Trạng thái ba lớp sổ cái, cùng nguồn và cùng
+  // nghĩa với GET /api/v1/admin/ledger/status (docs/04 mục 3.13a, QT-AL1–QT-AL7), để transaction-service kiểm
+  // điều kiện cutover khi đổi ledger_primary_network (QT-S2a, QT-S2c): lớp đích healthy, pending_count = 0, lớp
+  // đích không not_connected. Không đổi gì; không có tham số bật tắt ghi mốc. Bên gọi không đọc được (UNAVAILABLE,
+  // DEADLINE_EXCEEDED) thì coi như điều kiện không xác nhận được và từ chối cutover (LEDGER_CUTOVER_NOT_READY).
+  // Lời gọi nội bộ giữa service, không kiểm mã quyền cán bộ (quyền config.automation do transaction-service kiểm).
+  rpc GetLedgerStatus(GetLedgerStatusRequest) returns (GetLedgerStatusResponse);
 }
 
 // Khoá nhận diện một bản ghi được ghi mốc, ứng với anchor_record_link (record_type, record_id).
@@ -199,4 +207,43 @@ message VerifyVerificationCodeResponse {
   // FAILED (docs/04 mục 3.16). Đề xuất: lớp primary đang SUBMITTED thì trả PENDING.
   // UNSPECIFIED khi is_valid = false.
   AnchorStatus integrity_status = 4;
+}
+
+message GetLedgerStatusRequest {}
+
+// Đúng các trường của LedgerStatus trong contracts/openapi/blockchain-service.openapi.yaml.
+message GetLedgerStatusResponse {
+  // Lớp đang là primary (khoá cấu hình ledger_primary_network). Không bao giờ UNSPECIFIED.
+  AnchorNetwork primary_network = 1;
+  // Lớp ghi kép. Vắng mặt khi ledger_secondary_network = none (QT-AL4).
+  optional AnchorNetwork secondary_network = 2;
+  // Nhãn pha của lộ trình, chỉ để hiển thị.
+  optional string phase_label = 3;
+  // Đúng ba phần tử, mỗi AnchorNetwork một phần tử.
+  repeated LedgerLayerStatus layers = 4;
+}
+
+// Trạng thái một lớp sổ cái (LedgerLayerStatus của OpenAPI).
+message LedgerLayerStatus {
+  // Lớp.
+  AnchorNetwork network = 1;
+  // Vai trò trong pha hiện tại. Vắng mặt với lớp chưa có vai trò (QT-AL2), khi đó status = NOT_CONNECTED.
+  optional AnchorRole role = 2;
+  // healthy, degraded, down, not_connected (QT-AL3). Không bao giờ UNSPECIFIED.
+  IntegrationStatus status = 3;
+  // Cơ chế đồng thuận, chỉ với lớp chuỗi khối (IBFT 2.0 với besu). Vắng với local_hash_chain.
+  optional string consensus = 4;
+  // Số validator của mạng (QT-AL5). Vắng với local_hash_chain và lớp chưa kết nối.
+  optional int32 validator_count = 5;
+  // Thời điểm lô gần nhất được xác nhận trên lớp.
+  optional google.protobuf.Timestamp last_anchored_at = 6;
+  // Số bản ghi còn chờ ghi mốc trên lớp. Luôn 0 với lớp không có vai trò (QT-AL2).
+  int64 pending_count = 7;
+  // Thời điểm vào hàng đợi của bản ghi chờ lâu nhất.
+  optional google.protobuf.Timestamp oldest_pending_at = 8;
+  // Chain ID của mạng EVM. Vắng với local_hash_chain.
+  optional string chain_id = 9;
+  // Số validator đang ký khối theo QT-AL7. Vắng với local_hash_chain, lớp chưa kết nối, mạng đứng và khi
+  // không đọc được; không suy từ validator_count.
+  optional int32 validators_online = 10;
 }

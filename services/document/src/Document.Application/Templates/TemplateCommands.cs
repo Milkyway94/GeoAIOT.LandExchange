@@ -24,9 +24,24 @@ public static class TemplatePermissions
 /// <param name="Versions">Phiên bản, mới nhất trước.</param>
 public sealed record TemplateDetail(DocumentTemplate Template, IReadOnlyList<DocumentTemplateVersion> Versions);
 
+/// <summary>Sửa từng phần bản nháp; null (hoặc <paramref name="HasChangeNote"/> false) là giữ nguyên.</summary>
+/// <param name="Body">body.</param>
+/// <param name="SampleData">sample_data.</param>
+/// <param name="HasChangeNote">Thân có khoá change_note (kể cả null).</param>
+/// <param name="ChangeNote">change_note.</param>
+public sealed record TemplateDraftPatch(string? Body, JsonObject? SampleData, bool HasChangeNote, string? ChangeNote);
+
+/// <summary>Kết quả xem trước bản nháp.</summary>
+/// <param name="RenderedBody">Nội dung đã thế biến (giá trị đã mã hoá HTML).</param>
+/// <param name="Placeholders">Biến của bản nháp.</param>
+public sealed record TemplatePreview(string RenderedBody, IReadOnlyList<string> Placeholders);
+
 /// <summary>Đọc ghi document_template, document_template_version.</summary>
 public interface ITemplateStore
 {
+    /// <summary>Biểu mẫu hành chính (kind administrative_form) theo mã, phân trang (QT-TP9).</summary>
+    Task<PageResult<DocumentTemplate>> ListFormsAsync(PageRequest page, CancellationToken cancellationToken);
+
     /// <summary>Đầu mục (theo dõi thay đổi); null khi không có.</summary>
     Task<DocumentTemplate?> FindTemplateAsync(string code, CancellationToken cancellationToken);
 
@@ -53,8 +68,8 @@ public interface ITemplateStore
 /// Biểu mẫu hành chính theo phiên bản (docs/04 mục 3.19, QT-TP1–QT-TP7; AC-006, AC-007). Soạn và phát hành là hai
 /// lệnh, hai mã quyền; người phát hành không được là người soạn bản nháp đó, kể cả khi có cả hai quyền.
 /// <para>
-/// CẦN CHỐT: T2.4-TEMPLATE-STORE (CC-152) — hợp đồng định tuyến <c>/admin/templates/**</c> sang notification-service
-/// và chưa có đường REST hay gRPC nào tới biểu mẫu hành chính của document-service, nên lớp này chưa gắn đường dẫn.
+/// Đường REST <c>/admin/document-templates/**</c> (task T4.C1, QT-TP9) chỉ phục vụ kind administrative_form; dòng
+/// notification_template (giữ trong enum tới khi CC-152 có câu trả lời) không trả ở đây: như không có (NOT_FOUND).
 /// </para>
 /// </summary>
 public sealed class TemplateCommands(ITemplateStore store, ActorContext actor, TimeProvider time)
@@ -62,12 +77,42 @@ public sealed class TemplateCommands(ITemplateStore store, ActorContext actor, T
     /// <summary>Kích thước tối đa của sample_data khi tuần tự hoá.</summary>
     public const int MaxSampleDataBytes = 64 * 1024;
 
+    /// <summary>Danh sách biểu mẫu hành chính (template.read).</summary>
+    public Task<PageResult<DocumentTemplate>> ListAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        Require(TemplatePermissions.Read);
+        return store.ListFormsAsync(page, cancellationToken);
+    }
+
     /// <summary>Biểu mẫu kèm lịch sử phiên bản.</summary>
     public async Task<TemplateDetail> GetAsync(string code, CancellationToken cancellationToken)
     {
         Require(TemplatePermissions.Read);
-        var template = await store.FindTemplateAsync(code, cancellationToken).ConfigureAwait(false) ?? throw new GdddException(ErrorCodes.NotFound);
+        var template = await FindFormAsync(code, cancellationToken).ConfigureAwait(false);
         return new TemplateDetail(template, await store.ListVersionsAsync(code, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Kết xuất thử bản nháp (template.draft), không ghi gì. Dữ liệu mẫu vắng thì dùng sample_data đã lưu. Thiếu giá
+    /// trị cho một biến: VALIDATION_FAILED, mỗi biến thiếu một phần tử details (field sample_data.&lt;biến&gt;).
+    /// </summary>
+    public async Task<TemplatePreview> PreviewAsync(string code, Guid draftId, JsonObject? sampleData, CancellationToken cancellationToken)
+    {
+        Require(TemplatePermissions.Draft);
+        var (_, draft) = await FindVersionAsync(code, v => v.Id == draftId, cancellationToken).ConfigureAwait(false);
+        if (draft.Status != PublishableContentStatus.Draft)
+        {
+            throw new GdddException(ErrorCodes.NotFound);
+        }
+
+        var data = sampleData ?? JsonNode.Parse(draft.SampleData) as JsonObject ?? [];
+        return new TemplatePreview(TemplateRenderer.Render(draft.Body, draft.Placeholders, data), draft.Placeholders);
+    }
+
+    private async Task<DocumentTemplate> FindFormAsync(string code, CancellationToken cancellationToken)
+    {
+        var template = await store.FindTemplateAsync(code, cancellationToken).ConfigureAwait(false);
+        return template is { Kind: DocumentTemplateKind.AdministrativeForm } ? template : throw new GdddException(ErrorCodes.NotFound);
     }
 
     /// <summary>Tạo đầu mục biểu mẫu hành chính (template.draft). Trùng mã: CONFLICT_DUPLICATE.</summary>
@@ -92,9 +137,8 @@ public sealed class TemplateCommands(ITemplateStore store, ActorContext actor, T
     {
         Require(TemplatePermissions.Draft);
         var officerId = actor.RequireOfficerId();
-        var template = await store.FindTemplateAsync(code, cancellationToken).ConfigureAwait(false) ?? throw new GdddException(ErrorCodes.NotFound);
-        template.EnsureAdministrativeForm();
-        var versions = await store.ListVersionsAsync(code, cancellationToken).ConfigureAwait(false);
+        var template = await FindFormAsync(code, cancellationToken).ConfigureAwait(false);
+        var versions = await store.ListVersionsAsync(template.Code, cancellationToken).ConfigureAwait(false);
         if (versions.FirstOrDefault(v => v.Status == PublishableContentStatus.Draft) is { } open)
         {
             throw new GdddException(ErrorCodes.ConflictDuplicate, details: [new ErrorDetail("draft_id", open.Id.ToString("D"))]);
@@ -108,14 +152,25 @@ public sealed class TemplateCommands(ITemplateStore store, ActorContext actor, T
         return draft;
     }
 
-    /// <summary>Sửa bản nháp (If-Match bắt buộc; phiên bản đã phát hành trả CASE_INVALID_TRANSITION, QT-TP4).</summary>
+    /// <summary>Sửa bản nháp, thay cả ba trường (If-Match bắt buộc; phiên bản đã phát hành trả CASE_INVALID_TRANSITION, QT-TP4).</summary>
+    public Task<DocumentTemplateVersion> UpdateDraftAsync(
+        string code, Guid draftId, string? body, JsonObject? sampleData, string? changeNote, int expectedVersion, CancellationToken cancellationToken) =>
+        UpdateDraftAsync(code, draftId, new TemplateDraftPatch(body ?? string.Empty, sampleData ?? [], true, changeNote), expectedVersion, cancellationToken);
+
+    /// <summary>
+    /// Sửa từng phần bản nháp (PATCH, If-Match bắt buộc): trường vắng mặt giữ nguyên. Phiên bản đã phát hành trả
+    /// CASE_INVALID_TRANSITION (QT-TP4).
+    /// </summary>
     public async Task<DocumentTemplateVersion> UpdateDraftAsync(
-        string code, Guid draftId, string? body, JsonObject? sampleData, string? changeNote, int expectedVersion, CancellationToken cancellationToken)
+        string code, Guid draftId, TemplateDraftPatch patch, int expectedVersion, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(patch);
         Require(TemplatePermissions.Draft);
         var officerId = actor.RequireOfficerId();
         var (_, draft) = await FindVersionAsync(code, v => v.Id == draftId, cancellationToken).ConfigureAwait(false);
-        draft.Revise(Content(body, sampleData, changeNote), officerId, expectedVersion, time.GetUtcNow());
+        var sample = patch.SampleData ?? JsonNode.Parse(draft.SampleData) as JsonObject;
+        var content = Content(patch.Body ?? draft.Body, sample, patch.HasChangeNote ? patch.ChangeNote : draft.ChangeNote);
+        draft.Revise(content, officerId, expectedVersion, time.GetUtcNow());
         Audit("template.draft_update", "Sửa bản nháp biểu mẫu", code, draft.Id, Details(draft));
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return draft;
@@ -157,8 +212,7 @@ public sealed class TemplateCommands(ITemplateStore store, ActorContext actor, T
     private async Task<(DocumentTemplate Template, DocumentTemplateVersion Version)> FindVersionAsync(
         string code, Func<DocumentTemplateVersion, bool> match, CancellationToken cancellationToken)
     {
-        var template = await store.FindTemplateAsync(code, cancellationToken).ConfigureAwait(false) ?? throw new GdddException(ErrorCodes.NotFound);
-        template.EnsureAdministrativeForm();
+        var template = await FindFormAsync(code, cancellationToken).ConfigureAwait(false);
         var versions = await store.ListVersionsAsync(code, cancellationToken).ConfigureAwait(false);
         return (template, versions.FirstOrDefault(match) ?? throw new GdddException(ErrorCodes.NotFound));
     }
