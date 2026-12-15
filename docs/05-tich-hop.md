@@ -118,7 +118,7 @@ Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch
 - Kết quả từ webhook là **tạm tin**. Khoản thu chỉ chuyển `fee_status = paid` sau khi bản ghi `treasury_reconciliation` khớp với sao kê Kho bạc (`reconciliation_status = matched`, mục 5.5).
 - Không bao giờ tin tham số trả về trên URL chuyển hướng của trình duyệt để xác nhận đã thu tiền.
 
-**Địa chỉ quay về sau thanh toán** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-F28`): `return_url` chỉ nhận tiền tố trong danh sách `Payment:AllowedReturnUrlPrefixes` của `transaction-service` (cổng web `<origin>/ho-so/`, ứng dụng `sangddcantho://ho-so/`). `[CẦN CHỐT]` `CC-229`: Cổng thanh toán có chấp nhận địa chỉ quay về không phải `https://` không; nếu không, ứng dụng cần App Link/Universal Link trên tên miền của sàn. Kết quả thanh toán không bao giờ đọc từ địa chỉ quay về.
+**Địa chỉ quay về sau thanh toán** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-F28`): `return_url` chỉ nhận tiền tố trong danh sách `Payment:AllowedReturnUrlPrefixes` của `transaction-service` (cổng web `<origin>/ho-so/`, ứng dụng `sangddcantho://ho-so/`). Thân yêu cầu không có `return_url` thì dùng khoá `Payment:DefaultReturnUrl` (địa chỉ mặc định của cổng web, đặt theo bản triển khai; task T4.C3, đề xuất của tài liệu), địa chỉ này cũng phải khớp một tiền tố trong danh sách; khoá vắng hoặc không khớp thì không gửi địa chỉ quay về. `[CẦN CHỐT]` `CC-229`: Cổng thanh toán có chấp nhận địa chỉ quay về không phải `https://` không; nếu không, ứng dụng cần App Link/Universal Link trên tên miền của sàn. Kết quả thanh toán không bao giờ đọc từ địa chỉ quay về.
 
 **Tần suất:** realtime (gọi khi công dân bấm thanh toán) và webhook khi có kết quả.
 

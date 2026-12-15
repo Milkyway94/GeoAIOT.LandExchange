@@ -1425,7 +1425,7 @@ Bảng kỹ thuật phục vụ quy tắc đánh mã ở mục 2.2. Lấy số b
 |---|---|---|---|---|---|
 | `code_kind` | `text` | có | — | sàn | Phần khoá chính kép. Loại mã, `chk_bcs_kind`: `payment_order`; `complaint` (task T4.C2, `transaction` V012, đề xuất) là một bộ đếm dùng chung cho mã văn bản `PA-`/`KN-`/`TC-yyyy-nnnnn` và số giấy biên nhận `BN-yyyy-nnnnn` cùng số thứ tự (mục 9.1, `BR-070` còn `[CẦN CHỐT]`). |
 | `code_year` | `integer` | có | — | sàn | Phần khoá chính kép. Năm theo giờ Việt Nam. |
-| `last_value` | `bigint` | có | `1` | sàn | Số đã cấp gần nhất. |
+| `last_value` | `bigint` | có | `1` | sàn | Số đã cấp gần nhất. Với `complaint`, task T4.C3 (`transaction` V013, đề xuất) đặt giá trị từng năm bằng số thứ tự lớn nhất đã có trong `complaint.complaint_code`, `complaint.receipt_no` (văn bản cấp trước khi chuyển sang bộ đếm), không lùi giá trị đang có. |
 | `updated_at` | `timestamptz` | có | `now()` | sàn | |
 
 ### 6.11 `case_mortgage_detail` — Điều khoản thế chấp
@@ -2565,7 +2565,7 @@ Nhóm chức năng 8. Vùng công khai của nhóm này **không** chứa mã h�
 | `published_version_no` | `integer` | không | — | sàn | Phiên bản đang hiển thị công khai. Bắt buộc khi `status = 'published'`. |
 | `published_at` | `timestamptz` | không | — | sàn | |
 | `withdrawn_at` | `timestamptz` | không | — | sàn | Bắt buộc khi `status = 'withdrawn'`. |
-| `is_pinned` | `boolean` | có | `false` | sàn | Ghim lên đầu chuyên trang. Từ task T4.C2 (đề xuất, [API](04-api.md) `QT-NW13`): chép từ `news_article_version.is_pinned` của phiên bản khi phát hành, không sửa từ bản nháp. |
+| `is_pinned` | `boolean` | có | `false` | sàn | Ghim lên đầu chuyên trang. Từ task T4.C2 (đề xuất, [API](04-api.md) `QT-NW13`): chép từ `news_article_version.is_pinned` của phiên bản khi phát hành, không sửa từ bản nháp. Từ task T4.C3 (đề xuất, `notification` V007): trigger `trg_na_pin_follows_version_ins`, `_upd` buộc bằng ghim của phiên bản đang phát hành khi `status = published`, `false` khi `draft`, `withdrawn`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Thu hồi tin **không** xoá bản ghi (`QT-NW7`): tin chuyển sang `withdrawn`, giữ nguyên nội dung và lịch sử, vì tin đã phát hành trên cổng của cơ quan nhà nước là một văn bản đã công bố.
@@ -2583,7 +2583,7 @@ Nhóm chức năng 8. Cùng quy tắc tách người soạn và người phát h
 | `summary` | `text` | có | — | sàn | |
 | `body` | `text` | có | — | sàn | Làm sạch theo danh sách thẻ được phép. |
 | `attachment_keys` | `text[]` | có | `'{}'` | sàn | Tệp kèm theo, đi qua đúng đường kiểm tra tệp tải lên như giấy tờ hồ sơ. |
-| `is_pinned` | `boolean` | có | `false` | sàn | Ghim khi phiên bản được phát hành. Thêm ở task T4.C2 (`notification` V006, đề xuất, [API](04-api.md) `QT-NW13`). |
+| `is_pinned` | `boolean` | có | `false` | sàn | Ghim khi phiên bản được phát hành. Thêm ở task T4.C2 (`notification` V006, đề xuất, [API](04-api.md) `QT-NW13`). Phiên bản đã rời nháp không đổi giá trị (`trg_nav_pin_frozen`, `notification` V007, T4.C3). |
 | `status` | `publishable_content_status` | có | `draft` | sàn | |
 | `drafted_by_officer_id` | `uuid` FK → `officer.id` | **có** | — | sàn | Người soạn. Luôn có. |
 | `drafted_at` | `timestamptz` | có | `now()` | sàn | |
