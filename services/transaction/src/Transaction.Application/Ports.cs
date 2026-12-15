@@ -220,9 +220,9 @@ public sealed record ParcelCaseHoldRequest(Guid ParcelId, bool HasOpenCase, Guid
 public sealed record LedgerLayerStatus(string Network, string Status, long PendingCount);
 
 /// <summary>
-/// Đọc trạng thái lớp sổ cái để kiểm điều kiện cutover (docs/04 QT-S2a, QT-S2c). Hợp đồng gRPC của blockchain-service chưa
-/// có lời gọi trạng thái lớp (Cần sửa hợp đồng, báo cáo T4.5): hiện thực mặc định trả null, nghĩa là không xác nhận được
-/// điều kiện, và yêu cầu đổi lớp primary bị từ chối LEDGER_CUTOVER_NOT_READY (thà không cutover còn hơn cutover mù).
+/// Đọc trạng thái lớp sổ cái để kiểm điều kiện cutover (docs/04 QT-S2a, QT-S2c) qua gRPC AnchorService.GetLedgerStatus
+/// (QT-AL8). Không đọc được thì null, nghĩa là không xác nhận được điều kiện, và yêu cầu đổi lớp primary bị từ chối
+/// LEDGER_CUTOVER_NOT_READY (thà không cutover còn hơn cutover mù).
 /// </summary>
 public interface ILedgerStatusSource
 {
@@ -233,8 +233,8 @@ public interface ILedgerStatusSource
 /// <summary>Cán bộ nhận được phân công (AccessService.OfficerName).</summary>
 public sealed record OfficerNameInfo(Guid Id, string FullName, string? UnitName, Guid? RegistryBranchId);
 
-/// <summary>Chi nhánh Văn phòng Đăng ký đất đai (AccessService.ResolveRegistryBranch).</summary>
-public sealed record RegistryBranchInfo(Guid Id, string BranchCode, string Name, string? Address);
+/// <summary>Chi nhánh Văn phòng Đăng ký đất đai (AccessService.ResolveRegistryBranch; phone thêm ở task T4.C2).</summary>
+public sealed record RegistryBranchInfo(Guid Id, string BranchCode, string Name, string? Address, string? Phone = null);
 
 /// <summary>Danh bạ cán bộ và chi nhánh của identity-service (AccessService, task T2.C3).</summary>
 public interface IOfficerDirectory

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	idv1 "gddd-cantho/libs/go/gen/proto/gddd/identity/v1"
 )
@@ -109,5 +111,37 @@ func TestOfficersInUnit(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != "0193b8a4-7c1e-7d2a-9f3b-0000000000a1" || got[1] != "0193b8a4-7c1e-7d2a-9f3b-0000000000a2" {
 		t.Fatalf("bỏ trùng, bỏ id sai dạng, chữ thường: %v", got)
+	}
+}
+
+// fakeCityWide hiện thực ListCityWideOfficersByRole.
+type fakeCityWide struct {
+	idv1.AccessServiceClient
+	req *idv1.ListCityWideOfficersByRoleRequest
+	err error
+}
+
+func (f *fakeCityWide) ListCityWideOfficersByRole(_ context.Context, r *idv1.ListCityWideOfficersByRoleRequest, _ ...grpc.CallOption) (*idv1.ListCityWideOfficersByRoleResponse, error) {
+	f.req = r
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &idv1.ListCityWideOfficersByRoleResponse{Officers: []*idv1.OfficerName{
+		{OfficerId: "0193B8A4-7C1E-7D2A-9F3B-0000000000B1"}, {OfficerId: "0193b8a4-7c1e-7d2a-9f3b-0000000000b1"},
+		{OfficerId: ""}}}, nil
+}
+
+func TestCityWideOfficers(t *testing.T) {
+	f := &fakeCityWide{}
+	got, err := (&Client{c: f}).CityWideOfficers(context.Background(), "unit_leader")
+	if err != nil || f.req.GetRoleCode() != "unit_leader" {
+		t.Fatalf("%v %+v", err, f.req)
+	}
+	if len(got) != 1 || got[0] != "0193b8a4-7c1e-7d2a-9f3b-0000000000b1" {
+		t.Fatalf("bỏ trùng, bỏ id rỗng, chữ thường: %v", got)
+	}
+	f.err = status.Error(codes.Unavailable, "ngừng")
+	if _, err := (&Client{c: f}).CityWideOfficers(context.Background(), "unit_leader"); err == nil {
+		t.Fatal("lỗi gRPC phải trả lỗi để thử lại")
 	}
 }

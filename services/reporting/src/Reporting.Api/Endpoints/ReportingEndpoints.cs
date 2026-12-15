@@ -30,6 +30,27 @@ public static class ReportingEndpoints
     private static IResult Ok(JsonObject body, int status = StatusCodes.Status200OK) =>
         Results.Json(body, ReportingJsonContext.Default.JsonObject, statusCode: status);
 
+    // additionalProperties: false của lược đồ thân (task T4.C2 phần D).
+    private static void RequireOnly(JsonObject body, params string[] allowed)
+    {
+        foreach (var (key, _) in body)
+        {
+            if (!allowed.Contains(key, StringComparer.Ordinal))
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail(key, "unknown_field")]);
+            }
+        }
+    }
+
+    // Thao tác ký, tạo mới có Idempotency-Key bắt buộc (docs/04 mục 1.6).
+    private static void RequireIdempotencyKey(HttpContext http)
+    {
+        if (Header(http, "Idempotency-Key") is null)
+        {
+            throw new GdddException(ErrorCodes.IdempotencyKeyRequired);
+        }
+    }
+
     private static void MapReports(IEndpointRouteBuilder app)
     {
         app.MapGet("/admin/dashboard", async (HttpContext http, AdminReportQueries q) =>
@@ -120,6 +141,7 @@ public static class ReportingEndpoints
         app.MapPost("/admin/exports/{id:guid}/approve", async (Guid id, HttpContext http, ExportCommands c) =>
         {
             var body = await BodyAsync(http);
+            RequireOnly(body, "decision", "note");
             return Ok(await c.DecideAsync(OfficerPermissionFilter.Actor(http), id, String(body, "decision", true)!, String(body, "note"), http.RequestAborted));
         }).RequireOfficerPermission(ReportingPermissions.ExportApprove);
 
@@ -141,18 +163,26 @@ public static class ReportingEndpoints
         app.MapPost("/admin/periodic-reports/{id:guid}/prepare", async (Guid id, HttpContext http, PeriodicReportCommands c) =>
         {
             var body = await BodyAsync(http);
+            RequireOnly(body, "notes");
+            PeriodicReportCommands.RequireIfMatch(Header(http, "If-Match"));
             return Ok(await c.PrepareAsync(OfficerPermissionFilter.Actor(http), id, Header(http, "If-Match"), String(body, "notes"), http.RequestAborted));
+        }).RequireOfficerPermission(ReportingPermissions.PeriodicPrepare);
+
+        // QT-PP9: bản điều chỉnh của kỳ đã chốt.
+        app.MapPost("/admin/periodic-reports/{id:guid}/adjustments", async (Guid id, HttpContext http, PeriodicReportCommands c) =>
+        {
+            RequireIdempotencyKey(http);
+            var body = await BodyAsync(http);
+            RequireOnly(body, "adjust_reason");
+            return Ok(await c.AdjustAsync(OfficerPermissionFilter.Actor(http), id, String(body, "adjust_reason"), http.RequestAborted), StatusCodes.Status201Created);
         }).RequireOfficerPermission(ReportingPermissions.PeriodicPrepare);
 
         app.MapPost("/admin/periodic-reports/{id:guid}/finalize", async (Guid id, HttpContext http, PeriodicReportCommands c) =>
         {
-            // Thao tác ký có Idempotency-Key bắt buộc (docs/04 mục 1.6).
-            if (Header(http, "Idempotency-Key") is null)
-            {
-                throw new GdddException(ErrorCodes.IdempotencyKeyRequired);
-            }
-
+            RequireIdempotencyKey(http);
             var body = await BodyAsync(http);
+            RequireOnly(body, "signature");
+            PeriodicReportCommands.RequireIfMatch(Header(http, "If-Match"));
             return Ok(await c.FinalizeAsync(OfficerPermissionFilter.Actor(http), id, Header(http, "If-Match"), body, http.RequestAborted));
         }).RequireOfficerPermission(ReportingPermissions.PeriodicFinalize);
 
@@ -191,7 +221,8 @@ public static class ReportingEndpoints
 
     private static void MapDataQuality(IEndpointRouteBuilder app)
     {
-        // Bản ghi lệch nằm ở land-parcel-service (sync_error_queue), chưa có kênh đọc: 503 sau khi kiểm quyền.
+        // Bản ghi lệch nằm ở land-parcel-service (sync_error_queue). Kho báo cáo chưa có bảng từ CDC (QT-DQ7: dbt model
+        // trong infra/etl chưa dựng), nên ba đường đọc trả 503 sau khi kiểm quyền; resolve giữ 503 (CẦN CHỐT: CC-234).
         app.MapGet("/admin/data-quality/issues", IResult () => throw DataQualityCommands.IssuesNotConnected())
             .RequireOfficerPermission(ReportingPermissions.DataQualityRead);
         app.MapGet("/admin/data-quality/issues/{id:guid}", IResult (Guid id) => throw DataQualityCommands.IssuesNotConnected())

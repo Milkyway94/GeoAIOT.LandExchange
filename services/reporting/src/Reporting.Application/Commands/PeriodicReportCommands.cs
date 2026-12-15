@@ -29,6 +29,15 @@ public sealed class PeriodicReportCommands(
     /// <summary>Mã thao tác lập số liệu.</summary>
     public const string PrepareAction = "periodic_report.prepare";
 
+    /// <summary>Mã thao tác lập bản điều chỉnh (QT-PP9).</summary>
+    public const string AdjustAction = "periodic_report.adjust";
+
+    /// <summary>Sự kiện kỳ quá hạn nộp (QT-PP7, contracts/events periodic_report.overdue, topic gddd.domain.periodic_report).</summary>
+    public const string OverdueEvent = "periodic_report.overdue";
+
+    /// <summary>Độ dài tối thiểu của adjust_reason (OpenAPI minLength 10).</summary>
+    public const int AdjustReasonMinLength = 10;
+
     private const string TargetType = "periodic_report";
 
     /// <summary>GET /admin/periodic-reports.</summary>
@@ -134,6 +143,14 @@ public sealed class PeriodicReportCommands(
             ["signed_digest_sha256"] = Convert.ToHexStringLower(action.Digest()),
         };
         report.Finalize(actor.OfficerId, signatureInfo.ToJsonString(), now);
+
+        // QT-PP9: bản điều chỉnh được chốt thì kỳ gốc chuyển adjusted; số liệu và chữ ký của kỳ gốc giữ nguyên.
+        if (report.AdjustsReportId is { } originalId)
+        {
+            var original = await repository.FindPeriodicReportAsync(originalId, cancellationToken)
+                ?? throw new GdddException(ErrorCodes.CaseInvalidTransition, "Không tìm thấy kỳ gốc của bản điều chỉnh.");
+            original.MarkAdjusted(now);
+        }
         var record = new JsonObject
         {
             ["id"] = report.Id.ToString("D"),
@@ -170,12 +187,58 @@ public sealed class PeriodicReportCommands(
                 ["finalized_by_officer_id"] = actor.OfficerId.ToString("D"),
                 ["signature_id"] = signature.SignatureId,
                 ["figures_sha256"] = Sha256(JsonNode.Parse(report.Figures)!),
+                ["adjusts_report_id"] = report.AdjustsReportId?.ToString("D"),
             },
             // Ghi mốc bắt buộc (ràng buộc 6): không có nhánh nào bỏ bản ghi này.
             LedgerRecord = new LedgerRecord(LedgerRecordType.PeriodicReportFinalize, report.Id, TargetType, Sha256(record)),
         }, actor.ToEventActor(), actor.RequestId, now);
         await repository.SaveAsync(cancellationToken);
         return Json.Envelope(View(report, await UnitsAsync([report], cancellationToken)));
+    }
+
+    /// <summary>
+    /// POST /admin/periodic-reports/{id}/adjustments (QT-PP3, QT-PP9): lập bản điều chỉnh của kỳ đã chốt. Kỳ gốc chưa chốt
+    /// hoặc đã có bản điều chỉnh đang lập: 422 CASE_INVALID_TRANSITION; gọi lại với cùng lý do khi bản đang lập là của lần
+    /// gọi trước thì trả lại bản đó (Idempotency-Key). Ghi kiểm toán data_edit.
+    /// </summary>
+    public async Task<JsonObject> AdjustAsync(OfficerActor actor, Guid id, string? adjustReason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var reason = adjustReason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length < AdjustReasonMinLength)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("adjust_reason", string.IsNullOrEmpty(reason) ? "required" : "min_length")]);
+        }
+
+        var original = await repository.FindPeriodicReportAsync(id, cancellationToken) ?? throw new GdddException(ErrorCodes.NotFound);
+        if (await repository.FindOpenAdjustmentAsync(original.Id, cancellationToken) is { } open)
+        {
+            return string.Equals(open.AdjustReason, reason, StringComparison.Ordinal)
+                ? Json.Envelope(View(open, await UnitsAsync([open], cancellationToken)))
+                : throw new GdddException(ErrorCodes.CaseInvalidTransition, "Kỳ này đã có bản điều chỉnh đang lập.");
+        }
+
+        var now = time.GetUtcNow();
+        var adjustment = PeriodicReport.CreateAdjustment(original, reason, now);
+        repository.AddPeriodicReport(adjustment);
+        repository.RecordAudit(new AuditEntry
+        {
+            Category = AuditCategory.DataEdit,
+            ActionCode = AdjustAction,
+            ActionLabel = "Lập bản điều chỉnh kỳ báo cáo định kỳ đã chốt",
+            ActorRoleCode = actor.AuthorityRole,
+            TargetType = TargetType,
+            TargetId = adjustment.Id,
+            TargetLabel = adjustment.ScheduleCode + " " + adjustment.PeriodLabel,
+            AdminUnitCode = adjustment.ScopeAdminUnitCode,
+            ClientIp = actor.ClientIp,
+            UserAgent = actor.UserAgent,
+            SessionId = actor.SessionId,
+            SourceService = AdminReportQueries.SourceService,
+            Details = new JsonObject { ["adjusts_report_id"] = original.Id.ToString("D"), ["adjust_reason"] = reason },
+        }, actor.ToEventActor(), actor.RequestId, now);
+        await repository.SaveAsync(cancellationToken);
+        return Json.Envelope(View(adjustment, await UnitsAsync([adjustment], cancellationToken)));
     }
 
     /// <summary>GET /admin/periodic-report-schedules.</summary>
@@ -243,8 +306,14 @@ public sealed class PeriodicReportCommands(
                 continue;
             }
 
-            repository.AddPeriodicReport(PeriodicReport.Open(schedule, period, null, null, VietnamTime.Zone, now));
+            var report = PeriodicReport.Open(schedule, period, null, null, VietnamTime.Zone, now);
+            repository.AddPeriodicReport(report);
             opened++;
+            if (report.Status == PeriodicReportStatus.Overdue)
+            {
+                // Kỳ mở khi đã quá hạn: cũng là một lần chuyển overdue (QT-PP7).
+                EmitOverdue(report, now);
+            }
         }
 
         var overdue = 0;
@@ -252,6 +321,7 @@ public sealed class PeriodicReportCommands(
         {
             if (report.MarkOverdueIfPastDue(now))
             {
+                EmitOverdue(report, now);
                 overdue++;
             }
         }
@@ -262,6 +332,27 @@ public sealed class PeriodicReportCommands(
         }
 
         return (opened, overdue);
+    }
+
+    /// <summary>
+    /// periodic_report.overdue (QT-PP7): phát một lần, cùng giao dịch với lần chuyển overdue (ghi trong outbox của service),
+    /// không có số liệu của kỳ. notification-service gửi lãnh đạo đơn vị theo admin_unit_code; vắng là kỳ cấp thành phố.
+    /// </summary>
+    private void EmitOverdue(PeriodicReport report, DateTimeOffset now)
+    {
+        var payload = new JsonObject
+        {
+            ["periodic_report_id"] = report.Id.ToString("D"),
+            ["schedule_code"] = report.ScheduleCode,
+            ["period_label"] = report.PeriodLabel,
+            ["due_at"] = VietnamTime.ToUtcRfc3339(report.DueAt),
+        };
+        if (report.ScopeAdminUnitCode is { } unit)
+        {
+            payload["admin_unit_code"] = unit;
+        }
+
+        repository.Enqueue(OverdueEvent, report.Id.ToString("D"), EventActor.System("reporting-periodic-schedule"), null, now, payload);
     }
 
     private async Task<JsonObject> ComputeFiguresAsync(PeriodicReport report, OfficerActor actor, string? notes, CancellationToken cancellationToken)

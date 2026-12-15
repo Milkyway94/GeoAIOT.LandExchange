@@ -86,4 +86,59 @@ public sealed class PeriodicReportCommandsTests
         var ex = await Assert.ThrowsAsync<GdddException>(() => Commands(new FakeSignatures()).PrepareAsync(preparer, report.Id, "\"7\"", null, CancellationToken.None));
         Assert.Equal(ErrorCodes.ConflictStaleVersion, ex.Definition.Code);
     }
+
+    [Fact]
+    public async Task Overdue_transition_emits_one_event_without_figures()
+    {
+        // Kỳ quý 3/2026 hạn 15/10/2026, đã quá hạn tại Now; Seed() mở kỳ ở overdue sẵn nên dùng lịch riêng.
+        var schedule = PeriodicReportSchedule.Create("bc-thang-gia-lap", "Báo cáo tháng (giả lập)", ReportFrequency.Monthly, 0, "Sở (giả lập)", "city", Now);
+        _repository.Schedules.Add(schedule);
+        var (opened, _) = await Commands(new FakeSignatures()).RunScheduleAsync(CancellationToken.None);
+        Assert.Equal(1, opened);
+        var report = Assert.Single(_repository.Reports);
+        var events = _repository.Events.Where(e => e.Name == PeriodicReportCommands.OverdueEvent).ToList();
+        Assert.Equal(PeriodicReportStatus.Overdue, report.Status);
+        Assert.Single(events);
+
+        // Lần chạy sau không phát lại.
+        await Commands(new FakeSignatures()).RunScheduleAsync(CancellationToken.None);
+        Assert.Equal(events.Count, _repository.Events.Count(e => e.Name == PeriodicReportCommands.OverdueEvent));
+        foreach (var (_, payload) in events)
+        {
+            Assert.False(payload.ContainsKey("figures"));
+            Assert.Equal(report.Id.ToString("D"), payload["periodic_report_id"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task Adjustment_only_for_finalized_and_marks_original_adjusted_when_finalized()
+    {
+        var report = Seed();
+        var preparer = Officers.Actor(Officers.Statistics, "statistics_officer", ReportingPermissions.PeriodicPrepare);
+        var leader = Officers.Actor(Officers.Leader, "unit_leader", ReportingPermissions.PeriodicFinalize);
+        var notYet = await Assert.ThrowsAsync<GdddException>(() => Commands(new FakeSignatures()).AdjustAsync(preparer, report.Id, "Điều chỉnh số liệu (giả lập)", CancellationToken.None));
+        Assert.Equal(ErrorCodes.CaseInvalidTransition, notYet.Definition.Code);
+
+        await Commands(new FakeSignatures()).PrepareAsync(preparer, report.Id, "\"1\"", null, CancellationToken.None);
+        await Commands(new FakeSignatures()).FinalizeAsync(leader, report.Id, "\"2\"", Signed(), CancellationToken.None);
+        var shortReason = await Assert.ThrowsAsync<GdddException>(() => Commands(new FakeSignatures()).AdjustAsync(preparer, report.Id, "ngắn", CancellationToken.None));
+        Assert.Equal(ErrorCodes.ValidationFailed, shortReason.Definition.Code);
+
+        var created = await Commands(new FakeSignatures()).AdjustAsync(preparer, report.Id, "Điều chỉnh số liệu (giả lập)", CancellationToken.None);
+        var adjustment = _repository.Reports.Single(r => r.IsAdjustment);
+        Assert.Equal(report.Id.ToString("D"), created["data"]!["adjusts_report_id"]!.GetValue<string>());
+        Assert.Equal(PeriodicReportStatus.Preparing, adjustment.Status);
+        Assert.Equal(report.DueAt, adjustment.DueAt);
+        Assert.Equal(PeriodicReportCommands.AdjustAction, _repository.Audits[^1].ActionCode);
+        Assert.False(adjustment.MarkOverdueIfPastDue(Now.AddYears(1)));
+
+        var again = await Assert.ThrowsAsync<GdddException>(() => Commands(new FakeSignatures()).AdjustAsync(preparer, report.Id, "Một bản điều chỉnh khác (giả lập)", CancellationToken.None));
+        Assert.Equal(ErrorCodes.CaseInvalidTransition, again.Definition.Code);
+
+        await Commands(new FakeSignatures()).PrepareAsync(preparer, adjustment.Id, "\"1\"", null, CancellationToken.None);
+        await Commands(new FakeSignatures()).FinalizeAsync(leader, adjustment.Id, "\"2\"", Signed(), CancellationToken.None);
+        Assert.Equal(PeriodicReportStatus.Finalized, adjustment.Status);
+        Assert.Equal(PeriodicReportStatus.Adjusted, report.Status);
+        Assert.NotNull(report.SignatureInfo);
+    }
 }

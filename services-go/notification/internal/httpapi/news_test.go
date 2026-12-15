@@ -212,7 +212,7 @@ func TestNewsErrorMapping(t *testing.T) {
 		{store.ErrNotFound, 404, "NOT_FOUND"},
 		{store.ErrStaleVersion, 409, "CONFLICT_STALE_VERSION"},
 		{&store.OpenDraftError{DraftID: draftID}, 409, "CONFLICT_DUPLICATE"},
-		{store.ErrNewsPinFrozen, 422, "CASE_INVALID_TRANSITION"},
+		{store.ErrNewsCategoryFrozen, 422, "CASE_INVALID_TRANSITION"},
 	}
 	for _, c := range cases {
 		ts := newsServer(t, &fakeNews{err: c.err})

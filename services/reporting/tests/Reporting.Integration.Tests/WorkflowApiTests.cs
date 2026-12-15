@@ -137,6 +137,62 @@ public sealed class WorkflowApiTests(ReportingAppFixture app)
         var payload = (string?)await query.ExecuteScalarAsync(Ct);
         Assert.NotNull(payload);
         Assert.Contains("periodic_report_finalize", payload, StringComparison.Ordinal);
+
+        await AdjustFinalizedReportAsync(id);
+    }
+
+    // Task T4.16 (QT-PP9): bản điều chỉnh của kỳ đã chốt; chốt bản điều chỉnh thì kỳ gốc chuyển adjusted.
+    private async Task AdjustFinalizedReportAsync(Guid id)
+    {
+        var url = $"/api/v1/admin/periodic-reports/{id}/adjustments";
+        var reason = new JsonObject { ["adjust_reason"] = "Điều chỉnh số liệu sau rà soát (giả lập)" };
+        void Key(HttpRequestMessage r) => r.Headers.Add("Idempotency-Key", "dc-" + id.ToString("N"));
+
+        var (noKey, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, url, TestData.StatsCity, JsonContent.Create(reason)));
+        Assert.Equal(HttpStatusCode.BadRequest, noKey);
+        var (shortStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, url, TestData.StatsCity,
+            JsonContent.Create(new JsonObject { ["adjust_reason"] = "ngắn" }), Key));
+        Assert.Equal(HttpStatusCode.BadRequest, shortStatus);
+        var (extraStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, url, TestData.StatsCity,
+            JsonContent.Create(new JsonObject { ["adjust_reason"] = "Điều chỉnh số liệu sau rà soát", ["status"] = "finalized" }), Key));
+        Assert.Equal(HttpStatusCode.BadRequest, extraStatus);
+
+        var (status, body) = await ReadAsync(await app.SendAsync(HttpMethod.Post, url, TestData.StatsCity, JsonContent.Create(reason), Key));
+        Assert.True(status == HttpStatusCode.Created, body + CapturedLog.Dump());
+        OpenApiContract.AssertResponse("/admin/periodic-reports/{id}/adjustments", "post", 201, body);
+        var adjustment = JsonNode.Parse(body)!["data"]!;
+        Assert.Equal(id.ToString("D"), adjustment["adjusts_report_id"]!.GetValue<string>());
+        Assert.Equal("preparing", adjustment["status"]!.GetValue<string>());
+        var adjustmentId = adjustment["id"]!.GetValue<string>();
+
+        // Gọi lại cùng lý do: trả lại bản đang lập; lý do khác khi đã có bản đang lập: 422.
+        var (replayStatus, replay) = await ReadAsync(await app.SendAsync(HttpMethod.Post, url, TestData.StatsCity, JsonContent.Create(reason), Key));
+        Assert.Equal(HttpStatusCode.Created, replayStatus);
+        Assert.Equal(adjustmentId, JsonNode.Parse(replay)!["data"]!["id"]!.GetValue<string>());
+        var (secondStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, url, TestData.StatsCity,
+            JsonContent.Create(new JsonObject { ["adjust_reason"] = "Một bản điều chỉnh khác (giả lập)" }), Key));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, secondStatus);
+
+        // prepare thiếu If-Match: 400.
+        var (noMatch, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/periodic-reports/{adjustmentId}/prepare", TestData.StatsCity,
+            JsonContent.Create(new JsonObject())));
+        Assert.Equal(HttpStatusCode.BadRequest, noMatch);
+        var (prepStatus, prepared) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/periodic-reports/{adjustmentId}/prepare", TestData.StatsCity,
+            JsonContent.Create(new JsonObject()), r => r.Headers.TryAddWithoutValidation("If-Match", "\"1\"")));
+        Assert.True(prepStatus == HttpStatusCode.OK, prepared + CapturedLog.Dump());
+
+        var finalize = new JsonObject { ["signature"] = new JsonObject { ["signature_id"] = "hop-le-dc", ["certificate_serial"] = "SERIAL-GIA-LAP" } };
+        var (finStatus, finalized) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/periodic-reports/{adjustmentId}/finalize", TestData.Leader,
+            JsonContent.Create(finalize), r =>
+            {
+                r.Headers.TryAddWithoutValidation("If-Match", "\"2\"");
+                r.Headers.Add("Idempotency-Key", "chot-dc-" + id.ToString("N"));
+            }));
+        Assert.True(finStatus == HttpStatusCode.OK, finalized + CapturedLog.Dump());
+        Assert.Equal("finalized", JsonNode.Parse(finalized)!["data"]!["status"]!.GetValue<string>());
+
+        var (_, original) = await ReadAsync(await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/periodic-reports/{id}", TestData.Leader));
+        Assert.Equal("adjusted", JsonNode.Parse(original)!["data"]!["status"]!.GetValue<string>());
     }
 
     [Fact]

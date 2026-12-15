@@ -435,7 +435,7 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
             options.Value.Timeout, cancellationToken, true);
         return r is null || !Guid.TryParse(r.RegistryBranchId, out var id)
             ? null
-            : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null);
+            : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null, r.HasPhone ? r.Phone : null);
     }
     /// <inheritdoc />
     public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
@@ -448,12 +448,38 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
 }
 
 /// <summary>
-/// ILedgerStatusSource khi chưa có lời gọi trạng thái lớp sổ cái trong contracts/proto/gddd/blockchain/v1 (chỉ có
-/// GET /admin/ledger/status qua REST của blockchain-service, sau gateway): luôn trả null, nghĩa là không xác nhận được điều
-/// kiện cutover, nên đổi ledger_primary_network bị từ chối LEDGER_CUTOVER_NOT_READY. Cần sửa hợp đồng (báo cáo T4.5).
+/// ILedgerStatusSource qua gddd.blockchain.v1.AnchorService.GetLedgerStatus (task T4.C2, docs/04 QT-AL8): cùng nguồn với
+/// GET /admin/ledger/status. Không đọc được (UNAVAILABLE, DEADLINE_EXCEEDED, lỗi khác) hoặc không có lớp yêu cầu thì trả
+/// null: điều kiện cutover không xác nhận được, nên đổi ledger_primary_network bị từ chối LEDGER_CUTOVER_NOT_READY (QT-S2a).
 /// </summary>
-public sealed class UnavailableLedgerStatusSource : ILedgerStatusSource
+public sealed class GrpcLedgerStatusSource(Bc.AnchorService.AnchorServiceClient client, IOptions<ServiceEndpointsOptions> options) : ILedgerStatusSource
 {
     /// <inheritdoc />
-    public Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken) => Task.FromResult<LedgerLayerStatus?>(null);
+    public async Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken)
+    {
+        Bc.GetLedgerStatusResponse r;
+        try
+        {
+            r = await GrpcCall.RunAsync(o => client.GetLedgerStatusAsync(new Bc.GetLedgerStatusRequest(), o), options.Value.Timeout, cancellationToken);
+        }
+        catch (GdddException)
+        {
+            return null;
+        }
+
+        return Map(r, network);
+    }
+
+    /// <summary>Chọn lớp <paramref name="network"/> trong phản hồi; UNSPECIFIED hoặc vắng thì null (không xác nhận được).</summary>
+    public static LedgerLayerStatus? Map(Bc.GetLedgerStatusResponse response, string network)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        var layer = response.Layers.FirstOrDefault(l => ProtoEnums.Text(l.Network) == network);
+        if (layer is null || layer.Status == Bc.IntegrationStatus.Unspecified)
+        {
+            return null;
+        }
+
+        return new LedgerLayerStatus(network, ProtoEnums.Text(layer.Status), layer.PendingCount);
+    }
 }

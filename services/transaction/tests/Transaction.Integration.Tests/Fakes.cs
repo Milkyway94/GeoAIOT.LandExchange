@@ -78,6 +78,9 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     /// <summary>Quản trị hệ thống có nhóm quyền config.* (task T4.5), không đọc nội dung hồ sơ.</summary>
     public static readonly Guid SettingsAdmin = Guid.Parse("0195f100-0000-7000-8000-0000000000d5");
 
+    /// <summary>Lãnh đạo đơn vị có config.business_rule: đề nghị được và bị chặn tự phê duyệt (task T4.16, QT-S8).</summary>
+    public static readonly Guid SettingsLeader = Guid.Parse("0195f100-0000-7000-8000-0000000000d6");
+
     /// <summary>Mã quyền cấu hình (docs/06 mục 2.5), DỮ LIỆU GIẢ LẬP cho kiểm thử.</summary>
     public static readonly string[] ConfigPermissions =
         ["config.business_rule", "config.automation", "config.admin_unit", "config.land_price", "config.template", "config.integration"];
@@ -130,6 +133,7 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         // Quản trị hệ thống: toàn thành phố nhưng không có case.list, không đọc nội dung hồ sơ (ràng buộc 9).
         [SystemAdmin] = Build(SystemAdmin, ["system_admin"], ["officer.manage", "system_setting.update"], [], [], cityWide: true, content: false),
         [SettingsAdmin] = Build(SettingsAdmin, ["system_admin"], ["officer.manage", .. ConfigPermissions], [], [], cityWide: true, content: false),
+        [SettingsLeader] = Build(SettingsLeader, ["unit_leader"], ["config.business_rule"], [], [], cityWide: true, content: false),
 
         // Task T4.5: khiếu nại, tố cáo.
         [ComplaintLeaderTa] = Build(ComplaintLeaderTa, ["unit_leader"], ["case.list", "case.read", "complaint.handle", "complaint.view_protected", "audit.read"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),

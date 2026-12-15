@@ -49,7 +49,15 @@ internal sealed class FakeRepository : IReportingRepository
         Task.FromResult(new PageResult<PeriodicReport>([.. Reports], Reports.Count));
 
     public Task<IReadOnlyList<PeriodicReport>> ListPastDueOpenReportsAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<PeriodicReport>>([.. Reports.Where(r => r.DueAt < now && !r.IsClosed)]);
+        Task.FromResult<IReadOnlyList<PeriodicReport>>([.. Reports.Where(r => r.DueAt < now && !r.IsClosed && !r.IsAdjustment)]);
+
+    public List<(string Name, System.Text.Json.Nodes.JsonObject Payload)> Events { get; } = [];
+
+    public Task<PeriodicReport?> FindOpenAdjustmentAsync(Guid originalId, CancellationToken cancellationToken) =>
+        Task.FromResult(Reports.FirstOrDefault(r => r.AdjustsReportId == originalId && !r.IsClosed));
+
+    public void Enqueue(string eventName, string aggregateId, EventActor actor, string? requestId, DateTimeOffset occurredAt, System.Text.Json.Nodes.JsonObject payload) =>
+        Events.Add((eventName, payload));
 
     public Task<bool> PeriodExistsAsync(string scheduleCode, string periodLabel, string? adminUnitCode, Guid? registryBranchId, CancellationToken cancellationToken) =>
         Task.FromResult(Reports.Any(r => r.ScheduleCode == scheduleCode && r.PeriodLabel == periodLabel && r.ScopeAdminUnitCode == adminUnitCode));

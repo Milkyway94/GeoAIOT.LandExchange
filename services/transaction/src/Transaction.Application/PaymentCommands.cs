@@ -43,7 +43,8 @@ public sealed class PaymentCommands(
     CaseStore store,
     CaseWorkflow workflow,
     IPaymentGateway gateway,
-    IOptions<FinanceOptions> finance)
+    IOptions<FinanceOptions> finance,
+    IOptions<PaymentReturnOptions> returnOptions)
 {
     /// <summary>Kênh nộp hợp lệ (chk_txn_channel).</summary>
     public static readonly string[] Channels = ["atm_card", "internet_banking", "qr_code", "e_wallet", "bank_counter", "treasury_counter"];
@@ -163,6 +164,8 @@ public sealed class PaymentCommands(
         {
             throw Errors.Validation("channel_name", "invalid");
         }
+
+        returnUrl = ResolveReturnUrl(returnUrl);
 
         var order = await store.Children(db.PaymentOrders).FirstOrDefaultAsync(o => o.Id == orderId && o.PayerCitizenId == me, cancellationToken)
             ?? throw Errors.NotFound();
@@ -349,6 +352,24 @@ public sealed class PaymentCommands(
 
     // Cột idempotency_key là UNIQUE toàn bảng: gắn nhãn người gọi để hai người dùng cùng một khoá không va nhau.
     private string ScopedKey(string key) => actor.Label + ":" + key;
+
+    /// <summary>
+    /// return_url theo QT-F28: có thì phải khớp tiền tố Payment:AllowedReturnUrlPrefixes (400 VALIDATION_FAILED issue
+    /// not_allowed); vắng thì địa chỉ mặc định của cổng web (Payment:DefaultReturnUrl, cũng phải khớp tiền tố).
+    /// </summary>
+    private string? ResolveReturnUrl(string? returnUrl)
+    {
+        var options = returnOptions.Value;
+        if (returnUrl is null)
+        {
+            var fallback = options.DefaultReturnUrl;
+            return fallback is not null && ReturnUrlPolicy.Check(fallback, options.AllowedReturnUrlPrefixes) is null ? fallback : null;
+        }
+
+        return ReturnUrlPolicy.Check(returnUrl, options.AllowedReturnUrlPrefixes) is { } issue
+            ? throw Errors.Validation("return_url", issue)
+            : returnUrl;
+    }
 }
 
 /// <summary>Ghi kiểm toán nhóm tài chính (đối tượng là hồ sơ hoặc dòng đối soát).</summary>

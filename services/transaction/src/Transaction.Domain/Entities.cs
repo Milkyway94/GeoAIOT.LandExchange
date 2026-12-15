@@ -526,6 +526,18 @@ public sealed class SystemSettingHistory
 
     public Guid? ApprovedByOfficerId { get; set; }
 
+    /// <summary>change_kind (transaction V012, chk_ssh_change_kind): applied, proposed, approved, rejected.</summary>
+    public string ChangeKind { get; set; } = SettingChangeKinds.Applied;
+
+    /// <summary>Dòng proposed mà dòng approved, rejected quyết định (V012).</summary>
+    public Guid? ProposalId { get; set; }
+
+    /// <summary>Lãnh đạo từ chối đề nghị (V012).</summary>
+    public Guid? RejectedByOfficerId { get; set; }
+
+    /// <summary>Ghi chú phê duyệt hoặc lý do từ chối (V012; bắt buộc với rejected).</summary>
+    public string? DecisionNote { get; set; }
+
     public DateTimeOffset EffectiveFrom { get; set; }
 
     public Guid? AuditLogId { get; set; }
@@ -633,4 +645,20 @@ public sealed class PublicLandParcelRow
     public string? PlanningStatus { get; set; }
 
     public ParcelTradeStatus TradeStatus { get; set; }
+}
+
+/// <summary>Bốn giá trị system_setting_history.change_kind (transaction V012, chk_ssh_change_kind; docs/04 QT-S6).</summary>
+public static class SettingChangeKinds
+{
+    /// <summary>Thay đổi có hiệu lực ngay.</summary>
+    public const string Applied = "applied";
+
+    /// <summary>Đề nghị chờ lãnh đạo duyệt, giá trị chưa đổi.</summary>
+    public const string Proposed = "proposed";
+
+    /// <summary>Lãnh đạo phê duyệt một đề nghị, giá trị được áp dụng.</summary>
+    public const string Approved = "approved";
+
+    /// <summary>Lãnh đạo từ chối một đề nghị, giá trị không đổi.</summary>
+    public const string Rejected = "rejected";
 }

@@ -55,6 +55,9 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeLedgerStatus Ledger { get; } = new();
 
+    /// <summary>Payment:DefaultReturnUrl của kiểm thử (QT-F28).</summary>
+    public const string DefaultReturnUrl = "https://dichvucong.gia-lap.invalid/ho-so/mac-dinh";
+
     /// <summary>Thời hạn đơn nộp trực tuyến chỉ dùng cho kiểm thử (DỮ LIỆU GIẢ LẬP; CẦN CHỐT: T3.2-ORDER-EXPIRY chưa có số thật).</summary>
     public const string OnlineOrderLifetime = "1.00:00:00";
 
@@ -103,6 +106,10 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
         builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
         builder.UseSetting("Finance:OnlineOrderLifetime", OnlineOrderLifetime);
+        // QT-F28 (task T4.16): tiền tố return_url, DỮ LIỆU GIẢ LẬP.
+        builder.UseSetting("Payment:AllowedReturnUrlPrefixes:0", "https://dichvucong.gia-lap.invalid/");
+        builder.UseSetting("Payment:AllowedReturnUrlPrefixes:1", "sangddcantho://ho-so/");
+        builder.UseSetting("Payment:DefaultReturnUrl", DefaultReturnUrl);
         foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity", "IntegrationGateway" })
         {
             builder.UseSetting("Services:" + name, "http://" + name.ToLowerInvariant() + ".invalid");

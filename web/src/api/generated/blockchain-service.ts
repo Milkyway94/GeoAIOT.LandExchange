@@ -566,7 +566,7 @@ export interface components {
          * @description Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.
          * @enum {string}
          */
-        LedgerRecordType: "case_approval" | "case_rejection" | "case_step_change" | "legal_data_change" | "restriction_add" | "restriction_remove" | "sync_error_resolution" | "retention_destruction" | "periodic_report_finalize";
+        LedgerRecordType: "case_approval" | "case_rejection" | "case_step_change" | "legal_data_change" | "restriction_add" | "restriction_remove" | "sync_error_resolution" | "retention_destruction" | "periodic_report_finalize" | "privacy_request_decision" | "retention_legal_hold" | "setting_change" | "complaint_response";
         LedgerLayerStatus: {
             network: components["schemas"]["AnchorNetwork"];
             /** @description null với lớp chưa có vai trò nào trong pha hiện tại, tức lớp chưa kết nối (ndachain trước Phase 3+). Lớp đó có status = not_connected. */
@@ -590,8 +590,9 @@ export interface components {
             oldest_pending_at?: string | null;
             /** @description Chain ID của mạng EVM (cột blockchain_anchor.chain_id). null với local_hash_chain. Phase 3+ migrate Besu sang NDAChain chỉ đổi RPC endpoint và chain ID. */
             chain_id?: string | null;
-            /** @description Số validator đang trả lời (eth_syncing/qbft getValidatorsByBlockNumber qua RPC, task T2.C3, báo cáo T2.9).
-             *     null với local_hash_chain và khi không đọc được. Không suy từ validator_count.
+            /** @description Số validator đang ký khối, đọc qua hiện thực của lớp (task T2.C3, báo cáo T2.9). Với besu: nguồn và cách
+             *     đếm theo quy tắc besu_validators_online ở docs/05 mục 5.19 (đề xuất T5.4, CC-216; QT-AL7). null với
+             *     local_hash_chain, với lớp chưa kết nối, khi mạng đứng và khi không đọc được. Không suy từ validator_count.
              *      */
             validators_online?: number | null;
         };

@@ -11,7 +11,7 @@ import type { OfficerCaseDetail } from "./queries";
 import { actorDisplay } from "../common/actor";
 import { deviationOrNull, knownReference } from "@/lib/referencePrice";
 import { ESCROW_STATUS_VIEW } from "../finance/financeView";
-import { feeStatusText, feeTotals, multipleIssuedWarning } from "./caseFinance";
+import { actionLabel, caseCertificate, feeStatusText, feeTotals, multipleIssuedWarning } from "./caseFinance";
 
 const pctFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1, signDisplay: "always" });
 
@@ -40,7 +40,7 @@ const OWNER_MATCH_TEXT: Readonly<Record<string, string>> = {
 
 export function ParcelSection({ d, onConfirmUnit, canResolve }: { d: OfficerCaseDetail; onConfirmUnit: () => void; canResolve: boolean }) {
   const p = d.parcel_detail;
-  const cert = p?.certificates?.[0] ?? p?.certificate;
+  const cert = caseCertificate(p?.certificates, d.current_certificate_id) ?? p?.certificate;
   const needsUnit = p?.address_resolution_status === "needs_manual" || p?.address_resolution_status === "unresolved";
   return (
     <Panel title="Thông tin thửa đất" id="a-cd-parcel" aside={<Link className="a-link" href="/admin/thua-dat">Mở trong Thửa đất &amp; GCN →</Link>}>
@@ -55,7 +55,7 @@ export function ParcelSection({ d, onConfirmUnit, canResolve }: { d: OfficerCase
         <div><dt>Thời hạn sử dụng</dt><dd>{p?.term_type === "indefinite" ? "Lâu dài" : p?.term_end_date ? `Đến ${formatDate(p.term_end_date)}` : "—"}</dd></div>
         <div><dt>Trạng thái GCN</dt><dd>{cert?.status ? <Badge tone={CERT_STATUS_VIEW[cert.status].tone}>{CERT_STATUS_VIEW[cert.status].label}</Badge> : "—"}</dd></div>
       </dl>
-      {multipleIssuedWarning(p?.certificates, d.state) ? (
+      {multipleIssuedWarning(p?.certificates, d.state, d.current_certificate_id) ? (
         <div className="a-warn" role="alert">
           <p>
             Thửa có nhiều Giấy chứng nhận đang hiệu lực, kiểm lại giấy mới trước khi hoàn tất. Đối chiếu số phát hành, ngày cấp với kết
@@ -112,7 +112,10 @@ export function PartiesSection({ d }: { d: OfficerCaseDetail }) {
 export function PriceSection({ d }: { d: OfficerCaseDetail }) {
   const ref = d.parcel_detail?.reference_price;
   // G-REFPRICE: chưa có giá tham chiếu thì không hiện tỉ lệ lệch.
-  const deviation = deviationOrNull(knownReference(ref?.total_vnd), d.price_deviation_pct);
+  // V3 G-18: bảng giá × K lấy reference_price.total_vnd của thửa, thiếu thì reference_price_vnd của hồ sơ (transaction-service
+  // trả trường này nhưng OfficerCaseDetail chưa khai báo: Cần sửa hợp đồng, báo cáo T4.7).
+  const refTotal = knownReference(ref?.total_vnd, (d as { reference_price_vnd?: number | null }).reference_price_vnd);
+  const deviation = deviationOrNull(refTotal, d.price_deviation_pct);
   const fees = d.fees?.items ?? [];
   return (
     <Panel title="Giá, thuế và lệ phí" id="a-cd-price">
@@ -120,7 +123,7 @@ export function PriceSection({ d }: { d: OfficerCaseDetail }) {
         <div><dt>Giá các bên khai báo</dt><dd className="tn a-kv__big">{formatPriceShort(d.declared_price_vnd)}</dd></div>
         <div>
           <dt>Bảng giá đất × hệ số K</dt>
-          <dd className="tn a-kv__big">{knownReference(ref?.total_vnd) === null ? "Chưa xác định" : formatPriceShort(ref?.total_vnd)}</dd>
+          <dd className="tn a-kv__big">{refTotal === null ? "Chưa xác định" : formatPriceShort(refTotal)}</dd>
           <dd className="tn a-kv__sub">{formatPricePerM2(ref?.price_per_m2)}{ref?.k_coefficient ? ` · K = ${String(ref.k_coefficient).replace(".", ",")}` : ""}</dd>
         </div>
         <div><dt>Đối chiếu</dt><dd className="tn a-kv__big">{deviation === null ? "—" : `${pctFmt.format(deviation)}%`}</dd></div>
@@ -217,7 +220,7 @@ export function DocumentsSection({ d }: { d: OfficerCaseDetail }) {
                 <td className="tn">v{doc.version_no ?? 1}</td>
                 <td>{doc.signature_status ? <Badge tone={DOC_SIGNATURE_VIEW[doc.signature_status].tone}>{DOC_SIGNATURE_VIEW[doc.signature_status].label}</Badge> : "—"}</td>
                 <td>{doc.review_status ? <Badge tone={DOC_REVIEW_VIEW[doc.review_status].tone}>{DOC_REVIEW_VIEW[doc.review_status].label}</Badge> : "—"}</td>
-                <td>{doc.download_url ? <a className="a-link" href={doc.download_url} target="_blank" rel="noopener noreferrer">Xem</a> : "—"}</td>
+                <td>{doc.destroyed_at ? <span className="a-sub">Đã tiêu huỷ {formatDate(doc.destroyed_at)}</span> : doc.download_url ? <a className="a-link" href={doc.download_url} target="_blank" rel="noopener noreferrer">Xem</a> : "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -238,7 +241,8 @@ export function HistorySection({ d }: { d: OfficerCaseDetail }) {
           {items.map((h) => (
             <li key={h.id} className="a-timeline__item">
               <p className="a-timeline__head">
-                <strong>{actorDisplay(h)}</strong>
+                <strong>{actionLabel(h.action_code) ?? (h.to_state ? "Chuyển trạng thái" : "Thao tác")}</strong>
+                <span>{actorDisplay(h)}</span>
                 <span className="tn a-timeline__time">{formatDateTime(h.occurred_at)}</span>
                 {h.is_internal_note ? <Badge tone="m">Ghi chú nội bộ</Badge> : null}
               </p>

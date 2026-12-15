@@ -1,9 +1,10 @@
 {
   "code": "privacy_request_due_soon",
   "name": "Nhắc hạn trả lời yêu cầu của chủ thể dữ liệu",
-  "topic": "case_state",
+  "topic": "privacy_request",
+  "replaces_topic": "case_state",
   "channels": ["in_app"],
-  "description": "Báo lãnh đạo đơn vị trong ứng dụng khi yêu cầu của chủ thể dữ liệu sắp tới hạn trả lời 72 giờ (QT-PR5, sự kiện privacy_request.due_soon, task T4.11). Chỉ mã yêu cầu và hạn, không họ tên, số định danh của chủ thể. Chủ đề case_state là giá trị gần nhất có trong chk_notif_topic, chờ sửa hợp đồng.",
+  "description": "Báo cán bộ được giao và lãnh đạo đơn vị trong ứng dụng khi yêu cầu của chủ thể dữ liệu sắp tới hạn trả lời 72 giờ (QT-PR5, sự kiện privacy_request.due_soon, task T4.11). Chỉ mã yêu cầu và hạn, không họ tên, số định danh của chủ thể. Chủ đề privacy_request (db/notification V005, task T4.17), không tắt được.",
   "placeholders": ["request_code", "due_at"],
   "title": "Yêu cầu {{request_code}} sắp tới hạn trả lời",
   "body": "Yêu cầu của chủ thể dữ liệu {{request_code}} phải được trả lời trước {{due_at}}. Thời hạn 72 giờ không được gia hạn. Đề nghị kiểm tra việc phân công và tiến độ xử lý tại mục Yêu cầu của chủ thể dữ liệu.",

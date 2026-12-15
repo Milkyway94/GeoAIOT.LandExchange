@@ -152,6 +152,12 @@ public interface IReportingRepository
     /// <summary>Kỳ chưa chốt đã quá hạn (cho tác vụ nền).</summary>
     Task<IReadOnlyList<PeriodicReport>> ListPastDueOpenReportsAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
+    /// <summary>Bản điều chỉnh chưa chốt của kỳ gốc <paramref name="originalId"/> (QT-PP9: nhiều nhất một bản đang lập).</summary>
+    Task<PeriodicReport?> FindOpenAdjustmentAsync(Guid originalId, CancellationToken cancellationToken);
+
+    /// <summary>Ghi một sự kiện nghiệp vụ vào outbox trong cùng giao dịch của lần <see cref="SaveAsync"/> kế tiếp.</summary>
+    void Enqueue(string eventName, string aggregateId, EventActor actor, string? requestId, DateTimeOffset occurredAt, System.Text.Json.Nodes.JsonObject payload);
+
     /// <summary>Đã có kỳ gốc cho lịch, nhãn kỳ và phạm vi chưa (uq_pr_period).</summary>
     Task<bool> PeriodExistsAsync(string scheduleCode, string periodLabel, string? adminUnitCode, Guid? registryBranchId, CancellationToken cancellationToken);
 

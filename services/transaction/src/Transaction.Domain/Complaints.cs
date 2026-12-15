@@ -180,6 +180,19 @@ public static partial class ComplaintRules
     public static string ReceiptNo(int year, int sequence) =>
         string.Create(CultureInfo.InvariantCulture, $"BN-{year:0000}-{sequence:00000}");
 
+    /// <summary>
+    /// code_kind của business_code_sequence cho mã văn bản và số giấy biên nhận (transaction V012, docs/04 QT-K9): một bộ đếm
+    /// theo năm dùng chung cho PA-/KN-/TC- và BN-.
+    /// </summary>
+    public const string CodeKind = "complaint";
+
+    /// <summary>
+    /// Văn bản khiếu nại gửi sau hạn khiếu nại của quyết định bị khiếu nại (BR-074: vẫn nhận, ghi rõ quá thời hiệu, chuyển bộ
+    /// phận xem xét; docs/04 QT-K2 sửa ở task T4.C2). Suy từ submitted_at và appeal_deadline_at, không lưu cột.
+    /// </summary>
+    public static bool FiledAfterDeadline(DateTimeOffset? submittedAt, DateTimeOffset? appealDeadlineAt) =>
+        submittedAt is { } submitted && appealDeadlineAt is { } deadline && submitted > deadline;
+
     /// <summary>Đọc số thứ tự từ mã văn bản; không đúng dạng thì null.</summary>
     public static int? SequenceOf(string code) =>
         code is not null && CodePattern().Match(code) is { Success: true } m ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;

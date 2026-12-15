@@ -70,10 +70,20 @@ public sealed record ContactCommand(string? Phone, string? Email, IReadOnlyList<
 public sealed record CitizenLoginPolicy
 {
     /// <summary>
-    /// Địa chỉ redirect_uri được chấp nhận (chặn chuyển hướng mở). CẦN CHỐT: T2.2-REDIRECT-URIS — danh sách theo
-    /// client của cổng công dân ở realm citizens (T2.1).
+    /// Danh sách redirect_uri được chấp nhận (chặn chuyển hướng mở): cổng web và ứng dụng điện thoại, mỗi cổng một phần
+    /// tử (docs/04 QT-VR2, QT-VR7). CẦN CHỐT: T2.2-REDIRECT-URIS, CC-228 (ứng dụng: sangddcantho://dang-nhap/xu-ly).
     /// </summary>
     public IReadOnlyList<Uri> AllowedRedirectUris { get; init; } = [];
+
+    /// <summary>
+    /// So khớp tuyệt đối từng phần tử (QT-VR2): cùng chuỗi địa chỉ tuyệt đối, không ký tự đại diện, không nhận phần
+    /// "#" (Uri.Equals bỏ qua fragment nên không dùng Contains).
+    /// </summary>
+    public bool IsAllowed(Uri? redirectUri) =>
+        redirectUri is { IsAbsoluteUri: true } uri
+        && uri.Fragment.Length == 0
+        && !uri.OriginalString.Contains('#', StringComparison.Ordinal)
+        && AllowedRedirectUris.Any(a => a.IsAbsoluteUri && string.Equals(a.AbsoluteUri, uri.AbsoluteUri, StringComparison.Ordinal));
 
     /// <summary>Thời hạn của state giữa hai bước (tham số kỹ thuật, đề xuất của service).</summary>
     public TimeSpan StateTtl { get; init; } = TimeSpan.FromMinutes(10);
@@ -110,7 +120,7 @@ public sealed partial class CitizenService(
     /// <summary>Bước 1: địa chỉ uỷ quyền của realm công dân kèm state và PKCE S256.</summary>
     public async Task<AuthorizeUrl> BuildAuthorizeUrlAsync(Uri? redirectUri, CancellationToken cancellationToken)
     {
-        if (redirectUri is null || !redirectUri.IsAbsoluteUri || !policy.AllowedRedirectUris.Contains(redirectUri))
+        if (redirectUri is null || !policy.IsAllowed(redirectUri))
         {
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("redirect_uri", "not_allowed")]);
         }

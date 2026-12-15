@@ -74,7 +74,7 @@ func (h *Handler) newsError(w http.ResponseWriter, r *http.Request, err error) {
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("tin không có bản nháp đang mở"))
 	case errors.Is(err, store.ErrNotPublished):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("tin không ở trạng thái đã phát hành"))
-	case errors.Is(err, store.ErrNewsCategoryFrozen), errors.Is(err, store.ErrNewsPinFrozen):
+	case errors.Is(err, store.ErrNewsCategoryFrozen):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason(err.Error()))
 	case errors.As(err, &fe):
 		err = fieldError(fe.Field, fe.Issue)
@@ -107,6 +107,8 @@ func newsJSON(e store.NewsEntry, r refs, public, withBody bool) map[string]any {
 	// is_pinned, attachment_keys chỉ ở /admin/news** (docs/04 QT-NW9, task T4.C0).
 	out["article_status"] = e.Article.Status
 	out["published_version_no"] = e.Article.PublishedVersionNo
+	// news_article.is_pinned theo hợp đồng (trang công khai); ghim của bản nháp chỉ có hiệu lực khi phát hành
+	// (QT-NW13, T4.17).
 	out["is_pinned"] = e.Article.IsPinned
 	keys := v.AttachmentKeys
 	if keys == nil {

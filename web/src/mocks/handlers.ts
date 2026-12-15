@@ -15,6 +15,8 @@ import { exportHandlers } from "./handlers-exports";
 import { publicHandlers } from "./handlers-public";
 import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
+import { t47ConfigHandlers } from "./handlers-t47-config";
+import { t47ContentHandlers } from "./handlers-t47-content";
 import { BASE, envelope, isEmpty, json, pageMeta, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario, isMockTreasuryDown } from "./scenario";
 
@@ -72,6 +74,9 @@ export function isAllowedCitizenRedirect(value: string): boolean {
 }
 
 export const handlers = [
+  // Màn quản trị còn lại và C-14 (T4.7): đứng đầu để thay handler cũ của /admin/retention-policies và /complaints.
+  ...t47ConfigHandlers,
+  ...t47ContentHandlers,
   // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
   ...adminHandlers,
   // Ký từ xa và gắn chứng thư cán bộ (T2.13d): MSW đóng vai document-service và nhà cung cấp ký số.

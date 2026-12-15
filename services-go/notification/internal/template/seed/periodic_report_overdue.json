@@ -1,0 +1,13 @@
+{
+  "code": "periodic_report_overdue",
+  "name": "Kỳ báo cáo định kỳ quá hạn nộp",
+  "topic": "periodic_report",
+  "channels": ["in_app"],
+  "description": "Báo lãnh đạo đơn vị trong ứng dụng khi kỳ báo cáo định kỳ quá hạn nộp mà chưa chốt (QT-PP7, sự kiện periodic_report.overdue, task T4.17). Kỳ cấp thành phố báo lãnh đạo có phạm vi toàn thành phố. Chỉ nhãn kỳ, mã lịch và hạn, không số liệu của kỳ. Chủ đề periodic_report (db/notification V005), không tắt được.",
+  "placeholders": ["period_label", "schedule_code", "due_at"],
+  "title": "Báo cáo định kỳ {{period_label}} đã quá hạn nộp",
+  "body": "Kỳ báo cáo {{period_label}} (lịch {{schedule_code}}) đã quá hạn nộp lúc {{due_at}} mà chưa được chốt. Hệ thống không tự chốt kỳ thay đơn vị; trường hợp này được đưa vào báo cáo vi phạm thời hạn. Đề nghị hoàn thành và chốt kỳ tại mục Báo cáo định kỳ theo biểu mẫu.",
+  "short_body": "",
+  "sample_data": {"period_label": "Quý IV/2026 (dữ liệu giả lập)", "schedule_code": "BC-QUY-GIA-LAP", "due_at": "17:00 15/01/2027"},
+  "change_note": "Đề xuất của task T4.17 (QT-PP7, sự kiện periodic_report.overdue), chờ duyệt câu chữ."
+}

@@ -91,7 +91,8 @@ public sealed class T45Tests(ServiceFixture fixture)
         OpenApiContract.AssertResponse("/admin/settings/history", "get", 200, history.Body);
         var row = history.Data.AsArray()[0]!;
         Assert.Equal(target, row["new_value"]!.GetValue<int>());
-        Assert.Equal("applied", row["kind"]!.GetValue<string>());
+        Assert.Equal("applied", row["change_kind"]!.GetValue<string>());
+        Assert.False(row["pending"]!.GetValue<bool>());
         var auditId = Guid.Parse(row["audit_log_id"]!.GetValue<string>());
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM \"transaction\".outbox_event WHERE event_name = 'audit.entry_recorded' AND aggregate_id = @a AND payload->>'category' = 'config_change' AND payload->>'target_type' = 'system_setting_history'",
@@ -156,14 +157,19 @@ public sealed class T45Tests(ServiceFixture fixture)
         var proposalId = Guid.Parse(proposed.Data["pending_change"]!["proposal_id"]!.GetValue<string>());
 
         // Người phê duyệt phải là lãnh đạo đơn vị; trạng thái lớp kiểm lại lúc phê duyệt.
-        var notLeader = await Assert.ThrowsAsync<GdddException>(() => ApproveAsync(SettingsAdmin, ["system_admin"], "ledger_primary_network", proposalId));
-        Assert.Equal(ErrorCodes.PermissionDenied, notLeader.Code);
+        var notLeader = await DecideAsync(SettingsAdmin, "ledger_primary_network", "approve", proposalId);
+        Assert.Equal(403, notLeader.Status);
+        OpenApiContract.AssertError(notLeader.Body, "PERMISSION_DENIED");
         fixture.Ledger.Layers["besu"] = new LedgerLayerStatus("besu", "healthy", 3);
-        var pending = await Assert.ThrowsAsync<GdddException>(() => ApproveAsync(ComplaintLeaderTa, ["unit_leader"], "ledger_primary_network", proposalId));
-        Assert.Equal(ErrorCodes.LedgerCutoverNotReady, pending.Code);
+        var pending = await DecideAsync(ComplaintLeaderTa, "ledger_primary_network", "approve", proposalId);
+        Assert.Equal(409, pending.Status);
+        OpenApiContract.AssertError(pending.Body, "LEDGER_CUTOVER_NOT_READY");
         fixture.Ledger.Layers["besu"] = new LedgerLayerStatus("besu", "healthy", 0);
-        var approved = await ApproveAsync(ComplaintLeaderTa, ["unit_leader"], "ledger_primary_network", proposalId);
-        Assert.Equal("besu", approved["value"]!.GetValue<string>());
+        var approved = await DecideAsync(ComplaintLeaderTa, "ledger_primary_network", "approve", proposalId);
+        Assert.True(approved.Status == 200, approved.Body);
+        OpenApiContract.AssertResponse("/admin/settings/{key}/approve", "post", 200, approved.Body);
+        Assert.Equal("besu", approved.Data["value"]!.GetValue<string>());
+        Assert.Equal(before.Version + 1, approved.Version);
 
         var changed = await Wait.ForEventAsync(fixture.Events, "audit.ledger_primary_changed", p => p["to_network"]?.GetValue<string>() == "besu");
         EventSchemas.AssertValid(changed);
@@ -173,24 +179,34 @@ public sealed class T45Tests(ServiceFixture fixture)
             p => p["setting_key"]?.GetValue<string>() == "ledger_primary_network" && p["new_value"]?.GetValue<string>() == "besu"));
 
         // Phê duyệt lại cùng đề nghị: không còn chờ.
-        var again = await Assert.ThrowsAsync<GdddException>(() => ApproveAsync(ComplaintLeaderTa, ["unit_leader"], "ledger_primary_network", proposalId));
-        Assert.Equal(ErrorCodes.ConflictStaleVersion, again.Code);
+        var again = await DecideAsync(ComplaintLeaderTa, "ledger_primary_network", "approve", proposalId);
+        Assert.Equal(409, again.Status);
+        OpenApiContract.AssertError(again.Body, "CONFLICT_STALE_VERSION");
+        Assert.Contains("not_pending", again.Body, StringComparison.Ordinal);
 
         // Trả về local_hash_chain.
         var now = await Api.GetAsync(admin, url);
         var back = await Api.SendAsync(admin, HttpMethod.Put, url, new JsonObject { ["value"] = "local_hash_chain", ["change_note"] = "Kiểm thử T4.5 trả lại lớp primary" }, ifMatch: now.Version);
         Assert.True(back.Status == 200, back.Body);
-        await ApproveAsync(ComplaintLeaderTa, ["unit_leader"], "ledger_primary_network", Guid.Parse(back.Data["pending_change"]!["proposal_id"]!.GetValue<string>()));
+        var restored = await DecideAsync(ComplaintLeaderTa, "ledger_primary_network", "approve", Guid.Parse(back.Data["pending_change"]!["proposal_id"]!.GetValue<string>()));
+        Assert.True(restored.Status == 200, restored.Body);
         Assert.Equal("local_hash_chain", (await Api.GetAsync(admin, url)).Data["value"]!.GetValue<string>());
     }
 
-    private async Task<JsonObject> ApproveAsync(Guid officerId, string[] roles, string key, Guid proposalId)
+    /// <summary>POST /admin/settings/{key}/approve|reject (QT-S6) với thân SettingDecisionRequest.</summary>
+    internal static Task<ApiResponse> DecideAsync(ServiceFixture fixture, Guid officerId, string key, string decision, Guid proposalId, string? note = null)
     {
-        await using var scope = fixture.Factory.Services.CreateAsyncScope();
-        scope.ServiceProvider.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForServiceAccount("t45-approve"));
-        scope.ServiceProvider.GetRequiredService<ActorContext>().SetOfficer(officerId, roles, [], []);
-        return await scope.ServiceProvider.GetRequiredService<SettingCommands>().ApprovePendingAsync(key, proposalId, TestContext.Current.CancellationToken);
+        var body = new JsonObject { ["proposal_id"] = proposalId.ToString("D") };
+        if (note is not null)
+        {
+            body["decision_note"] = note;
+        }
+
+        return Api.SendAsync(fixture.Officer(officerId), HttpMethod.Post, $"/api/v1/admin/settings/{key}/{decision}", body);
     }
+
+    private Task<ApiResponse> DecideAsync(Guid officerId, string key, string decision, Guid proposalId, string? note = null) =>
+        DecideAsync(fixture, officerId, key, decision, proposalId, note);
 
     // ------------------------------------------------------------------ Khiếu nại, tố cáo
 
@@ -378,7 +394,7 @@ public sealed class T45Tests(ServiceFixture fixture)
     }
 
     [Fact]
-    public async Task Appeal_AfterWindow_Returns422WithGuidance()
+    public async Task Appeal_AfterWindow_AcceptedAndMarkedFiledAfterDeadline()
     {
         var (caseId, citizen, _) = await CaseFlowTests.SubmittedAsync(fixture);
         // DỮ LIỆU GIẢ LẬP: một quyết định từ chối đã ra 40 ngày trước (case_state_history chỉ thêm, không sửa được).
@@ -389,11 +405,17 @@ public sealed class T45Tests(ServiceFixture fixture)
             VALUES (gen_random_uuid(), @c, 'verifying', 'rejected', 'reject', 'officer', @o, 'no_certificate', 'sig-gia-lap-t45', now() - interval '40 days')
             """, ("c", Guid.Parse(caseId)), ("o", OfficerTa));
 
+        // BR-074 (task T4.C2): quá thời hiệu vẫn nhận, ghi rõ filed_after_deadline, không 422.
         var late = await Api.SendAsync(fixture.Citizen(citizen), HttpMethod.Post, "/api/v1/complaints",
             ComplaintBody("appeal", caseId, "Khiếu nại quá thời hiệu"), idempotent: true);
-        Assert.Equal(422, late.Status);
-        OpenApiContract.AssertError(late.Body, "COMPLAINT_APPEAL_WINDOW_CLOSED");
-        Assert.Contains("administrative_lawsuit", late.Body, StringComparison.Ordinal);
+        Assert.True(late.Status == 201, late.Body);
+        OpenApiContract.AssertResponse("/complaints", "post", 201, late.Body);
+        Assert.True(late.Data["filed_after_deadline"]!.GetValue<bool>());
+        Assert.Equal("submitted", late.Data["status"]!.GetValue<string>());
+
+        var onTime = await Api.SendAsync(fixture.Citizen(citizen), HttpMethod.Post, "/api/v1/complaints",
+            ComplaintBody("feedback", caseId, "Phản ánh không gắn quyết định"), idempotent: true);
+        Assert.False(onTime.Data["filed_after_deadline"]!.GetValue<bool>());
     }
 
     // ------------------------------------------------------------------ Chi tiết hồ sơ của cán bộ
