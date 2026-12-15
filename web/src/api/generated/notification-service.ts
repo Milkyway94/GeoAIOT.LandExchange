@@ -1185,8 +1185,16 @@ export interface components {
             article_status?: components["schemas"]["PublishableContentStatus"];
             /** @description Chỉ ở /admin/news**: news_article.published_version_no. Thêm ở T4.C0 (đề xuất). */
             published_version_no?: number | null;
-            /** @description news_article.is_pinned. Thêm ở T4.C0 (đề xuất). */
+            /** @description Chỉ ở /admin/news**: news_article.is_pinned, giá trị ghim ĐANG HIỂN THỊ trên trang công khai (của tin, không
+             *     phải của phiên bản trả về): bằng ghim của phiên bản đang phát hành khi tin published, false khi tin chưa phát
+             *     hành hoặc đã thu hồi (notification V007, QT-NW13). Thêm ở T4.C0 (đề xuất); nghĩa làm rõ ở T4.C3 (đề xuất).
+             *      */
             is_pinned?: boolean;
+            /** @description Chỉ ở /admin/news**: news_article_version.is_pinned của phiên bản mà bản ghi này mô tả (version_no). Với bản
+             *     nháp là giá trị sẽ có hiệu lực công khai khi phiên bản được phát hành; khác is_pinned cho tới lúc đó (QT-NW13).
+             *     Thêm ở task T4.C3 (đề xuất của tài liệu).
+             *      */
+            version_is_pinned?: boolean;
             /** @description Chỉ ở /admin/news**: news_article_version.attachment_keys. Thêm ở T4.C0 (đề xuất). */
             attachment_keys?: string[];
             /**

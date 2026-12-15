@@ -50,3 +50,21 @@ export function countNews(items: readonly NewsItem[]): NewsCounts {
     withdrawn: items.filter((i) => i.status === "withdrawn").length,
   };
 }
+
+/**
+ * Ghim là thuộc tính của phiên bản (QT-NW13, hợp đồng T4.C3): `version_is_pinned` là ghim của phiên bản bản ghi mô tả
+ * (với bản nháp: giá trị sẽ có hiệu lực khi phát hành); `is_pinned` là giá trị ĐANG HIỂN THỊ trên trang công khai.
+ * CẦN CHỐT: T4.11-NEWS-PIN — artboard A-21 chưa vẽ ô ghim; giao diện chỉ thêm ô chọn trong hộp soạn và một dòng mô tả.
+ */
+export function pinNote(item: Pick<NewsItem, "status" | "is_pinned" | "version_is_pinned">): string | null {
+  if (item.status === "draft") {
+    return item.version_is_pinned ? "Phiên bản nháp này sẽ được ghim lên đầu trang tin khi phát hành." : null;
+  }
+  return item.is_pinned ? "Đang ghim lên đầu trang tin công khai." : null;
+}
+
+/** Giá trị ban đầu của ô ghim trong hộp soạn: sửa nháp theo phiên bản nháp, nháp mới của tin đã phát hành theo giá trị công khai. */
+export function draftPinDefault(item: Pick<NewsItem, "status" | "is_pinned" | "version_is_pinned"> | undefined): boolean {
+  if (!item) return false;
+  return item.status === "draft" ? Boolean(item.version_is_pinned) : Boolean(item.is_pinned);
+}

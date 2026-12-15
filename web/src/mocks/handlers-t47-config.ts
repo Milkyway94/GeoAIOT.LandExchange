@@ -10,6 +10,7 @@ import {
   MOCK_K_COEFFICIENTS,
   MOCK_MAPPINGS,
   MOCK_PRICE_PERIODS,
+  MOCK_REVENUE,
   MOCK_SCHEDULES,
   MOCK_SETTING_HISTORY,
 } from "./fixtures-t47";
@@ -65,12 +66,27 @@ const settingHandlers = [
   http.get(`${BASE}/admin/k-coefficients`, async ({ request }) => (await guardAny("config.land_price")) ?? json(paged(isEmpty() ? [] : MOCK_K_COEFFICIENTS, request.url))),
 ];
 
+/** period_from, period_to bắt buộc với bốn báo cáo (hợp đồng T4.C3): thiếu thì 400 VALIDATION_FAILED issue required. */
+function periodMissing(url: string): Response | null {
+  const q = new URL(url).searchParams;
+  const missing = (["period_from", "period_to"] as const).filter((k) => !q.get(k));
+  if (missing.length === 0) return null;
+  return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", missing.map((field) => ({ field, issue: "required" })));
+}
+
 const reportHandlers = [
-  http.get(`${BASE}/admin/reports/case-volume`, async () =>
-    (await guardAny("report.read")) ?? json({ data: isEmpty() ? { case_count: 0, total_value_vnd: 0, monthly: [] } : MOCK_CASE_VOLUME, meta: reportMeta() }),
+  http.get(`${BASE}/admin/reports/case-volume`, async ({ request }) =>
+    (await guardAny("report.read")) ?? periodMissing(request.url) ?? json({ data: isEmpty() ? { case_count: 0, total_value_vnd: 0, monthly: [] } : MOCK_CASE_VOLUME, meta: reportMeta() }),
   ),
-  http.get(`${BASE}/admin/reports/by-case-type`, async () => (await guardAny("report.read")) ?? json({ data: { items: isEmpty() ? [] : MOCK_BY_CASE_TYPE }, meta: reportMeta() })),
-  http.get(`${BASE}/admin/reports/article55-pass-rate`, async () => (await guardAny("report.read")) ?? json({ data: { conditions: isEmpty() ? [] : MOCK_ARTICLE55 }, meta: reportMeta() })),
+  http.get(`${BASE}/admin/reports/by-case-type`, async ({ request }) =>
+    (await guardAny("report.read")) ?? periodMissing(request.url) ?? json({ data: { items: isEmpty() ? [] : MOCK_BY_CASE_TYPE }, meta: reportMeta() }),
+  ),
+  http.get(`${BASE}/admin/reports/article55-pass-rate`, async ({ request }) =>
+    (await guardAny("report.read")) ?? periodMissing(request.url) ?? json({ data: { conditions: isEmpty() ? [] : MOCK_ARTICLE55 }, meta: reportMeta() }),
+  ),
+  http.get(`${BASE}/admin/reports/revenue`, async ({ request }) =>
+    (await guardAny("report.read")) ?? periodMissing(request.url) ?? json({ data: isEmpty() ? { total_amount_vnd: 0, items: [] } : MOCK_REVENUE, meta: reportMeta() }),
+  ),
   http.get(`${BASE}/admin/periodic-reports`, async ({ request }) => (await guardAny("periodic_report.read")) ?? json(paged(isEmpty() ? [] : t47.periodic, request.url))),
   http.get(`${BASE}/admin/periodic-report-schedules`, async ({ request }) => (await guardAny("periodic_report.read")) ?? json(paged(isEmpty() ? [] : MOCK_SCHEDULES, request.url))),
   http.put(`${BASE}/admin/periodic-report-schedules/:code`, async ({ params, request }) => {
