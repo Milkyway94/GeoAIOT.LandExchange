@@ -7,6 +7,9 @@ global:
   # CẦN CHỐT: T4.8-REGISTRY — địa chỉ Harbor. ".invalid" là tên miền dành riêng (RFC 2606), không phân giải được.
   imageRegistry: harbor.can-chot.invalid
   imagePullSecrets: []
+  # Lược đồ URL của ứng dụng điện thoại của bản triển khai (theo infra/compose). CẦN CHỐT: CC-228.
+  mobileApp:
+    scheme: sangddcantho
   externalSecrets:
     enabled: true
     storeKind: ClusterSecretStore

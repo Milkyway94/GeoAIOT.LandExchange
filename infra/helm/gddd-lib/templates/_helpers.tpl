@@ -37,6 +37,10 @@ kafka:
   brokers: kafka:9092
 keycloak:
   internalUrl: http://keycloak:8080
+# Lược đồ URL của ứng dụng điện thoại theo bản triển khai (redirect_uri đăng nhập, return_url thanh toán).
+# CẦN CHỐT: CC-228, CC-229. Rỗng thì không cho phép địa chỉ của ứng dụng.
+mobileApp:
+  scheme: ""
 {{- end -}}
 
 {{/* Origin trình duyệt thấy của cổng công dân (gateway công khai) và cổng quản trị (gateway quản trị). */}}

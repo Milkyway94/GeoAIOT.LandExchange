@@ -51,3 +51,5 @@ env:
   Gddd__Keycloak__PublicBaseUrl: '{{ include "gddd-lib.publicOrigin" . }}/'
   # redirect_uri được phép của GET /auth/vneid/authorize-url, khớp client citizen-portal của realm citizens.
   Gddd__CitizenLogin__AllowedRedirectUris__0: '{{ include "gddd-lib.publicOrigin" . }}/dang-nhap/xu-ly'
+  # redirect_uri của ứng dụng điện thoại (docs/04 QT-VR7, T4.15). CẦN CHỐT: CC-228. Phải có trong client realm công dân.
+  Gddd__CitizenLogin__AllowedRedirectUris__1: '{{ with .Values.global.mobileApp.scheme }}{{ . }}://dang-nhap/xu-ly{{ end }}'

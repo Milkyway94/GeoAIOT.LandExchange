@@ -46,3 +46,7 @@ env:
   Finance__HoldingAccount: "{{ .Values.finance.holdingAccount }}"
   Finance__RevenueAccount: "{{ .Values.finance.revenueAccount }}"
   Finance__OnlineOrderLifetime: "{{ .Values.finance.onlineOrderLifetime }}"
+  # return_url được phép của POST /payment-orders/{id}/transactions (docs/04 QT-F28, T4.15): cổng web công dân, ứng dụng
+  # điện thoại. CẦN CHỐT: CC-229.
+  Payment__AllowedReturnUrlPrefixes__0: '{{ include "gddd-lib.publicOrigin" . }}/ho-so/'
+  Payment__AllowedReturnUrlPrefixes__1: '{{ with .Values.global.mobileApp.scheme }}{{ . }}://ho-so/{{ end }}'
