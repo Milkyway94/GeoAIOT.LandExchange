@@ -73,6 +73,11 @@ public sealed class T413TemplateTests(DocumentAppFixture app)
         var (self, selfBody) = await SendAsync(HttpMethod.Post, $"{Base}/{code}/drafts/{draftId}/publish", TestData.ContentAdmin);
         Assert.Equal(HttpStatusCode.Forbidden, self);
         OpenApiContract.AssertError(selfBody, "PUBLISH_SELF_APPROVAL_FORBIDDEN");
+        OpenApiContract.AssertResponse(Base + "/{code}/drafts/{draft_id}/publish", "post", 403, selfBody);
+        // docs/04 mục 1.5, QT-TP2 (T4.C3): details [{"field": "drafted_by", "issue": "same_as_drafter"}].
+        var selfDetail = Assert.Single(JsonNode.Parse(selfBody)!["error"]!["details"]!.AsArray())!;
+        Assert.Equal("drafted_by", selfDetail["field"]!.GetValue<string>());
+        Assert.Equal("same_as_drafter", selfDetail["issue"]!.GetValue<string>());
         var (verifierPublish, _) = await SendAsync(HttpMethod.Post, $"{Base}/{code}/drafts/{draftId}/publish", TestData.Verifier);
         Assert.Equal(HttpStatusCode.Forbidden, verifierPublish);
 

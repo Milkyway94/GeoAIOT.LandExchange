@@ -167,10 +167,27 @@ public sealed class T43TemplateDomainTests
     {
         var drafter = Guid.CreateVersion7();
         var draft = Draft(drafter);
-        Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, Assert.Throws<GdddException>(() => draft.Publish(drafter, Now, null)).Code);
+        var self = Assert.Throws<GdddException>(() => draft.Publish(drafter, Now, null));
+        Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, self.Code);
+        // docs/04 mục 1.5, QT-TP2 (T4.C3): details trỏ drafted_by, same_as_drafter.
+        var detail = Assert.Single(self.Details!);
+        Assert.Equal(("drafted_by", "same_as_drafter"), (detail.Field, detail.Issue));
         draft.Publish(Guid.CreateVersion7(), Now, null);
         Assert.Equal(PublishableContentStatus.Published, draft.Status);
         Assert.Equal(ErrorCodes.CaseInvalidTransition, Assert.Throws<GdddException>(() => draft.Publish(Guid.CreateVersion7(), Now, null)).Code);
+    }
+
+    [Fact]
+    public void Database_layer_self_publish_error_has_same_details()
+    {
+        // Lớp 2 (chk_dtv_no_self_publish) dùng cùng dạng lỗi với lớp miền.
+        var inner = new InvalidOperationException("giả lập lỗi CSDL");
+        var ex = DocumentTemplateVersion.SelfPublishForbidden(inner);
+        Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, ex.Code);
+        Assert.Equal(403, ex.Definition.HttpStatus);
+        Assert.Same(inner, ex.InnerException);
+        var detail = Assert.Single(ex.Details!);
+        Assert.Equal(("drafted_by", "same_as_drafter"), (detail.Field, detail.Issue));
     }
 
     [Fact]
@@ -192,7 +209,9 @@ public sealed class T43TemplateDomainTests
         var editor = Guid.CreateVersion7();
         var draft = Draft(first);
         draft.Revise(new TemplateDraftContent("<p>Sửa</p>", "{}", null), editor, draft.Version, Now);
-        Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, Assert.Throws<GdddException>(() => draft.Publish(editor, Now, null)).Code);
+        var self = Assert.Throws<GdddException>(() => draft.Publish(editor, Now, null));
+        Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, self.Code);
+        Assert.Contains(self.Details!, d => d.Field == "drafted_by" && d.Issue == "same_as_drafter");
         draft.Publish(first, Now, null);
     }
 

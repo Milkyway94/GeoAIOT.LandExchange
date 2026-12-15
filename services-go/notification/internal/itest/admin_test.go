@@ -24,9 +24,17 @@ type apiResp struct {
 		Code    string `json:"code"`
 		Details []struct {
 			Field string `json:"field"`
+			Issue string `json:"issue"`
 			Value any    `json:"value"`
 		} `json:"details"`
 	} `json:"error"`
+}
+
+// selfApproval: 403 PUBLISH_SELF_APPROVAL_FORBIDDEN kèm đúng details [{"field":"drafted_by","issue":"same_as_drafter"}]
+// (docs/04 mục 1.5, QT-NW2, QT-TP2, task T4.C3).
+func selfApproval(code int, r apiResp) bool {
+	return code == 403 && r.Error.Code == "PUBLISH_SELF_APPROVAL_FORBIDDEN" && len(r.Error.Details) == 1 &&
+		r.Error.Details[0].Field == "drafted_by" && r.Error.Details[0].Issue == "same_as_drafter"
 }
 
 func api(t *testing.T, method, path, tok, body string, hdr map[string]string) (int, apiResp) {
@@ -144,7 +152,7 @@ func TestTemplateAdminFlow(t *testing.T) {
 	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/publish", admin, `{}`, nil); code != 403 || r.Error.Code != "PERMISSION_DENIED" {
 		t.Fatalf("quản trị không phát hành được: %d %+v", code, r)
 	}
-	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/publish", both, `{}`, nil); code != 403 || r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/publish", both, `{}`, nil); !selfApproval(code, r) {
 		t.Fatalf("người soạn tự phát hành phải 403 PUBLISH_SELF_APPROVAL_FORBIDDEN: %d %+v", code, r)
 	}
 	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/publish", leader, `{"publish_note":"Đã duyệt"}`, nil); code != 200 || r.Data["status"] != "published" {

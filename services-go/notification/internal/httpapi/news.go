@@ -69,7 +69,7 @@ func (h *Handler) newsError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, store.ErrStaleVersion):
 		err = apperr.New(apperr.ConflictStaleVersion)
 	case errors.Is(err, store.ErrSelfPublish):
-		err = apperr.New(apperr.PublishSelfApprovalForbidden)
+		err = selfPublishError()
 	case errors.Is(err, store.ErrNotDraft):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("tin không có bản nháp đang mở"))
 	case errors.Is(err, store.ErrNotPublished):
@@ -107,9 +107,11 @@ func newsJSON(e store.NewsEntry, r refs, public, withBody bool) map[string]any {
 	// is_pinned, attachment_keys chỉ ở /admin/news** (docs/04 QT-NW9, task T4.C0).
 	out["article_status"] = e.Article.Status
 	out["published_version_no"] = e.Article.PublishedVersionNo
-	// news_article.is_pinned theo hợp đồng (trang công khai); ghim của bản nháp chỉ có hiệu lực khi phát hành
-	// (QT-NW13, T4.17).
+	// is_pinned: news_article.is_pinned, giá trị đang hiển thị công khai (của tin). version_is_pinned:
+	// news_article_version.is_pinned của phiên bản trả về; với bản nháp là giá trị sẽ có hiệu lực khi phát hành
+	// (QT-NW9, QT-NW13, task T4.C3; CSDL buộc bằng notification V007).
 	out["is_pinned"] = e.Article.IsPinned
+	out["version_is_pinned"] = v.IsPinned
 	keys := v.AttachmentKeys
 	if keys == nil {
 		keys = []string{}

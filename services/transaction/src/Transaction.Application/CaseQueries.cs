@@ -269,6 +269,9 @@ public sealed class CaseQueries(
         var node = (JsonObject)(await OfficerSummariesAsync([c], cancellationToken))[0];
         // QT-CD1: luôn có mặt, kể cả khi null (QT-F15a).
         node["current_certificate_id"] = Json.Id(c.CurrentCertificateId);
+        // QT-CD5 (task T4.C3): cùng nguồn với CasePriceAssessment (PriceView): transaction_case.reference_price_vnd đã
+        // ghi trên hồ sơ; chưa tính thì null, luôn có mặt. Không gọi lại pricing-service ở đây.
+        node["reference_price_vnd"] = Json.Money(c.ReferencePriceVnd);
         // QT-CD2: không gọi được land-parcel-service (hoặc không có thửa) thì 502, không trả parcel_detail thiếu trường.
         var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken)
             ?? throw new GdddException(ErrorCodes.IntegrationUnavailable, details: [Errors.Detail("parcel_id", "not_found_in_land_parcel_service")]);

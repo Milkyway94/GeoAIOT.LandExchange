@@ -140,6 +140,21 @@ func do(t *testing.T, ts *httptest.Server, method, path, token string) (int, map
 	return doBody(t, ts, method, path, token, "", nil)
 }
 
+// isSelfApproval: 403 PUBLISH_SELF_APPROVAL_FORBIDDEN kèm đúng details [{"field":"drafted_by","issue":"same_as_drafter"}]
+// (docs/04 mục 1.5, QT-NW2, QT-TP2, task T4.C3).
+func isSelfApproval(b map[string]any) bool {
+	e, ok := b["error"].(map[string]any)
+	if !ok || e["code"] != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+		return false
+	}
+	d, ok := e["details"].([]any)
+	if !ok || len(d) != 1 {
+		return false
+	}
+	m, ok := d[0].(map[string]any)
+	return ok && m["field"] == "drafted_by" && m["issue"] == "same_as_drafter"
+}
+
 func errCode(b map[string]any) any {
 	if e, ok := b["error"].(map[string]any); ok {
 		return e["code"]
@@ -365,6 +380,9 @@ func TestTemplateRequestsAndErrors(t *testing.T) {
 		}
 		if c != m.code || errCode(b) != m.want {
 			t.Errorf("%v: %d %v", m.err, c, b)
+		}
+		if errors.Is(m.err, store.ErrSelfPublish) && !isSelfApproval(b) {
+			t.Errorf("mẫu thông báo: 403 phải kèm details drafted_by/same_as_drafter: %v", b)
 		}
 		if od, ok := m.err.(*store.OpenDraftError); ok && !strings.Contains(toJSON(b), od.DraftID) {
 			t.Errorf("409 phải kèm draft_id: %v", b)

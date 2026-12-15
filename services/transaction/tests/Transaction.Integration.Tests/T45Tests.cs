@@ -429,6 +429,11 @@ public sealed class T45Tests(ServiceFixture fixture)
         Assert.True(detail.Status == 200, detail.Body);
         OpenApiContract.AssertResponse("/admin/cases/{id}", "get", 200, detail.Body);
         Assert.True(detail.Data.AsObject().ContainsKey("current_certificate_id"));
+        // QT-CD5 (T4.C3): reference_price_vnd cùng nguồn với CasePriceAssessment (transaction_case.reference_price_vnd).
+        var storedReference = await fixture.ScalarAsync<long?>(
+            "SELECT reference_price_vnd::bigint FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(caseId)));
+        Assert.NotNull(storedReference);
+        Assert.Equal(storedReference, detail.Data["reference_price_vnd"]!.GetValue<long>());
         var pd = detail.Data["parcel_detail"]!;
         Assert.Equal("confirmed", pd["address_resolution_status"]!.GetValue<string>());
         var cert = Assert.Single(pd["certificates"]!.AsArray())!;
