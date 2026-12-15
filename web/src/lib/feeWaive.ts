@@ -7,6 +7,9 @@ import type { components } from "@/api/generated/transaction-service";
 type FeeItem = components["schemas"]["FeeItem"];
 
 export function waiveReasonText(item: FeeItem, taxNoticeNo: string | null | undefined): string | null {
+  // Từ T4.C0 hợp đồng có FeeItem.waive_reason (nguyên văn lý do trên thông báo thuế): ưu tiên hiển thị trường này.
+  const given = item.waive_reason?.trim();
+  if (given) return given;
   if (item.amount_vnd !== 0) return null;
   const base = "Số phải nộp 0 đồng theo thông báo của cơ quan thuế";
   return taxNoticeNo ? `${base} số ${taxNoticeNo}` : base;

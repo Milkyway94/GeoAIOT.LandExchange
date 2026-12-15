@@ -261,7 +261,9 @@ function VerifyDetail({ caseCode }: { caseCode: string }) {
                           {doc.file_name} · {fileSize(doc.size_bytes)}
                         </span>
                       </span>
-                      {doc.download_url ? (
+                      {doc.destroyed_at ? (
+                        <span className="a-sub">Đã tiêu huỷ theo thời hạn lưu trữ</span>
+                      ) : doc.download_url ? (
                         <a className="a-link" href={doc.download_url} target="_blank" rel="noopener noreferrer">
                           Xem
                         </a>

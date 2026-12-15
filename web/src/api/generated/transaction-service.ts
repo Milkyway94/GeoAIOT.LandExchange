@@ -1040,7 +1040,15 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         channel_name: "atm_card" | "internet_banking" | "qr_code" | "e_wallet" | "bank_counter" | "treasury_counter";
-                        /** Format: uri */
+                        /**
+                         * Format: uri
+                         * @description Địa chỉ Cổng thanh toán chuyển trình duyệt về sau khi nộp (docs/04 QT-F28, task T4.C2, đề xuất).
+                         *     Phải bắt đầu bằng một tiền tố trong cấu hình Payment:AllowedReturnUrlPrefixes của
+                         *     transaction-service (cổng web: <origin cổng công dân>/ho-so/; ứng dụng: sangddcantho://ho-so/,
+                         *     CẦN CHỐT CC-229); không khớp: 400 VALIDATION_FAILED, issue not_allowed. Vắng thì dùng địa chỉ
+                         *     mặc định của cổng web. Tham số trên địa chỉ này không bao giờ là căn cứ đã thu tiền.
+                         *
+                         */
                         return_url?: string;
                     };
                 };
@@ -1198,8 +1206,11 @@ export interface paths {
         /**
          * Gửi phản ánh, kiến nghị, khiếu nại hoặc tố cáo
          * @description Thời hạn trả lời theo loại: phản ánh và kiến nghị 15 ngày, khiếu nại
-         *     30 ngày, tố cáo 30 ngày. Khiếu nại phải gửi trong 30 ngày kể từ ngày
-         *     nhận quyết định hành chính. Danh tính người tố cáo được bảo vệ.
+         *     30 ngày, tố cáo 30 ngày. Khiếu nại gửi trong 30 ngày kể từ ngày
+         *     nhận quyết định hành chính (thời hiệu: CC-232). Danh tính người tố cáo được bảo vệ.
+         *     Task T4.C2 (đề xuất của tài liệu, giải mâu thuẫn BR-074 với QT-K2 theo chương 01): khiếu nại gửi quá
+         *     thời hiệu vẫn được nhận (201), có filed_after_deadline = true và chuyển bộ phận xem xét như mọi văn bản;
+         *     không trả 422 COMPLAINT_APPEAL_WINDOW_CLOSED. Tệp kèm và bản nháp chưa có (CC-230): thân chỉ nhận JSON.
          *
          */
         post: {
@@ -1232,7 +1243,6 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["ValidationError"];
-                422: components["responses"]["UnprocessableEntity"];
             };
         };
         delete?: never;
@@ -1316,7 +1326,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chi tiết hồ sơ giao dịch, phía cán bộ */
+        /**
+         * Chi tiết hồ sơ giao dịch, phía cán bộ
+         * @description 502 INTEGRATION_UNAVAILABLE khi land-parcel-service không trả được thửa của hồ sơ (details
+         *     [{"field":"parcel_id","issue":"not_found_in_land_parcel_service"}] hoặc lời gọi lỗi): không dựng chi tiết
+         *     thiếu thửa. Task T4.C2, ghi lại hiện thực T4.5.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1343,6 +1359,7 @@ export interface paths {
                 };
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         put?: never;
@@ -2543,11 +2560,21 @@ export interface paths {
          *     (409). Xem docs/04-api.md mục 3.15 quy tắc QT-S2a và QT-S2b.
          *     Mọi thay đổi ghi lịch sử và nhật ký kiểm toán kèm người thực hiện.
          *
+         *     Task T4.C2 (đề xuất của tài liệu, ghi lại hiện thực T4.5): If-Match bắt buộc, là version của khoá
+         *     (ETag của GET /admin/settings/{key}); lệch trả 409 CONFLICT_STALE_VERSION. Khoá có
+         *     requires_leader_approval = true chỉ ghi đề nghị (system_setting_history change_kind = proposed), giá
+         *     trị và version chưa đổi; phản hồi mang pending_change. Đề nghị mới thay đề nghị đang chờ của cùng khoá
+         *     (QT-S7). Giá trị giống giá trị hiện hành và không có đề nghị chờ thì không ghi gì, trả 200 với bản
+         *     hiện hành. Mã quyền theo nhóm của khoá (docs/06 mục 2.5).
+         *
          */
         put: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     key: string;
                 };
@@ -2565,6 +2592,8 @@ export interface paths {
                 /** @description Đã cập nhật */
                 200: {
                     headers: {
+                        /** @description version của khoá sau lời gọi, dạng "<version>". Đề nghị chờ duyệt không đổi version. */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -2575,7 +2604,7 @@ export interface paths {
                 };
                 400: components["responses"]["ValidationError"];
                 403: components["responses"]["Forbidden"];
-                409: components["responses"]["LedgerCutoverNotReady"];
+                409: components["responses"]["SettingConflict"];
             };
         };
         post?: never;
@@ -3269,10 +3298,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách theo đơn vị, lọc theo loại và hạn */
+        /**
+         * Danh sách theo đơn vị, lọc theo loại và hạn
+         * @description Quyền complaint.handle; phạm vi địa bàn ở tầng truy vấn (ràng buộc 10). Xếp hạn trả lời gần nhất trước.
+         *     Mỗi lần trả reporter_citizen_id của văn bản được bảo vệ danh tính ghi một dòng kiểm toán data_access
+         *     (QT-K3). Task T4.C2, ghi lại hiện thực T4.5.
+         *
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description Lọc theo loại, lặp tham số để chọn nhiều giá trị. */
+                    complaint_type?: components["schemas"]["ComplaintType"][];
+                    /** @description Lọc theo trạng thái, lặp tham số để chọn nhiều giá trị. */
+                    status?: components["schemas"]["ComplaintStatus"][];
+                    /** @description true chỉ văn bản đang chờ trả lời (submitted, processing) đã quá due_at; false là phần còn lại. */
+                    overdue?: boolean;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -3315,7 +3356,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Chuyển đơn vị giải trình */
+        /**
+         * Chuyển đơn vị giải trình
+         * @description Vai trò unit_leader, quyền complaint.handle. Chỉ khi status submitted hoặc processing (khác: 400
+         *     VALIDATION_FAILED, issue not_awaiting_answer); chuyển status processing. assigned_officer_id là người
+         *     đã ra quyết định bị khiếu nại thì bị chặn (BR-071). Ghi kiểm toán data_edit. Task T4.C2, ghi lại hiện thực T4.5.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3327,7 +3374,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ComplaintAssignRequest"];
                 };
             };
             responses: {
@@ -3338,7 +3385,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Complaint"];
                         };
                     };
                 };
@@ -3364,7 +3411,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trả lời bằng văn bản, bắt buộc nêu căn cứ pháp lý */
+        /**
+         * Trả lời bằng văn bản, bắt buộc nêu căn cứ pháp lý
+         * @description Vai trò verification_officer hoặc unit_leader, quyền complaint.handle; BR-071 áp cho người trả lời. Văn
+         *     bản is_final = true chuyển status answered (conclusion not_eligible: rejected), đặt answered_at, phát
+         *     complaint.answered và ghi mốc complaint_response theo lô (QT-K8, CC-233). Sàn lưu văn bản của cơ quan có
+         *     thẩm quyền, không phán quyết tranh chấp giữa các bên (ràng buộc 5). Task T4.C2, ghi lại hiện thực T4.5.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3376,18 +3430,18 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ComplaintResponseRequest"];
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Đã ghi văn bản trả lời; phản hồi là văn bản khiếu nại sau khi ghi */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Complaint"];
                         };
                     };
                 };
@@ -3771,7 +3825,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Toàn bộ cấu hình, nhóm theo group_code */
+        /**
+         * Toàn bộ cấu hình, nhóm theo group_code
+         * @description data là đối tượng, khoá là group_code, giá trị là mảng SystemSetting của nhóm, xếp theo key (task T4.C2,
+         *     ghi lại hiện thực T4.5). Nhóm không có khoá nào thì vắng. Quyền: một trong các mã config.* (docs/06 mục 2.5).
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3788,7 +3847,9 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["SystemSetting"];
+                            data?: {
+                                [key: string]: components["schemas"]["SystemSetting"][];
+                            };
                         };
                     };
                 };
@@ -3811,10 +3872,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lịch sử thay đổi cấu hình */
+        /**
+         * Lịch sử thay đổi cấu hình
+         * @description Mới nhất trước. Quyền một trong các mã config.* hoặc audit.read (lãnh đạo đơn vị).
+         */
         get: {
             parameters: {
                 query?: {
+                    /** @description Lọc theo một khoá. */
+                    setting_key?: string;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -3831,7 +3897,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["SystemSettingHistoryEntry"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -3842,6 +3908,123 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/{key}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lãnh đạo đơn vị phê duyệt đề nghị thay đổi cấu hình đang chờ
+         * @description Task T4.C2 (đề xuất của tài liệu, docs/04 QT-S6–QT-S9; hiện thực T4.5 SettingCommands.ApprovePendingAsync).
+         *     Vai trò unit_leader (docs/06 mục 2.5: cơ chế phê duyệt cấu hình chung, không có mã quyền riêng).
+         *     Người đề nghị không tự phê duyệt: 403 PUBLISH_SELF_APPROVAL_FORBIDDEN (CSDL chặn thêm bằng
+         *     trg_ssh_decision_ins). Kiểm lại giá trị và điều kiện lớp sổ cái tại thời điểm phê duyệt (QT-S2a–QT-S2c),
+         *     ghi dòng system_setting_history change_kind = approved, áp dụng giá trị, tăng version, ghi kiểm toán
+         *     config_change, ghi mốc setting_change (QT-S9), phát setting.changed; đổi lớp primary phát thêm
+         *     audit.ledger_primary_changed.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SettingDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description Đã phê duyệt và áp dụng */
+                200: {
+                    headers: {
+                        /** @description version mới của khoá, dạng "<version>". */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["SystemSetting"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["SettingConflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/{key}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lãnh đạo đơn vị từ chối đề nghị thay đổi cấu hình đang chờ
+         * @description Task T4.C2 (đề xuất của tài liệu, docs/04 QT-S6–QT-S9). Vai trò unit_leader; người đề nghị không tự từ chối
+         *     (403 PUBLISH_SELF_APPROVAL_FORBIDDEN). Bắt buộc decision_note (lý do, tối thiểu 10 ký tự). Ghi dòng
+         *     system_setting_history change_kind = rejected, giá trị và version không đổi, ghi kiểm toán config_change,
+         *     ghi mốc setting_change. Không phát setting.changed.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SettingDecisionRequest"] & unknown;
+                };
+            };
+            responses: {
+                /** @description Đã từ chối; khoá giữ giá trị hiện hành, không còn pending_change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["SystemSetting"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["SettingConflict"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4204,11 +4387,24 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Khiếu nại lần hai khi không đồng ý kết quả */
+        /**
+         * Khiếu nại lần hai khi không đồng ý kết quả
+         * @description Chỉ trên khiếu nại lần một (appeal_round = 1) đã có văn bản trả lời cuối cùng (status answered). Tạo văn
+         *     bản mới appeal_round = 2 cùng hồ sơ và quyết định bị khiếu nại; văn bản lần một chuyển closed. Không đúng
+         *     điều kiện: 400 VALIDATION_FAILED details [{"field":"status","issue":"not_appealable"}]. Gửi quá thời hạn
+         *     (tính từ answered_at, CC-232) vẫn nhận, filed_after_deadline = true (BR-074). Idempotency-Key tuỳ chọn.
+         *     Task T4.C2, ghi lại hiện thực T4.5 (đề xuất của tài liệu).
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+                     *     Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+                     *      */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKeyOptional"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -4216,18 +4412,18 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ComplaintAppealRequest"];
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Đã gửi khiếu nại lần hai, cấp giấy biên nhận mới */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Complaint"];
                         };
                     };
                 };
@@ -5102,7 +5298,7 @@ export interface components {
              *      */
             handling_agency?: {
                 admin_unit?: components["schemas"]["AdminUnitRef"];
-                registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
+                registry_branch?: components["schemas"]["RegistryBranchContact"] | null;
             } | null;
             /** @description Có khi state = rejected. Lý do mẫu và căn cứ pháp lý chốt lúc quyết định; công dân có quyền khiếu nại trong appeal_days (task T2.C3). */
             reject_reason?: {
@@ -5224,7 +5420,16 @@ export interface components {
             version?: number;
         };
         OfficerCaseDetail: components["schemas"]["OfficerCaseSummary"] & {
-            parcel_detail?: components["schemas"]["AdminParcelDetail"];
+            /**
+             * Format: uuid
+             * @description transaction_case.current_certificate_id (shared V005): Giấy chứng nhận đang có lúc
+             *     lập hồ sơ. null khi hồ sơ lập trước V005 hoặc khi lúc lập thửa không có đúng một
+             *     giấy issued (QT-F15a). Luôn có mặt trong phản hồi, kể cả khi null. Thêm ở task
+             *     T4.C0 (đề xuất của tài liệu, báo cáo V3 lần 2 G-20).
+             *
+             */
+            current_certificate_id: string | null;
+            parcel_detail: components["schemas"]["OfficerCaseParcelDetail"];
             parties?: components["schemas"]["CaseParty"][];
             documents?: components["schemas"]["CaseDocument"][];
             article55?: components["schemas"]["VerificationCheck"][];
@@ -5237,12 +5442,31 @@ export interface components {
             leader_approved_by?: components["schemas"]["OfficerRef"];
             blockchain_anchor?: components["schemas"]["AnchorRef"];
             sla?: {
-                step_limit_working_days?: number;
+                /** @description Hạn của bước hiện tại theo ngày làm việc. null khi bước hiện tại không có hạn
+                 *     (ví dụ hồ sơ đã kết thúc, hoặc trạng thái không tính hạn theo BR SLA). Khai
+                 *     nullable ở task T4.C0 (đề xuất của tài liệu, theo hiện thực T3.14).
+                 *      */
+                step_limit_working_days?: number | null;
                 elapsed_working_days?: number;
                 /** Format: int64 */
                 paused_seconds?: number;
                 total_elapsed_days?: number;
             };
+        };
+        /** @description Thửa của hồ sơ trong GET /admin/cases/{id} (task T4.C0, đề xuất của tài liệu, báo cáo V3
+         *     lần 2 G-17). transaction-service dựng từ gRPC LandParcelService.GetParcel (Parcel và
+         *     certificates). Khác AdminParcelDetail ở chỗ certificates và address_resolution_status
+         *     bắt buộc: A-03 cảnh báo "Thửa có nhiều Giấy chứng nhận đang hiệu lực" khi
+         *     current_certificate_id null mà certificates có từ hai giấy status issued (QT-F15a), và
+         *     hiện địa chỉ cũ cần đối chiếu theo address_resolution_status. Không bắt buộc owners,
+         *     case_history, admin_unit_candidates: cán bộ xem các phần đó ở GET /admin/parcels/{id}.
+         *      */
+        OfficerCaseParcelDetail: components["schemas"]["AdminParcelDetail"] & {
+            /** @description Mọi Giấy chứng nhận của thửa theo GetParcelResponse.certificates, gồm cả giấy đã
+             *     thay thế hoặc thu hồi; lọc theo status ở giao diện. Mỗi phần tử tối thiểu có id,
+             *     certificate_no, issued_date, status. Mảng rỗng khi thửa chưa có giấy trên sàn.
+             *      */
+            certificates: (components["schemas"]["Certificate"] & Record<string, never>)[];
         };
         CaseAssignment: {
             /** Format: uuid */
@@ -5584,6 +5808,12 @@ export interface components {
             is_mine?: boolean;
             payer_name?: string;
             status?: components["schemas"]["FeeStatus"];
+            /** @description fee_item.waive_reason. Có giá trị khi status = waived (CSDL bắt buộc,
+             *     chk_fee_waived), null với trạng thái khác. Nguyên văn lý do trên thông báo thuế, hoặc
+             *     câu mặc định của QT-F27 cho khoản 0 đồng. Giao diện hiển thị trường này, không tự
+             *     dựng câu. Thêm ở task T4.C0 (đề xuất của tài liệu, báo cáo V3 lần 2).
+             *      */
+            waive_reason?: string | null;
             /** Format: date-time */
             due_at?: string | null;
             /** Format: date-time */
@@ -5932,17 +6162,86 @@ export interface components {
                 responded_by_unit?: string;
                 /** Format: date-time */
                 responded_at?: string;
+                /** @description CẦN CHỐT T4.5-COMPLAINT-DOCUMENT-URL — đường tải qua document-service chưa có; null. */
                 document_url?: string | null;
             }[];
             version?: number;
+            /** @description Nội dung văn bản. Thêm ở task T4.C2 (ghi lại hiện thực T4.5). */
+            content?: string;
+            /** Format: uuid */
+            case_id?: string | null;
+            /**
+             * Format: date-time
+             * @description Hạn khiếu nại của quyết định bị khiếu nại (lần một tính từ quyết định từ chối, lần hai từ answered_at).
+             */
+            appeal_deadline_at?: string | null;
+            /** @description true khi văn bản khiếu nại gửi sau appeal_deadline_at (BR-074: vẫn nhận, ghi rõ quá thời hiệu, chuyển bộ
+             *     phận xem xét). Suy từ submitted_at và appeal_deadline_at, không lưu cột. Thêm ở task T4.C2 (đề xuất).
+             *      */
+            filed_after_deadline?: boolean;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** @description Chỉ có ở phản hồi phía cán bộ (/admin/complaints/**). true với tố cáo (QT-K3). */
+            is_identity_protected?: boolean;
+            /** @description Chỉ phía cán bộ. true khi văn bản được bảo vệ danh tính và người gọi không có complaint.view_protected. */
+            identity_hidden?: boolean;
+            /**
+             * Format: uuid
+             * @description Chỉ phía cán bộ; null khi identity_hidden. Mỗi lần trả giá trị của văn bản được bảo vệ ghi kiểm toán data_access.
+             */
+            reporter_citizen_id?: string | null;
+            /**
+             * Format: uuid
+             * @description Chỉ phía cán bộ.
+             */
+            assigned_officer_id?: string | null;
+            /** @description Chỉ phía cán bộ. Đang chờ trả lời (submitted, processing) và đã quá due_at. */
+            overdue?: boolean;
         };
+        ComplaintAppealRequest: {
+            /** @description Vắng thì "Khiếu nại lần hai: " cộng tiêu đề văn bản lần một. */
+            title?: string;
+            content: string;
+            /** @constant */
+            declaration_confirmed: true;
+        };
+        ComplaintAssignRequest: {
+            assigned_unit: string;
+            /** Format: uuid */
+            assigned_officer_id?: string | null;
+            note?: string | null;
+        };
+        ComplaintResponseRequest: {
+            content: string;
+            /** @description Bắt buộc, không rỗng (chk_response_legal_basis). */
+            legal_basis: string;
+            /**
+             * @description chk_response_conclusion.
+             * @enum {string}
+             */
+            conclusion: "upheld" | "partially_accepted" | "accepted" | "transferred" | "not_eligible";
+            response_no?: string | null;
+            /** @description Khoá tệp văn bản đã ký trong kho tài liệu. */
+            document_key?: string | null;
+            /** @description Vắng thì lấy assigned_unit của văn bản. */
+            responded_by_unit?: string | null;
+            /** @default true */
+            is_final: boolean;
+        };
+        /**
+         * @description group_code của system_setting (chk_setting_group).
+         * @enum {string}
+         */
+        SettingGroupCode: "sla" | "control_threshold" | "automation" | "admin_catalog" | "land_price" | "template" | "notification" | "security";
         SystemSetting: {
             key?: string;
             value?: unknown;
-            /** @enum {string} */
-            value_type?: "integer" | "decimal" | "boolean" | "string" | "array" | "object";
-            /** @enum {string} */
-            group_code?: "sla" | "control_threshold" | "automation" | "admin_catalog" | "land_price" | "template" | "notification" | "security";
+            /**
+             * @description chk_setting_value_type. enum là chuỗi thuộc miền giá trị đóng (ledger_primary_network, ledger_secondary_network); thêm vào hợp đồng ở task T4.C2, CSDL đã có từ T0.
+             * @enum {string}
+             */
+            value_type?: "integer" | "decimal" | "boolean" | "string" | "array" | "object" | "enum";
+            group_code?: components["schemas"]["SettingGroupCode"];
             name?: string;
             description?: string | null;
             unit?: string | null;
@@ -5951,9 +6250,72 @@ export interface components {
             requires_leader_approval?: boolean;
             /** @description false với khoá không cho sửa qua API, ví dụ case_code_province_prefix. Không có khoá nào bật tắt việc ghi mốc lên sổ cái. */
             is_editable?: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Thời điểm áp dụng của giá trị hiện hành (dòng applied hoặc approved mới nhất); null khi chưa có dòng lịch sử nào hoặc dòng mới nhất là đề nghị.
+             */
             effective_from?: string | null;
             version?: number;
+            /** @description Đề nghị đang chờ lãnh đạo duyệt (QT-S3, QT-S7); null hoặc vắng khi không có. Giao diện không hiển thị giá trị đề nghị như đã áp dụng. Thêm ở task T4.C2 (đề xuất). */
+            pending_change?: components["schemas"]["SettingPendingChange"] | null;
+        };
+        SettingPendingChange: {
+            /**
+             * Format: uuid
+             * @description system_setting_history.id của dòng proposed; gửi lại ở approve, reject.
+             */
+            proposal_id: string;
+            new_value: unknown;
+            change_note?: string | null;
+            /** Format: uuid */
+            proposed_by_officer_id?: string | null;
+            proposed_by_label?: string;
+            /** Format: date-time */
+            proposed_at: string;
+        };
+        SettingDecisionRequest: {
+            /**
+             * Format: uuid
+             * @description Phải là đề nghị đang chờ của khoá; không còn chờ thì 409 CONFLICT_STALE_VERSION.
+             */
+            proposal_id: string;
+            /** @description Ghi chú phê duyệt (tuỳ chọn) hoặc lý do từ chối (bắt buộc ở reject). system_setting_history.decision_note. */
+            decision_note?: string;
+        };
+        /** @description Một dòng system_setting_history (task T4.C2, đề xuất; ghi lại hiện thực T4.5 cộng change_kind). */
+        SystemSettingHistoryEntry: {
+            /** Format: uuid */
+            id?: string;
+            setting_key?: string;
+            /**
+             * @description chk_ssh_change_kind (transaction V012).
+             * @enum {string}
+             */
+            change_kind?: "applied" | "proposed" | "approved" | "rejected";
+            /** Format: uuid */
+            proposal_id?: string | null;
+            old_value?: unknown;
+            new_value?: unknown;
+            change_note?: string | null;
+            decision_note?: string | null;
+            /** Format: uuid */
+            changed_by_officer_id?: string | null;
+            changed_by_label?: string;
+            /** Format: uuid */
+            approved_by_officer_id?: string | null;
+            /** Format: uuid */
+            rejected_by_officer_id?: string | null;
+            /**
+             * Format: date-time
+             * @description null với proposed và rejected (không có giá trị nào được áp dụng).
+             */
+            effective_from?: string | null;
+            /** @description true khi dòng là đề nghị đang chờ (QT-S7). */
+            pending?: boolean;
+            /** Format: uuid */
+            audit_log_id?: string | null;
+            /** Format: date-time */
+            created_at?: string;
         };
         CitizenCaseListMeta: components["schemas"]["PageMeta"] & {
             /** @description Khoá là giá trị case_state; trạng thái không có hồ sơ có thể vắng mặt (hiểu là 0). */
@@ -5969,6 +6331,10 @@ export interface components {
             file_name?: string | null;
             /** Format: date-time */
             signed_at?: string | null;
+        };
+        RegistryBranchContact: components["schemas"]["RegistryBranchRef"] & {
+            address?: string | null;
+            phone?: string | null;
         };
         CaseProcedure: {
             case_type: components["schemas"]["CaseType"];
@@ -6348,12 +6714,22 @@ export interface components {
             planning_status?: string | null;
             planning_affected_area_m2?: number | null;
             reference_price?: components["schemas"]["ReferencePrice"];
+            /** @description Hồ sơ đang mở trên thửa, null khi không có (QT-P7, task T4.C0, đề xuất của tài liệu).
+             *     GET /me/parcels và GET /me/parcels/{parcel_code} (land-parcel-service) lấy từ bản chiếu
+             *     land_parcel.parcel_open_case do SetParcelCaseHold ghi; thửa có nhiều hồ sơ mở thì trả hồ
+             *     sơ có held_at mới nhất. land-parcel-service chỉ có case_id, case_code: không trả state,
+             *     step_no, citizen_action_required; giao diện xem trạng thái ở GET /cases/{id}.
+             *     Trong CitizenCaseDetail.parcel (transaction-service), open_case vắng hoặc null.
+             *      */
             open_case?: {
                 /** Format: uuid */
-                case_id?: string;
-                case_code?: string;
+                case_id: string;
+                case_code: string;
+                /** @description Không do land-parcel-service trả (QT-P7). */
                 state?: components["schemas"]["CaseState"];
+                /** @description Không do land-parcel-service trả (QT-P7). */
                 step_no?: number;
+                /** @description Không do land-parcel-service trả (QT-P7). */
                 citizen_action_required?: boolean;
             } | null;
             sync_status: components["schemas"]["ParcelSyncStatus"];
@@ -6390,12 +6766,19 @@ export interface components {
             ocr_confidence?: number | null;
             review_status?: components["schemas"]["DocumentReviewStatus"];
             review_note?: string | null;
-            /** @description Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client */
-            download_url?: string;
+            /** @description Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client. null khi giấy tờ đã tiêu huỷ (destroyed_at khác null; task T4.C1, đề xuất, QT-RT11). */
+            download_url?: string | null;
             /** Format: date-time */
             download_url_expires_at?: string;
             /** Format: date-time */
             uploaded_at?: string;
+            /**
+             * Format: date-time
+             * @description Thêm ở task T4.C1 (đề xuất; document V007). Tệp đã tiêu huỷ theo quyết định ở retention_due_item: dòng
+             *     giữ lại làm dấu vết, download_url null, mọi đường tải hoặc thao tác trên tệp trả 410 DOCUMENT_DESTROYED.
+             *
+             */
+            destroyed_at?: string | null;
             version?: number;
         };
         RegistryBranchRef: {
@@ -6561,13 +6944,17 @@ export interface components {
         };
     };
     responses: {
-        /** @description 409 LEDGER_CUTOVER_NOT_READY — yêu cầu đổi lớp sổ cái primary
+        /** @description 409, một trong hai mã. LEDGER_CUTOVER_NOT_READY — yêu cầu đổi lớp sổ cái primary
          *     (ledger_primary_network) không đạt điều kiện cutover: lớp đích chưa
          *     healthy, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối (ndachain ở
-         *     role = null). Client hiện trạng thái từng lớp từ
-         *     GET /admin/ledger/status; không thử lại tự động.
+         *     role = null), hoặc không đọc được trạng thái lớp (details[].issue: same_as_secondary,
+         *     same_as_primary, target_not_connected, ledger_status_unavailable, target_not_healthy,
+         *     target_has_pending_records). Client hiện trạng thái từng lớp từ
+         *     GET /admin/ledger/status; không thử lại tự động. CONFLICT_STALE_VERSION — If-Match
+         *     không bằng version hiện tại của khoá, hoặc (approve, reject) proposal_id không còn là
+         *     đề nghị đang chờ (details [{"field":"proposal_id","issue":"not_pending"}]); đọc lại rồi gửi lại.
          *      */
-        LedgerCutoverNotReady: {
+        SettingConflict: {
             headers: {
                 [name: string]: unknown;
             };

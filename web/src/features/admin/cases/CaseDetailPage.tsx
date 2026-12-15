@@ -18,7 +18,7 @@ import { ConfirmUnitDialog, SuspendDialog } from "./CaseDialogs";
 import { ReceiveButton } from "./ReceiveButton";
 import { CompleteRegistrationDialog, StartRegistrationDialog } from "./RegistrationDialogs";
 import { registrationActionOf, registrationBlocker } from "./registration";
-import { daysText } from "./caseFinance";
+import { daysText, responsibleOfficer } from "./caseFinance";
 import { DocumentsSection, HistorySection, ParcelHistory, ParcelSection, PartiesSection, PriceSection, RestrictionsNote } from "./CaseSections";
 import { slaLabel, useCaseDetail, useVerification, type OfficerCaseDetail } from "./queries";
 
@@ -89,6 +89,7 @@ function RegistrationAction({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: O
 }
 
 function Sidebar({ d, onOpen, onDone }: { d: OfficerCaseDetail; onOpen: (o: Open) => void; onDone: (o: DecisionOutcome) => void }) {
+  const officer = responsibleOfficer(d.assignment?.officer ?? d.assigned_officer, d.history);
   const can = useCan();
   const decidable = DECIDABLE.includes(d.state ?? "");
   const lowPrice = (d.risk_flags ?? []).find((f) => f.flag_code === "low_price" && f.status === "open");
@@ -134,8 +135,8 @@ function Sidebar({ d, onOpen, onDone }: { d: OfficerCaseDetail; onOpen: (o: Open
       </Panel>
       <Panel title="Cán bộ phụ trách" id="a-cd-officer" mock={false}>
         <div className="a-pad">
-          <p className="a-party__name">{d.assignment?.officer?.full_name ?? d.assigned_officer?.full_name ?? "Chưa phân công"}</p>
-          <p className="a-sub">{d.assignment?.officer?.unit_name ?? d.assigned_officer?.unit_name ?? ""}</p>
+          <p className="a-party__name">{officer?.name ?? "Chưa phân công"}</p>
+          <p className="a-sub">{officer?.unit ?? ""}{officer?.fromHistory ? " · theo nhật ký xử lý" : ""}</p>
           {d.assignment?.officer_open_case_count !== undefined ? (
             <p className="a-hint tn">
               Đang giữ {formatInt(d.assignment.officer_open_case_count)} hồ sơ, trong đó {formatInt(d.assignment.officer_breached_case_count)} quá hạn.

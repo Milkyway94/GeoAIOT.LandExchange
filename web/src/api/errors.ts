@@ -78,6 +78,8 @@ export const ERROR_DISPLAY_TEXT: Readonly<Record<string, string>> = {
   PRICE_REFERENCE_UNAVAILABLE: "Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này.",
   AUTH_SIGNATURE_REQUIRED: "Thao tác này cần chữ ký số cá nhân.",
   AUTH_SIGNATURE_INVALID: "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.",
+  // QT-RT11 (T4.C1): giấy tờ đã tiêu huỷ theo quyết định thời hạn lưu trữ trả 410; hiện thông báo, không thử lại.
+  DOCUMENT_DESTROYED: "Giấy tờ này đã được tiêu huỷ theo quyết định của cơ quan, không còn tải được.",
   SIGNER_CERTIFICATE_NOT_REGISTERED: "Chưa có chứng thư số cá nhân dùng được để ký. Vui lòng đăng ký chứng thư số rồi thử lại.",
 };
 

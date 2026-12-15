@@ -1288,10 +1288,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách yêu cầu, lọc theo loại, trạng thái, hạn */
+        /**
+         * Danh sách yêu cầu, lọc theo loại, trạng thái, hạn
+         * @description unit_leader (privacy.request.list) thấy yêu cầu trong phạm vi; cán bộ chỉ có privacy.request.handle
+         *     thấy đúng yêu cầu giao cho mình (QT-PR11). system_admin không có quyền này (AC-008a, ràng buộc 9).
+         *     Bộ lọc thêm ở task T4.C0 (đề xuất của tài liệu).
+         *
+         */
         get: {
             parameters: {
                 query?: {
+                    request_type?: components["schemas"]["PrivacyRequestType"][];
+                    status?: components["schemas"]["PrivacyRequestStatus"][];
+                    /** @description true chỉ lấy yêu cầu đã quá due_at mà chưa trả lời; false chỉ lấy yêu cầu chưa quá hạn. */
+                    is_overdue?: boolean;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -1381,7 +1391,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION. */
+                    "If-Match"?: string;
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -1389,7 +1402,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["PrivacyRequestAssign"];
                 };
             };
             responses: {
@@ -1400,7 +1413,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["PrivacyRequest"];
                         };
                     };
                 };
@@ -1408,6 +1421,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1435,7 +1449,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION. */
+                    "If-Match"?: string;
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -1443,7 +1460,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["PrivacyRequestRefuse"];
                 };
             };
             responses: {
@@ -1454,7 +1471,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["PrivacyRequest"];
                         };
                     };
                 };
@@ -1462,6 +1479,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1484,7 +1502,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION. */
+                    "If-Match"?: string;
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -1492,7 +1513,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["PrivacyRequestRespond"];
                 };
             };
             responses: {
@@ -1503,7 +1524,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["PrivacyRequest"];
                         };
                     };
                 };
@@ -1511,6 +1532,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -2743,7 +2765,24 @@ export interface components {
             status?: components["schemas"]["PrivacyRequestStatus"];
             subject_scope?: string;
             request_text?: string;
+            /**
+             * Format: uuid
+             * @description data_subject_request.related_case_id (T4.C0).
+             */
+            related_case_id?: string | null;
+            /** @description Mã hồ sơ của related_case_id, identity-service lấy bằng gRPC CaseAccessService.GetCaseAccessContext
+             *     lúc đọc (không lưu cột). Không gọi được transaction-service thì null, related_case_id vẫn có (QT-PR14).
+             *      */
             related_case_code?: string | null;
+            /** @description Họ tên chủ thể dữ liệu (citizen.full_name, hoặc tên tổ chức). Chỉ trả ở /admin/privacy-requests**
+             *     cho người có privacy.request.list hoặc privacy.request.handle; mỗi lần xem ghi audit_log mức bản ghi
+             *     (QT-PR8). Thêm ở T4.C0 cho A-17 (đề xuất).
+             *      */
+            subject_full_name?: string | null;
+            /** @description Số định danh đã che theo mẫu duy nhất docs/09 mục 9.4 (ví dụ 0920•••••417); tổ chức thì mã số thuế
+             *     đã che. Không bao giờ trả số đầy đủ. Thêm ở T4.C0 (đề xuất).
+             *      */
+            subject_national_id_masked?: string | null;
             /** Format: date-time */
             received_at?: string;
             /**
@@ -2921,6 +2960,30 @@ export interface components {
             revoked_at?: string | null;
             version?: number;
         };
+        /** @description Thân POST /admin/privacy-requests/{id}/assign (task T4.C0, đề xuất). Ghi data_subject_request.assigned_officer_id, assigned_by_officer_id, assigned_at; dòng data_subject_request_action assigned hoặc reassigned. */
+        PrivacyRequestAssign: {
+            /**
+             * Format: uuid
+             * @description Cán bộ có privacy.request.handle trong phạm vi của yêu cầu; không thoả trả 422 details assigned_officer_id.
+             */
+            assigned_officer_id: string;
+            note?: string | null;
+        };
+        /** @description Thân POST /admin/privacy-requests/{id}/respond (task T4.C0, đề xuất). Chuyển status sang answered; ghi mốc privacy_request_decision (QT-PR12). */
+        PrivacyRequestRespond: {
+            response_text: string;
+            /** @description Khoá tệp văn bản trả lời (document-service), soạn từ mẫu ở A-15. */
+            response_document_key?: string | null;
+        };
+        /** @description Thân POST /admin/privacy-requests/{id}/refuse (task T4.C0, đề xuất). Chỉ request_type = deletion;
+         *     loại khác trả 422 PRIVACY_REQUEST_INVALID_TRANSITION, details issue refuse_only_deletion (T4.C1). Chuyển status sang refused; ghi mốc privacy_request_decision.
+         *     refusal_legal_basis là căn cứ pháp lý nguyên văn tới khi có danh mục căn cứ theo mẫu (CC-223).
+         *      */
+        PrivacyRequestRefuse: {
+            refusal_legal_basis: string;
+            response_text: string;
+            response_document_key?: string | null;
+        };
         /** @description Thân POST /me/privacy-requests (docs/04 mục 3.21, task T2.C3). */
         PrivacyRequestCreate: {
             request_type: components["schemas"]["PrivacyRequestType"];
@@ -2931,7 +2994,15 @@ export interface components {
              */
             subject_scope: string;
             request_text: string;
-            related_case_code?: string | null;
+            /**
+             * Format: uuid
+             * @description Hồ sơ liên quan (shared.transaction_case.id), thay related_case_code ở task T4.C0 vì CSDL chỉ có
+             *     related_case_id (đề xuất; PHÁ TƯƠNG THÍCH với thân cũ). identity-service kiểm bằng gRPC
+             *     CaseAccessService.GetCaseAccessContext: hồ sơ phải có và công dân là người lập hoặc một bên;
+             *     không thoả trả 422 PRIVACY_REQUEST_INVALID_TRANSITION, details field related_case_id, issue related_case_not_accessible (QT-PR14, T4.C1).
+             *
+             */
+            related_case_id?: string | null;
         };
         /** @description Một phiên đăng nhập của công dân ở realm công dân của Keycloak (task T2.C3, đề xuất; docs/07 mục 2,
          *     bảng endpoint còn thiếu mục 7). Sàn không có bảng phiên công dân (CC-155): identity-service đọc phiên

@@ -251,7 +251,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tạo bản nháp tin */
+        /**
+         * Tạo bản nháp tin
+         * @description Không có article_id: tạo tin mới (news_article) cùng phiên bản 1. Có article_id: tạo bản nháp phiên
+         *     bản mới của tin đã có (QT-NW4). Phản hồi: NewsItem của bản nháp, id = news_article.id (QT-NW9).
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -261,7 +266,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["NewsDraftWrite"];
                 };
             };
             responses: {
@@ -320,7 +325,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["NewsItem"];
+                    "application/json": components["schemas"]["NewsDraftWrite"];
                 };
             };
             responses: {
@@ -381,7 +386,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["NewsItem"];
                         };
                     };
                 };
@@ -423,7 +428,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["WithdrawRequest"];
+                    "application/json": components["schemas"]["NewsWithdrawRequest"];
                 };
             };
             responses: {
@@ -434,7 +439,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["NewsItem"];
                         };
                     };
                 };
@@ -458,7 +463,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách biểu mẫu và mẫu thông báo, kèm phiên bản đang phát hành */
+        /**
+         * Danh sách mẫu thông báo, kèm phiên bản đang phát hành
+         * @description Từ task T4.C1 (đề xuất, CC-152): chỉ mẫu thông báo; biểu mẫu hành chính ở GET /admin/document-templates.
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -492,8 +501,9 @@ export interface paths {
          * Tạo phần đầu một mẫu thông báo mới
          * @description Task T2.C3 (báo cáo T2.4b), đề xuất của tài liệu. Tạo một dòng notification_template ở trạng thái
          *     draft, chưa có phiên bản; nội dung soạn qua POST /admin/templates/{code}/drafts. Chỉ cho mẫu
-         *     thông báo (kind notification_template); biểu mẫu hành chính chưa có nơi phục vụ (CC-152). Mã
-         *     quyền template.draft. Trùng code trả 409 CONFLICT_DUPLICATE.
+         *     thông báo (kind notification_template); biểu mẫu hành chính tạo ở POST /admin/document-templates
+         *     của document-service (task T4.C1, đề xuất; CC-152). Mã quyền template.draft. Trùng code trả 409
+         *     CONFLICT_DUPLICATE.
          *
          */
         post: {
@@ -979,8 +989,6 @@ export interface components {
          * @enum {string}
          */
         NewsCategory: "policy" | "guide" | "announcement" | "price_notice";
-        /** @enum {string} */
-        PublishableContentStatus: "draft" | "published" | "withdrawn";
         /** @description Một biểu mẫu hoặc mẫu thông báo. Soạn (template.draft) và phát hành
          *     (template.publish) là hai quyền và hai endpoint khác nhau; người soạn
          *     không tự phát hành được (AC-006).
@@ -990,8 +998,10 @@ export interface components {
             name?: string;
             /**
              * @description notification_template ở bảng notification_template của notification-service (task
-             *     T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
-             *     phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+             *     T2.C2, docs/03 mục 10.27). Từ task T4.C1 (đề xuất, CC-152 còn mở) /admin/templates chỉ
+             *     trả mẫu thông báo, luôn notification_template; biểu mẫu hành chính (administrative_form)
+             *     phục vụ ở /admin/document-templates của document-service. Giá trị giữ trong enum để
+             *     không phá tương thích.
              *
              * @enum {string}
              */
@@ -1169,6 +1179,16 @@ export interface components {
             withdrawn_by?: components["schemas"]["OfficerRef"] | null;
             /** @description Số phiên bản đang trả (published_version_no hoặc version_no được yêu cầu) */
             version_no?: number | null;
+            /** @description Chỉ ở /admin/news**: news_article.status (trạng thái của tin), khác status là trạng thái của phiên
+             *     bản đang trả. Thêm ở task T4.C0 (đề xuất).
+             *      */
+            article_status?: components["schemas"]["PublishableContentStatus"];
+            /** @description Chỉ ở /admin/news**: news_article.published_version_no. Thêm ở T4.C0 (đề xuất). */
+            published_version_no?: number | null;
+            /** @description news_article.is_pinned. Thêm ở T4.C0 (đề xuất). */
+            is_pinned?: boolean;
+            /** @description Chỉ ở /admin/news**: news_article_version.attachment_keys. Thêm ở T4.C0 (đề xuất). */
+            attachment_keys?: string[];
             /**
              * Format: date
              * @description Ngày hiệu lực của văn bản (C-16 "Hiệu lực từ"), khác ngày phát hành. CẦN CHỐT:
@@ -1194,6 +1214,37 @@ export interface components {
                 withdrawn_at?: string | null;
             }[] | null;
             version?: number;
+        };
+        /** @description Thân POST /admin/news/drafts và PATCH /admin/news/drafts/{id} (task T4.C0, đề xuất, theo hiện thực T4.4).
+         *     Trường lạ trả 400. PATCH chỉ sửa bản nháp (status draft) của chính phiên bản nháp hiện tại; không đổi
+         *     article_id. Mọi tên trường lấy từ news_article, news_article_version.
+         *      */
+        NewsDraftWrite: {
+            /**
+             * Format: uuid
+             * @description Chỉ ở POST. Có thì tạo phiên bản nháp mới của tin đã có (QT-NW4); vắng thì tạo tin mới.
+             */
+            article_id?: string | null;
+            /** @description Vắng thì service sinh từ title. Không đổi được sau khi tin đã phát hành lần đầu. */
+            slug?: string | null;
+            category: components["schemas"]["NewsCategory"];
+            title: string;
+            summary: string;
+            /** @description Định dạng: CC-134. */
+            body: string;
+            /** @description news_article_version.is_pinned của bản nháp; vắng thì giữ giá trị của phiên bản trước (mặc định false). Chỉ có hiệu lực trên trang công khai khi phiên bản được phát hành (QT-NW13, task T4.C2, đề xuất). */
+            is_pinned?: boolean;
+            /** @description Khoá tệp đính kèm (document-service) của phiên bản; vắng thì rỗng. */
+            attachment_keys?: string[];
+        };
+        /** @description Thân POST /admin/news/{id}/withdraw (T4.C0, đề xuất). reason ghi news_article_version.withdraw_reason.
+         *     A-21 đòi chọn lý do từ danh mục: chưa có danh mục (CC-224); tới khi chốt, reason là chữ tự do bắt
+         *     buộc và reason_code luôn vắng.
+         *      */
+        NewsWithdrawRequest: {
+            reason: string;
+            /** @description Mã lý do theo danh mục khi CC-224 được chốt. Hiện service trả 400 nếu có giá trị. */
+            reason_code?: string | null;
         };
         NewsListMeta: components["schemas"]["PageMeta"] & {
             /** @description Đề xuất (task T1.C6). Số tin đang phát hành theo từng giá trị news_category,
@@ -1239,6 +1290,11 @@ export interface components {
                 reason?: string;
             };
         };
+        /**
+         * @description Trạng thái nội dung soạn và phát hành (tin tức, mẫu thông báo, biểu mẫu hành chính). Chuyển từ notification-service ở task T4.C1 vì hai service dùng.
+         * @enum {string}
+         */
+        PublishableContentStatus: "draft" | "published" | "withdrawn";
         /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
          *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
          *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
