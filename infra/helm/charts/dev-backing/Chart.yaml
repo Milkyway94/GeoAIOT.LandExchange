@@ -1,0 +1,6 @@
+apiVersion: v2
+name: dev-backing
+description: Tầng dữ liệu một bản mỗi thành phần cho môi trường dev (giống infra/compose). Cấm ở staging, prod - ở đó dùng operator ghim phiên bản (infra/argocd).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

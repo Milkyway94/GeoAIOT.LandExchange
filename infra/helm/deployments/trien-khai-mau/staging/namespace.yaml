@@ -1,0 +1,16 @@
+zone: all
+# Tầng dữ liệu staging do operator dựng (infra/argocd/bootstrap/data-operators.yaml). Tên Service thật của từng thành phần
+# phụ thuộc tài nguyên cụm (CR) chưa viết. CẦN CHỐT: T4.8-DATA-TIER — đích dưới đây là tên dự kiến, đổi khi dựng CR.
+aliases:
+  postgres: gddd-pg-pooler.gddd-mau-staging.svc.cluster.local
+  kafka: gddd-kafka-kafka-bootstrap.gddd-mau-staging.svc.cluster.local
+  redis: gddd-redis.gddd-mau-staging.svc.cluster.local
+  rabbitmq: gddd-rabbitmq.gddd-mau-staging.svc.cluster.local
+  minio: gddd-minio.gddd-mau-staging.svc.cluster.local
+  clickhouse: gddd-clickhouse.gddd-mau-staging.svc.cluster.local
+  elasticsearch: gddd-es-http.gddd-mau-staging.svc.cluster.local
+  mailpit: gddd-mailpit.gddd-mau-staging.svc.cluster.local
+networkPolicy:
+  enabled: true
+  # CẦN CHỐT: T4.8-INGRESS-CLASS.
+  ingressControllerNamespace: ingress-nginx

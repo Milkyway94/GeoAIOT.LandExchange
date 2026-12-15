@@ -1,0 +1,132 @@
+# Giả lập hệ thống ngoài (infra/mocks, task T4.8). Một chart, mỗi giả lập một bản phát hành, chọn bằng mockName.
+# DỮ LIỆU GIẢ LẬP, không gọi hệ thống thật. Cấm dựng ở prod (gddd-lib.guard, isMock).
+# Biến môi trường theo infra/compose/docker-compose.yml và .env.example; bí mật (token, khoá ký webhook) qua secretEnv.
+global: {}
+isMock: true
+# vneid | ilis | ca | tsa | treasury | payment-gateway | tax | notary | sms | zalo
+mockName: ""
+zone: internal
+image:
+  tag: ""
+  digest: ""
+replicaCount: 1
+autoscaling:
+  enabled: false
+resources: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+ports:
+  - { name: http, port: 8080 }
+probes:
+  liveness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+  readiness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 5
+# Kịch bản lỗi của giả lập (normal, timeout, 5xx, dữ liệu lệch... theo README của từng giả lập).
+scenario: normal
+# Lưu trạng thái (cây chứng thư CA, TSA) qua khởi động lại; tắt thì mỗi lần khởi động sinh gốc mới.
+persistence:
+  enabled: false
+  size: 64Mi
+  storageClassName: ""
+# Giá trị riêng của từng giả lập; bản triển khai đè bằng mockConfig.
+mockConfig:
+  # ilis: thêm các thửa ILIS-GL-DEV-* đối chiếu với dữ liệu giả lập dev (chỉ dev).
+  ilisDevSeed: "false"
+  # treasury: tài khoản mở sẵn, khớp transaction-service finance.*. Số tài khoản GIẢ LẬP. CẦN CHỐT: CC-15.
+  treasuryPresetAccounts: ""
+  # sms: brandname giả lập.
+  smsBrandname: ""
+  # vneid: issuer trình duyệt thấy (Ingress riêng của giả lập, chỉ dev/staging).
+  vneidIssuerHost: ""
+  vneidClientId: ""
+ingress:
+  className: ""
+  annotations: {}
+  tlsSecretName: ""
+catalog:
+  vneid:
+    ingress: true
+    secretEnv:
+      - { name: VNEID_MOCK_CLIENT_SECRET, key: client-secret }
+    env:
+      VNEID_MOCK_ISSUER: "{{ .Values.global.domains.scheme }}://{{ .Values.mockConfig.vneidIssuerHost }}"
+      VNEID_MOCK_REDIRECT_PREFIXES: '{{ include "gddd-lib.publicOrigin" . }}/realms/citizens/broker/vneid/'
+      VNEID_MOCK_CLIENT_ID: "{{ .Values.mockConfig.vneidClientId }}"
+      VNEID_MOCK_SCENARIO: "{{ .Values.scenario }}"
+      VNEID_MOCK_TIMEOUT_DELAY: 35s
+      VNEID_MOCK_SLOW_DELAY: 1500ms
+  ilis:
+    secretEnv:
+      - { name: ILIS_MOCK_TOKEN, key: token }
+      - { name: ILIS_MOCK_WEBHOOK_TOKEN, key: webhook-token }
+    env:
+      ILIS_MOCK_SCENARIO: "{{ .Values.scenario }}"
+      ILIS_MOCK_TIMEOUT_DELAY: 35s
+      ILIS_MOCK_SLOW_DELAY: 1500ms
+      ILIS_MOCK_FLAKY_FAIL_COUNT: "2"
+      ILIS_MOCK_WRITEBACK_ENABLED: "true"
+      ILIS_MOCK_DEV_SEED: "{{ .Values.mockConfig.ilisDevSeed }}"
+      ILIS_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/ilis
+  ca:
+    stateDir: true
+    secretEnv:
+      - { name: CA_MOCK_TOKEN, key: token }
+    env:
+      CA_MOCK_PUBLIC_URL: http://ca-mock:8080
+      CA_MOCK_SCENARIO: "{{ .Values.scenario }}"
+      CA_MOCK_SIGN_CONFIRM_DELAY: 1s
+      CA_MOCK_TIMEOUT_DELAY: 20s
+      CA_MOCK_STATE_FILE: /data/ca-state.json
+  tsa:
+    stateDir: true
+    env:
+      TSA_MOCK_SCENARIO: "{{ .Values.scenario }}"
+      TSA_MOCK_CA_CERT_FILE: /data/root.pem
+      TSA_MOCK_CA_KEY_FILE: /data/root.key
+      TSA_MOCK_TSA_CERT_FILE: /data/tsa.pem
+      TSA_MOCK_TSA_KEY_FILE: /data/tsa.key
+  treasury:
+    secretEnv:
+      - { name: TREASURY_MOCK_TOKEN, key: token }
+      - { name: TREASURY_MOCK_WEBHOOK_SECRET, key: webhook-secret }
+    env:
+      TREASURY_MOCK_SCENARIO: "{{ .Values.scenario }}"
+      TREASURY_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/treasury
+      TREASURY_MOCK_PRESET_ACCOUNTS: "{{ .Values.mockConfig.treasuryPresetAccounts }}"
+  payment-gateway:
+    secretEnv:
+      - { name: PAYMENT_MOCK_TOKEN, key: token }
+      - { name: PAYMENT_MOCK_REQUEST_SECRET, key: request-secret }
+      - { name: PAYMENT_MOCK_WEBHOOK_SECRET, key: webhook-secret }
+    env:
+      PAYMENT_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/payment-gateway
+  tax:
+    secretEnv:
+      - { name: TAX_MOCK_TOKEN, key: token }
+      - { name: TAX_MOCK_REQUEST_SECRET, key: request-secret }
+    env: {}
+  notary:
+    secretEnv:
+      - { name: NOTARY_MOCK_TOKEN, key: token }
+      - { name: NOTARY_MOCK_REQUEST_SECRET, key: request-secret }
+      - { name: NOTARY_MOCK_WEBHOOK_SECRET, key: webhook-secret }
+    env:
+      NOTARY_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/notary
+  sms:
+    secretEnv:
+      - { name: SMS_MOCK_TOKEN, key: token }
+    env:
+      SMS_MOCK_SCENARIO: "{{ .Values.scenario }}"
+      SMS_MOCK_BRANDNAME: "{{ .Values.mockConfig.smsBrandname }}"
+  zalo:
+    secretEnv:
+      - { name: ZALO_MOCK_ACCESS_TOKEN, key: access-token }
+    env:
+      ZALO_MOCK_SCENARIO: "{{ .Values.scenario }}"

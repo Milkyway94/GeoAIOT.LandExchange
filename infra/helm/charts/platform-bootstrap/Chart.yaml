@@ -1,0 +1,10 @@
+apiVersion: v2
+name: platform-bootstrap
+description: Job khởi tạo tầng dữ liệu theo hợp đồng - topic Kafka, định nghĩa RabbitMQ, bucket MinIO, CSDL ClickHouse (thay các dịch vụ *-init của infra/compose).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: gddd-lib
+    version: 0.1.0
+    repository: file://../../gddd-lib

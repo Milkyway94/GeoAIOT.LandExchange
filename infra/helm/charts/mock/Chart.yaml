@@ -1,0 +1,11 @@
+apiVersion: v2
+name: mock
+description: Một giả lập hệ thống ngoài (infra/mocks) mỗi bản phát hành, chọn bằng mockName; chỉ dev và staging, cấm ở prod.
+type: application
+# Phiên bản chart và appVersion (thẻ ảnh) của riêng workload này: mỗi workload một đường phát hành.
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: gddd-lib
+    version: 0.1.0
+    repository: file://../../gddd-lib

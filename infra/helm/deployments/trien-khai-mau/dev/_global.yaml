@@ -1,0 +1,15 @@
+# trien-khai-mau / dev: dữ liệu sinh tự động, không có dữ liệu thật (docs/02 mục 6.1). Namespace gddd-mau-dev.
+global:
+  environment: dev
+  domains:
+    # CẦN CHỐT: T4.8-DOMAIN — tên miền thật. dev chưa có TLS.
+    scheme: http
+    public: cong-dan.dev.trien-khai-mau.gia-lap.invalid
+    admin: quan-tri.dev.trien-khai-mau.gia-lap.invalid
+  externalSecrets:
+    storeName: gddd-trien-khai-mau-dev
+    keyPrefix: trien-khai-mau/dev
+  postgres:
+    sslModeNpgsql: Disable
+    sslModeLibpq: disable
+replicaCount: 1

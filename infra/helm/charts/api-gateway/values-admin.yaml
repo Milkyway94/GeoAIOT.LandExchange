@@ -1,0 +1,4 @@
+# Bản phát hành cụm quản trị (api-gateway-internal): tuyến apisix-admin.yaml, tên Service gateway-admin.
+cluster: admin
+serviceName: gateway-admin
+zone: internal

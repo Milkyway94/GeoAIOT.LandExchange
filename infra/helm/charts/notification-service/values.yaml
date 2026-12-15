@@ -1,0 +1,79 @@
+# Giá trị mặc định của notification-service (task T4.8). Biến môi trường theo infra/compose/docker-compose.yml (cấu hình hiện hành).
+# Bí mật chỉ qua secretEnv (Secret do ExternalSecret sinh); không giá trị bí mật nào trong tệp này.
+# Giá trị cấp bản triển khai (global.*) đặt ở infra/helm/deployments/<bản triển khai>/; không đặt ở đây.
+global: {}
+zone: internal
+image:
+  repository: gddd/notification-service
+  tag: ""
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS — số bản sao theo môi trường. Tệp giá trị môi trường đặt.
+replicaCount: 1
+autoscaling:
+  enabled: false
+# CẦN CHỐT: T4.8-RESOURCES — yêu cầu và giới hạn tài nguyên.
+resources: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+probes:
+  startup:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 5
+    failureThreshold: 24
+  liveness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+  readiness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+ports:
+  - { name: http, port: 8080 }
+secretEnv:
+  - { name: SVC_PG_PASSWORD, key: pg-password }
+  - { name: RABBITMQ_USER, key: rabbitmq-user }
+  - { name: RABBITMQ_PASS, key: rabbitmq-password }
+  - { name: REDIS_PASSWORD, key: redis-password }
+  - { name: GDDD_ZALO_ACCESS_TOKEN, key: zalo-access-token }
+  - { name: GDDD_SMS_TOKEN, key: sms-token }
+channels:
+  # CẦN CHỐT: T2.4-ZALO-API, T2.4-SMS-PROVIDER, T2.4-EMAIL-RELAY — kênh ngoài thật. dev/staging: giả lập, mailpit.
+  zaloBaseUrl: http://zalo-mock:8080
+  smsBaseUrl: http://sms-mock:8080
+  smsBrandname: ""
+  emailSmtpAddr: mailpit:1025
+  emailFrom: ""
+  emailRequireTls: "false"
+  # CẦN CHỐT: EV-04 — giãn cách thử lại.
+  taskRetryBackoff: ""
+env:
+  GDDD_SERVICE_NAME: notification-service
+  GDDD_ENV: "{{ .Values.global.environment }}"
+  GDDD_HTTP_ADDR: ":8080"
+  GDDD_PG_URL: "postgres://svc_notification:$(SVC_PG_PASSWORD)@{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/{{ .Values.global.postgres.database }}?sslmode={{ .Values.global.postgres.sslModeLibpq }}&search_path=notification,common,public"
+  GDDD_RABBITMQ_URL: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASS)@rabbitmq:5672/"
+  GDDD_REDIS_URL: "redis://:$(REDIS_PASSWORD)@redis:6379/0"
+  GDDD_KAFKA_BROKERS: "{{ .Values.global.kafka.brokers }}"
+  GDDD_OTLP_ENDPOINT: "{{ .Values.global.otlp.endpoint }}"
+  GDDD_TRANSACTION_GRPC_ADDR: transaction-service:8081
+  GDDD_IDENTITY_GRPC_ADDR: identity-service:8081
+  GDDD_TASK_RETRY_BACKOFF: "{{ .Values.channels.taskRetryBackoff }}"
+  GDDD_ZALO_BASE_URL: "{{ .Values.channels.zaloBaseUrl }}"
+  GDDD_ZALO_TIMEOUT: 10s
+  GDDD_SMS_BASE_URL: "{{ .Values.channels.smsBaseUrl }}"
+  GDDD_SMS_BRANDNAME: "{{ .Values.channels.smsBrandname }}"
+  GDDD_SMS_TIMEOUT: 10s
+  GDDD_EMAIL_SMTP_ADDR: "{{ .Values.channels.emailSmtpAddr }}"
+  GDDD_EMAIL_FROM: "{{ .Values.channels.emailFrom }}"
+  GDDD_EMAIL_REQUIRE_TLS: "{{ .Values.channels.emailRequireTls }}"
+  GDDD_EMAIL_TIMEOUT: 10s
+  GDDD_AUTH_CITIZEN_ISSUER: '{{ include "gddd-lib.publicOrigin" . }}/realms/citizens'
+  GDDD_AUTH_CITIZEN_AUDIENCE: gddd-public-api
+  GDDD_AUTH_CITIZEN_JWKS_URL: "{{ .Values.global.keycloak.internalUrl }}/realms/citizens/protocol/openid-connect/certs"
+  GDDD_AUTH_CITIZEN_SUBJECT_CLAIM: vneid_subject_id
+  GDDD_AUTH_OFFICER_ISSUER: '{{ include "gddd-lib.adminOrigin" . }}/realms/officers'
+  GDDD_AUTH_OFFICER_AUDIENCE: gddd-admin-api
+  GDDD_AUTH_OFFICER_JWKS_URL: "{{ .Values.global.keycloak.internalUrl }}/realms/officers/protocol/openid-connect/certs"
+  GDDD_AUTH_OFFICER_SUBJECT_CLAIM: sub

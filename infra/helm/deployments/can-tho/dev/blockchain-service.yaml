@@ -1,0 +1,10 @@
+ledger:
+  primaryNetwork: local_hash_chain
+  secondaryNetwork: none
+  # CẦN CHỐT: T2.3-CHAIN-VERIFY-INTERVAL — giá trị máy phát triển theo infra/compose.
+  chainVerifyInterval: 1h
+verify:
+  # CẦN CHỐT: T2.3-VC1-FLOOR, T2.3-VC5-DELAY — giá trị máy phát triển theo infra/compose.
+  responseFloor: 200ms
+  scanDelayStep: 500ms
+  scanDelayMax: 10s

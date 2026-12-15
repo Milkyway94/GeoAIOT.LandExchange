@@ -1,0 +1,6 @@
+finance:
+  # CẦN CHỐT: CC-15 — số tài khoản Kho bạc thật. Để trống: đặt cọc, nộp tiền trả 503 INTEGRATION_NOT_CONNECTED.
+  holdingAccount: ""
+  revenueAccount: ""
+  # CẦN CHỐT: T3.2-ORDER-EXPIRY.
+  onlineOrderLifetime: ""

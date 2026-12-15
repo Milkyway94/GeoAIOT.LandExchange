@@ -1,0 +1,113 @@
+{{- $z := .Values.zone -}}
+{{- if not (has $z (list "all" "public" "internal" "data")) }}{{ fail "zone phải là all, public, internal hoặc data" }}{{ end -}}
+{{- $labels := dict "app.kubernetes.io/part-of" "gddd" "app.kubernetes.io/managed-by" .Release.Service "gddd.vn/zone" $z -}}
+{{- range $name, $target := .Values.aliases }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+  annotations:
+    gddd.vn/alias-of: {{ $target | quote }}
+spec:
+  type: ExternalName
+  externalName: {{ required (printf "aliases.%s: đích bắt buộc" $name) $target }}
+{{- end }}
+{{- $np := .Values.networkPolicy -}}
+{{- if $np.enabled }}
+{{- $ns := $np.namespaces }}
+---
+# Mặc định chặn mọi lưu lượng vào; các policy dưới mở đúng đường của mô hình docs/02 mục 6.1.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+{{- if has $z (list "all" "public" "internal") }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-controller
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: {{ toJson $np.ingressTargets }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.ingressControllerNamespace bắt buộc (CẦN CHỐT: T4.8-INGRESS-CLASS)" $np.ingressControllerNamespace | quote }}
+{{- end }}
+{{- if eq $z "internal" }}
+---
+# Vùng nội bộ nhận từ gateway công khai (danh sách trắng tuyến nằm ở gateway), không nhận từ pod công khai khác.
+# Gateway công khai không tới được gateway quản trị và cổng quản trị (docs/02 mục 6.1).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-public-gateway
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: NotIn
+        values: [gateway-admin, admin-web]
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.namespaces.public bắt buộc" $ns.public | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway-public
+{{- end }}
+{{- if eq $z "data" }}
+---
+# Vùng dữ liệu chỉ nhận từ hai namespace ứng dụng, không có ingress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-app-namespaces
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.namespaces.public bắt buộc" $ns.public | quote }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.namespaces.internal bắt buộc" $ns.internal | quote }}
+{{- end }}
+{{- end }}

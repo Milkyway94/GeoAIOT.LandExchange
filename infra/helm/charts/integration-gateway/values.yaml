@@ -1,0 +1,115 @@
+# Giá trị mặc định của integration-gateway (task T4.8). Biến môi trường theo infra/compose/docker-compose.yml (cấu hình hiện hành).
+# Bí mật chỉ qua secretEnv (Secret do ExternalSecret sinh); không giá trị bí mật nào trong tệp này.
+# Giá trị cấp bản triển khai (global.*) đặt ở infra/helm/deployments/<bản triển khai>/; không đặt ở đây.
+global: {}
+zone: internal
+image:
+  repository: gddd/integration-gateway
+  tag: ""
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS — số bản sao theo môi trường. Tệp giá trị môi trường đặt.
+replicaCount: 1
+autoscaling:
+  enabled: false
+# CẦN CHỐT: T4.8-RESOURCES — yêu cầu và giới hạn tài nguyên.
+resources: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile: { type: RuntimeDefault }
+probes:
+  startup:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 5
+    failureThreshold: 24
+  liveness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+  readiness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+ports:
+  - { name: http, port: 8080 }
+  - { name: grpc, port: 8081 }
+secretEnv:
+  - { name: SVC_PG_PASSWORD, key: pg-password }
+  - { name: REDIS_PASSWORD, key: redis-password }
+  - { name: GDDD_NATIONAL_ID_PEPPER, key: national-id-pepper }
+  - { name: GDDD_ILIS_BEARER_TOKEN, key: ilis-token }
+  - { name: GDDD_ILIS_WEBHOOK_TOKEN, key: ilis-webhook-token }
+  - { name: GDDD_PAYMENT_BEARER_TOKEN, key: payment-token }
+  - { name: GDDD_PAYMENT_REQUEST_SECRET, key: payment-request-secret }
+  - { name: GDDD_PAYMENT_WEBHOOK_SECRET, key: payment-webhook-secret }
+  - { name: GDDD_TREASURY_BEARER_TOKEN, key: treasury-token }
+  - { name: GDDD_TREASURY_WEBHOOK_SECRET, key: treasury-webhook-secret }
+  - { name: GDDD_TAX_BEARER_TOKEN, key: tax-token }
+  - { name: GDDD_TAX_REQUEST_SECRET, key: tax-request-secret }
+  - { name: GDDD_NOTARY_BEARER_TOKEN, key: notary-token }
+  - { name: GDDD_NOTARY_REQUEST_SECRET, key: notary-request-secret }
+  - { name: GDDD_NOTARY_WEBHOOK_SECRET, key: notary-webhook-secret }
+# Địa chỉ đầu nối theo bản triển khai (docs/02 mục 6.4 bước 9). dev/staging: giả lập infra/mocks.
+# CẦN CHỐT: CC-08, CC-12, CC-15, CC-16, CC-17, CC-18 — giao thức, địa chỉ, khoá thật; kênh trục LGSP hay riêng (docs/02 mục 6.2).
+connectors:
+  ilisBaseUrl: http://ilis-mock:8080
+  paymentBaseUrl: http://payment-gateway-mock:8080
+  treasuryBaseUrl: http://treasury-mock:8080
+  taxBaseUrl: http://tax-mock:8080
+  notaryBaseUrl: http://notary-mock:8080
+# CẦN CHỐT: CC-79, T1.7-STALE-JOB, T1.7b-GRPC-DEADLINE-MARGIN — thời hạn, giới hạn tần suất, bộ ngắt mạch.
+# Giá trị dưới đây chép từ infra/compose (giá trị máy phát triển), không phải số đã chốt; tệp giá trị môi trường đè.
+resilience:
+  httpTimeout: 10s
+  ratePerSecond: "5"
+  rateBurst: "5"
+  circuitFailureThreshold: "3"
+  circuitOpenDuration: 1m
+  ilisStaleJobAfter: 6h
+  ilisGrpcDeadlineMargin: 200ms
+env:
+  GDDD_SERVICE_NAME: integration-gateway
+  GDDD_ENV: "{{ .Values.global.environment }}"
+  GDDD_GRPC_ADDR: ":8081"
+  GDDD_HTTP_ADDR: ":8080"
+  GDDD_PG_URL: "postgres://svc_integration_gateway:$(SVC_PG_PASSWORD)@{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/{{ .Values.global.postgres.database }}?sslmode={{ .Values.global.postgres.sslModeLibpq }}&search_path=land_parcel,common,public"
+  GDDD_KAFKA_BROKERS: "{{ .Values.global.kafka.brokers }}"
+  GDDD_REDIS_URL: "redis://:$(REDIS_PASSWORD)@redis:6379/0"
+  GDDD_OTLP_ENDPOINT: "{{ .Values.global.otlp.endpoint }}"
+  GDDD_LAND_PARCEL_GRPC_ADDR: land-parcel-service:8081
+  GDDD_IDENTITY_GRPC_ADDR: identity-service:8081
+  GDDD_BLOCKCHAIN_GRPC_ADDR: blockchain-service:8081
+  GDDD_ILIS_BASE_URL: "{{ .Values.connectors.ilisBaseUrl }}"
+  GDDD_ILIS_HTTP_TIMEOUT: "{{ .Values.resilience.httpTimeout }}"
+  GDDD_ILIS_RATE_LIMIT_PER_SECOND: "{{ .Values.resilience.ratePerSecond }}"
+  GDDD_ILIS_RATE_LIMIT_BURST: "{{ .Values.resilience.rateBurst }}"
+  GDDD_ILIS_CIRCUIT_FAILURE_THRESHOLD: "{{ .Values.resilience.circuitFailureThreshold }}"
+  GDDD_ILIS_CIRCUIT_OPEN_DURATION: "{{ .Values.resilience.circuitOpenDuration }}"
+  GDDD_ILIS_STALE_JOB_AFTER: "{{ .Values.resilience.ilisStaleJobAfter }}"
+  GDDD_ILIS_GRPC_DEADLINE_MARGIN: "{{ .Values.resilience.ilisGrpcDeadlineMargin }}"
+  GDDD_OFFICER_REALM_ISSUER: '{{ include "gddd-lib.adminOrigin" . }}/realms/officers'
+  GDDD_OFFICER_REALM_AUDIENCE: gddd-admin-api
+  GDDD_OFFICER_REALM_JWKS_URL: "{{ .Values.global.keycloak.internalUrl }}/realms/officers/protocol/openid-connect/certs"
+  GDDD_PAYMENT_BASE_URL: "{{ .Values.connectors.paymentBaseUrl }}"
+  GDDD_TREASURY_BASE_URL: "{{ .Values.connectors.treasuryBaseUrl }}"
+  GDDD_TAX_BASE_URL: "{{ .Values.connectors.taxBaseUrl }}"
+  GDDD_NOTARY_BASE_URL: "{{ .Values.connectors.notaryBaseUrl }}"
+  GDDD_PAYMENT_HTTP_TIMEOUT: "{{ .Values.resilience.httpTimeout }}"
+  GDDD_PAYMENT_RATE_LIMIT_PER_SECOND: "{{ .Values.resilience.ratePerSecond }}"
+  GDDD_PAYMENT_RATE_LIMIT_BURST: "{{ .Values.resilience.rateBurst }}"
+  GDDD_PAYMENT_CIRCUIT_FAILURE_THRESHOLD: "{{ .Values.resilience.circuitFailureThreshold }}"
+  GDDD_PAYMENT_CIRCUIT_OPEN_DURATION: "{{ .Values.resilience.circuitOpenDuration }}"
+  GDDD_TREASURY_HTTP_TIMEOUT: "{{ .Values.resilience.httpTimeout }}"
+  GDDD_TREASURY_RATE_LIMIT_PER_SECOND: "{{ .Values.resilience.ratePerSecond }}"
+  GDDD_TREASURY_RATE_LIMIT_BURST: "{{ .Values.resilience.rateBurst }}"
+  GDDD_TREASURY_CIRCUIT_FAILURE_THRESHOLD: "{{ .Values.resilience.circuitFailureThreshold }}"
+  GDDD_TREASURY_CIRCUIT_OPEN_DURATION: "{{ .Values.resilience.circuitOpenDuration }}"
+  GDDD_TAX_HTTP_TIMEOUT: "{{ .Values.resilience.httpTimeout }}"
+  GDDD_TAX_RATE_LIMIT_PER_SECOND: "{{ .Values.resilience.ratePerSecond }}"
+  GDDD_TAX_RATE_LIMIT_BURST: "{{ .Values.resilience.rateBurst }}"
+  GDDD_TAX_CIRCUIT_FAILURE_THRESHOLD: "{{ .Values.resilience.circuitFailureThreshold }}"
+  GDDD_TAX_CIRCUIT_OPEN_DURATION: "{{ .Values.resilience.circuitOpenDuration }}"
+  GDDD_NOTARY_HTTP_TIMEOUT: "{{ .Values.resilience.httpTimeout }}"
+  GDDD_NOTARY_RATE_LIMIT_PER_SECOND: "{{ .Values.resilience.ratePerSecond }}"
+  GDDD_NOTARY_RATE_LIMIT_BURST: "{{ .Values.resilience.rateBurst }}"
+  GDDD_NOTARY_CIRCUIT_FAILURE_THRESHOLD: "{{ .Values.resilience.circuitFailureThreshold }}"
+  GDDD_NOTARY_CIRCUIT_OPEN_DURATION: "{{ .Values.resilience.circuitOpenDuration }}"

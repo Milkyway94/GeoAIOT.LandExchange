@@ -1,0 +1,11 @@
+# Bản triển khai can-tho, môi trường staging: ApplicationSet gddd-staging đọc tệp này.
+deployment: can-tho
+environment: staging
+project: gddd
+targetRevision: main
+# CẦN CHỐT: T4.8-CLUSTER.
+server: https://kubernetes.default.svc
+namespaces:
+  public: gddd-staging
+  internal: gddd-staging
+  data: gddd-staging

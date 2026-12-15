@@ -1,0 +1,89 @@
+# API Gateway Apache APISIX DB-less (task T4.8). Một chart, hai bản phát hành: cụm công khai (api-gateway-public)
+# và cụm quản trị (api-gateway-internal), docs/02 mục 2. Tuyến, plugin, cấu hình tiến trình lấy NGUYÊN VĂN từ
+# infra/gateway/apisix (files/apisix là liên kết tượng trưng), không chép, không sửa theo bản triển khai.
+# Chọn APISIX là đề xuất của T1.9. CẦN CHỐT: GW-PLATFORM.
+global: {}
+# public | admin. Chọn tệp tuyến apisix-public.yaml hoặc apisix-admin.yaml.
+cluster: public
+# Tên Service khớp tên host trong infra/compose và infra/web (gateway-public, gateway-admin). Bản phát hành đặt.
+serviceName: gateway-public
+zone: public
+image:
+  registryOverride: docker.io
+  repository: apache/apisix
+  tag: 3.14.1-debian
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS, T4.8-RESOURCES.
+replicaCount: 1
+autoscaling:
+  enabled: false
+resources: {}
+readOnlyRootFilesystem: false
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 636
+  runAsGroup: 636
+  fsGroup: 636
+  seccompProfile: { type: RuntimeDefault }
+ports:
+  - { name: http, port: 9080 }
+probes:
+  # Không dùng /status/ready (luôn 503 ở chế độ yaml của 3.14, xem infra/compose). /status chỉ nghe 127.0.0.1.
+  liveness:
+    exec:
+      command: ["/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7085 && printf 'GET /status HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $status == *' 200 '* ]]"]
+    periodSeconds: 10
+  readiness:
+    exec:
+      command: ["/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7085 && printf 'GET /status HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $status == *' 200 '* ]]"]
+    periodSeconds: 5
+# Biến GATEWAY_* mà tuyến và plugin gddd-edge đọc (config.yaml mục nginx_config.envs).
+secretEnv:
+  - { name: GATEWAY_IP_HASH_SALT, key: ip-hash-salt }
+  - { name: REDIS_PASSWORD, key: redis-password }
+  - { name: GATEWAY_OIDC_CITIZEN_CLIENT_SECRET, key: oidc-citizen-client-secret }
+  - { name: GATEWAY_OIDC_OFFICER_CLIENT_SECRET, key: oidc-officer-client-secret }
+gateway:
+  # Web gọi API cùng nguồn nên CORS chỉ để thử; mặc định là chính origin của cụm (không bật credentials).
+  corsAllowOrigins: '{{ include "gddd-lib.publicOrigin" . }}'
+  adminCorsAllowOrigins: '{{ include "gddd-lib.adminOrigin" . }}'
+  # Dải IP mạng cơ quan được vào cụm quản trị (docs/06 mục 5.6). CẦN CHỐT: T1.9-ADMIN-CIDR — bắt buộc khi cluster=admin.
+  adminAllowCidr1: ""
+  adminAllowCidr2: ""
+  # Dải IP của Cổng thanh toán gửi webhook. CẦN CHỐT: CC-16.
+  webhookPaymentAllowCidr1: ""
+  webhookPaymentAllowCidr2: ""
+  # Giới hạn tần suất (docs/04 mục 1.7). Số đọc từ .env.example, là đề xuất của tài liệu; tệp giá trị môi trường đè.
+  rateLimits:
+    GATEWAY_RL_PUBLIC_LOOKUP_PER_MIN: "120"
+    GATEWAY_RL_TILES_PER_MIN: "600"
+    GATEWAY_RL_VNEID_PER_MIN: "10"
+    GATEWAY_RL_VERIFICATION_PER_MIN: "20"
+    GATEWAY_RL_UPLOAD_PER_HOUR: "30"
+    GATEWAY_RL_EXPORT_PER_HOUR: "10"
+    GATEWAY_RL_AUTHENTICATED_PER_MIN: "300"
+    GATEWAY_RL_OFFICER_LOGIN_PER_15MIN: "60"
+    GATEWAY_RL_SIGNING_CREATE_PER_MIN: "10"
+    GATEWAY_RL_SIGNING_POLL_PER_MIN: "60"
+    GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN: "120"
+env:
+  GATEWAY_CORS_ALLOW_ORIGINS: "{{ tpl .Values.gateway.corsAllowOrigins . }}"
+  GATEWAY_ADMIN_CORS_ALLOW_ORIGINS: "{{ tpl .Values.gateway.adminCorsAllowOrigins . }}"
+  GATEWAY_OIDC_CITIZEN_DISCOVERY: "{{ .Values.global.keycloak.internalUrl }}/realms/citizens/.well-known/openid-configuration"
+  GATEWAY_OIDC_CITIZEN_CLIENT_ID: api-gateway-public
+  GATEWAY_OIDC_OFFICER_DISCOVERY: "{{ .Values.global.keycloak.internalUrl }}/realms/officers/.well-known/openid-configuration"
+  GATEWAY_OIDC_OFFICER_CLIENT_ID: api-gateway-admin
+  GATEWAY_ADMIN_ALLOW_CIDR_1: "{{ .Values.gateway.adminAllowCidr1 }}"
+  GATEWAY_ADMIN_ALLOW_CIDR_2: "{{ .Values.gateway.adminAllowCidr2 }}"
+  GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_1: "{{ .Values.gateway.webhookPaymentAllowCidr1 }}"
+  GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_2: "{{ .Values.gateway.webhookPaymentAllowCidr2 }}"
+# Ingress của namespace chuyển MỌI đường dẫn của một origin tới gateway của cụm (docs/02 mục 2.1, ingress cùng
+# nguồn); gateway chia tiếp tới web, API, Keycloak. TLS kết thúc ở ingress thì ingress phải ghi đè
+# X-Forwarded-Host/Proto và gateway chỉ tin nó (CẦN CHỐT: T4.8-INGRESS-TLS).
+ingress:
+  enabled: true
+  # CẦN CHỐT: T4.8-INGRESS-CLASS — lớp ingress của cụm.
+  className: ""
+  annotations: {}
+  # Secret chứng thư TLS của tên miền (cert-manager hoặc bên vận hành cấp). CẦN CHỐT: T4.8-TLS.
+  tlsSecretName: ""

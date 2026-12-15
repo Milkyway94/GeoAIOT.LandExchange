@@ -1,0 +1,76 @@
+{{- if not (has .Values.cluster (list "public" "admin")) -}}
+{{- fail "cluster phải là public hoặc admin" -}}
+{{- end -}}
+{{- include "gddd-lib.init" . -}}
+{{- $env := .Values.global.environment -}}
+{{- if eq .Values.cluster "admin" -}}
+{{- $_ := required "gateway.adminAllowCidr1 bắt buộc ở cụm quản trị (CẦN CHỐT: T1.9-ADMIN-CIDR)" .Values.gateway.adminAllowCidr1 -}}
+{{- $_ := required "gateway.adminAllowCidr2 bắt buộc ở cụm quản trị (CẦN CHỐT: T1.9-ADMIN-CIDR)" .Values.gateway.adminAllowCidr2 -}}
+{{- else if ne $env "dev" -}}
+{{- /* Ngoài dev không dựa vào dải mặc định 127.0.0.1/32, 172.16.0.0/12 của apisix-public.yaml. */ -}}
+{{- $_ := required "gateway.webhookPaymentAllowCidr1 bắt buộc ngoài dev (CẦN CHỐT: CC-16)" .Values.gateway.webhookPaymentAllowCidr1 -}}
+{{- $_ := required "gateway.webhookPaymentAllowCidr2 bắt buộc ngoài dev (CẦN CHỐT: CC-16)" .Values.gateway.webhookPaymentAllowCidr2 -}}
+{{- end -}}
+{{- range $k, $v := .Values.gateway.rateLimits }}{{ $_ := set $.Values.env $k (toString $v) }}{{ end -}}
+{{- $cm := printf "%s-apisix" (include "gddd-lib.fullname" .) -}}
+{{- $routes := printf "files/apisix/apisix-%s.yaml" .Values.cluster -}}
+{{- $conf := .Files.Get "files/apisix/config.yaml" -}}
+{{- $routesBody := .Files.Get $routes -}}
+{{- $plugin := .Files.Get "files/apisix/plugins/apisix/plugins/gddd-edge.lua" -}}
+{{- if or (not $conf) (not $routesBody) (not $plugin) -}}
+{{- fail "không đọc được infra/gateway/apisix qua files/apisix (liên kết tượng trưng)" -}}
+{{- end -}}
+{{- $_ := set .Values "podAnnotations" (merge (default (dict) .Values.podAnnotations) (dict "checksum/apisix" (sha256sum (print $conf $routesBody $plugin)))) -}}
+{{- $vols := list (dict "name" "apisix" "configMap" (dict "name" $cm "items" (list (dict "key" "config.yaml" "path" "config.yaml") (dict "key" "apisix.yaml" "path" "apisix.yaml") (dict "key" "gddd-edge.lua" "path" "apisix/plugins/gddd-edge.lua")))) -}}
+{{- $_ := set .Values "volumes" (concat (default (list) .Values.volumes) $vols) -}}
+{{- $mounts := list (dict "name" "apisix" "mountPath" "/usr/local/apisix/conf/config.yaml" "subPath" "config.yaml" "readOnly" true) (dict "name" "apisix" "mountPath" "/usr/local/apisix/conf/apisix.yaml" "subPath" "apisix.yaml" "readOnly" true) (dict "name" "apisix" "mountPath" "/opt/gddd/apisix/plugins/gddd-edge.lua" "subPath" "apisix/plugins/gddd-edge.lua" "readOnly" true) -}}
+{{- $_ := set .Values "volumeMounts" (concat (default (list) .Values.volumeMounts) $mounts) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $cm }}
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- $conf | nindent 4 }}
+  apisix.yaml: |
+    {{- $routesBody | nindent 4 }}
+  gddd-edge.lua: |
+    {{- $plugin | nindent 4 }}
+---
+{{ include "gddd-lib.app" . }}
+{{- if .Values.ingress.enabled }}
+{{- $host := ternary .Values.global.domains.public .Values.global.domains.admin (eq .Values.cluster "public") }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "gddd-lib.fullname" . }}
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tlsSecretName }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ required "global.domains.* bắt buộc (CẦN CHỐT: T4.8-DOMAIN)" $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "gddd-lib.fullname" . }}
+                port:
+                  name: http
+{{- end }}

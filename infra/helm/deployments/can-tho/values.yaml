@@ -1,0 +1,15 @@
+# Bản triển khai can-tho (task T4.8, ADR-013): giá trị chung cho mọi môi trường của bản triển khai.
+# Chỉ chứa cấu hình hạ tầng theo bản triển khai (docs/02 ADR-013 bảng "Hệ quả"); dữ liệu nghiệp vụ theo tỉnh nạp qua
+# màn hình Cài đặt, không nằm ở đây. Thứ tự giá trị: chart values.yaml < tệp này < <môi trường>/_global.yaml
+# < <môi trường>/<bản phát hành>.yaml.
+global:
+  deployment: can-tho
+  # CẦN CHỐT: T4.8-REGISTRY — địa chỉ Harbor. ".invalid" là tên miền dành riêng (RFC 2606), không phân giải được.
+  imageRegistry: harbor.can-chot.invalid
+  imagePullSecrets: []
+  externalSecrets:
+    enabled: true
+    storeKind: ClusterSecretStore
+    # CẦN CHỐT: T4.8-SECRET-STORE, CC-91 — kho bí mật của bản triển khai. Mỗi môi trường đặt storeName, keyPrefix riêng.
+    storeName: ""
+    keyPrefix: ""

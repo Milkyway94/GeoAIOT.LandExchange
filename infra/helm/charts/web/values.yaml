@@ -1,0 +1,28 @@
+# Cổng web (task T4.8): một chart, hai bản phát hành citizen-web (portal=citizen) và admin-web (portal=admin),
+# hai đơn vị triển khai của web/ (docs/02 mục 7). Ảnh dựng từ infra/web/Dockerfile với build arg PORTAL.
+# Không có Ingress riêng: trình duyệt vào qua gateway đúng cụm (ingress cùng nguồn, docs/02 mục 2.1).
+# Lưu ý: biến NEXT_PUBLIC_* nhúng lúc build (infra/web/Dockerfile), xem README mục "Giới hạn hiện có".
+global: {}
+portal: citizen
+serviceName: citizen-web
+zone: public
+image:
+  repository: gddd/citizen-web
+  tag: ""
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS, T4.8-RESOURCES.
+replicaCount: 1
+autoscaling:
+  enabled: false
+resources: {}
+readOnlyRootFilesystem: false
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+ports:
+  - { name: http, port: 3000 }
+env:
+  # Lời gọi API phía máy chủ web đi tới gateway đúng cụm trong cụm Kubernetes (docs/02 mục 2.1, API_INTERNAL_URL theo cụm).
+  API_INTERNAL_URL: 'http://{{ ternary "gateway-public" "gateway-admin" (eq .Values.portal "citizen") }}:9080/api/v1'
