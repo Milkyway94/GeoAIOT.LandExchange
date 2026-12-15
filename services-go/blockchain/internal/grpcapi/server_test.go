@@ -2,6 +2,7 @@ package grpcapi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	bcv1 "gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
+	"gddd-cantho/services-go/blockchain/internal/ledgerstatus"
 	"gddd-cantho/services-go/blockchain/internal/store"
 	"gddd-cantho/services-go/blockchain/internal/tsa"
 	"gddd-cantho/services-go/blockchain/internal/verify"
@@ -204,8 +206,31 @@ func TestLedgerRecordTypeMapsBothWays(t *testing.T) {
 	if n != len(ledger.RecordTypes) {
 		t.Fatalf("proto có %d giá trị, ledger_record_type có %d", n, len(ledger.RecordTypes))
 	}
-	if bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION != 10 || bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD != 11 {
-		t.Fatal("số thứ tự trong proto: privacy_request_decision 10, retention_legal_hold 11")
+	if bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION != 10 || bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD != 11 ||
+		bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_SETTING_CHANGE != 12 || bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE != 13 {
+		t.Fatal("số thứ tự trong proto: privacy_request_decision 10, retention_legal_hold 11, setting_change 12, complaint_response 13")
+	}
+}
+
+// setting_change và complaint_response (blockchain V008) nhận theo lô: không thuộc tập tức thời mặc định.
+func TestSubmitSettingAndComplaintBatched(t *testing.T) {
+	for _, rt := range []bcv1.LedgerRecordType{bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_SETTING_CHANGE,
+		bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE} {
+		s := server()
+		s.Immediate = map[ledger.RecordType]bool{}
+		for _, m := range ledger.MandatoryImmediate {
+			s.Immediate[m] = true
+		}
+		resp, err := s.SubmitAnchorRecord(context.Background(), req(h32, bcv1.AnchorMode_ANCHOR_MODE_BATCH, rt))
+		if err != nil {
+			t.Fatalf("%s: %v", rt, err)
+		}
+		if resp.GetStatus().GetRecord().GetRecordType() != rt || resp.GetStatus().VerificationCode != nil {
+			t.Fatalf("%s: trạng thái sai %+v", rt, resp.GetStatus())
+		}
+		if got := s.Store.(*memStore).lastMode; got != ledger.ModeBatch {
+			t.Fatalf("%s phải ghi theo lô, được %q", rt, got)
+		}
 	}
 }
 
@@ -226,5 +251,20 @@ func TestSubmitPrivacyDecisionUpgradedToImmediate(t *testing.T) {
 	}
 	if got := s.Store.(*memStore).lastMode; got != ledger.ModeImmediate {
 		t.Fatalf("privacy_request_decision trong tập tức thời phải ghi immediate, được %q", got)
+	}
+}
+
+type failingStatus struct{}
+
+func (failingStatus) Snapshot(context.Context) (ledgerstatus.Snapshot, error) {
+	return ledgerstatus.Snapshot{}, errors.New("CSDL ngừng")
+}
+
+// Không đọc được trạng thái lớp: UNAVAILABLE để transaction-service từ chối cutover (QT-S2a).
+func TestGetLedgerStatusUnavailable(t *testing.T) {
+	s := server()
+	s.LedgerStatus = failingStatus{}
+	if _, err := s.GetLedgerStatus(context.Background(), &bcv1.GetLedgerStatusRequest{}); status.Code(err) != codes.Unavailable {
+		t.Fatalf("lỗi đọc phải UNAVAILABLE, được %v", err)
 	}
 }

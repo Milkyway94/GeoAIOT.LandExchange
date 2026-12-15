@@ -1,9 +1,10 @@
 {
   "code": "privacy_request_overdue",
   "name": "Yêu cầu của chủ thể dữ liệu quá hạn trả lời",
-  "topic": "case_state",
+  "topic": "privacy_request",
+  "replaces_topic": "case_state",
   "channels": ["in_app"],
-  "description": "Báo lãnh đạo đơn vị trong ứng dụng khi yêu cầu của chủ thể dữ liệu quá hạn trả lời 72 giờ (QT-PR6, sự kiện privacy_request.overdue, task T4.11). Chỉ mã yêu cầu và hạn, không họ tên, số định danh của chủ thể. Chủ đề case_state là giá trị gần nhất có trong chk_notif_topic, chờ sửa hợp đồng.",
+  "description": "Báo cán bộ được giao và lãnh đạo đơn vị trong ứng dụng khi yêu cầu của chủ thể dữ liệu quá hạn trả lời 72 giờ (QT-PR6, sự kiện privacy_request.overdue, task T4.11). Chỉ mã yêu cầu và hạn, không họ tên, số định danh của chủ thể. Chủ đề privacy_request (db/notification V005, task T4.17), không tắt được.",
   "placeholders": ["request_code", "due_at"],
   "title": "Yêu cầu {{request_code}} đã quá hạn trả lời",
   "body": "Yêu cầu của chủ thể dữ liệu {{request_code}} đã quá hạn trả lời lúc {{due_at}} mà chưa được trả lời. Hệ thống không tự gia hạn và không tự đóng yêu cầu; trường hợp này được đưa vào báo cáo vi phạm thời hạn. Đề nghị xử lý ngay tại mục Yêu cầu của chủ thể dữ liệu.",

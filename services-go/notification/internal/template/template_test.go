@@ -148,7 +148,7 @@ func TestSeeds(t *testing.T) {
 			t.Fatalf("mẫu khởi tạo chỉ là bản nháp v1: %+v", s.Version())
 		}
 	}
-	if strings.Join(codes, ",") != "case_party_linked,case_rejected,case_state_changed,officer_session_revoked,privacy_request_due_soon,privacy_request_overdue,supplement_requested" {
+	if strings.Join(codes, ",") != "case_party_linked,case_rejected,case_state_changed,officer_session_revoked,periodic_report_overdue,privacy_request_due_soon,privacy_request_overdue,supplement_requested" {
 		t.Fatalf("danh sách mẫu khởi tạo: %v", codes)
 	}
 	bad := seeds[0]
