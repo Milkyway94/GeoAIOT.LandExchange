@@ -252,6 +252,27 @@ SELECT o.id::uuid, t.case_type::common.case_type, 'Dữ liệu giả lập'
  CROSS JOIN (VALUES ('transfer'), ('gift'), ('mortgage'), ('inheritance'), ('lease')) AS t(case_type)
 ON CONFLICT (officer_id, case_type) DO NOTHING;
 
+-- T4.15 (hợp đồng T4.C2): cán bộ thống kê giả lập GL 05 (statistics_officer, phạm vi toàn thành phố, không xem dữ liệu
+-- cá nhân: scope_kind city, allow_personal_data false, docs/06 mục 3). Vai trò thứ năm còn [CẦN CHỐT] (docs/06 mục 1,
+-- mục 2.8; docs/03 mục 5.4): bảng identity.role CHƯA có dòng statistics_officer nên ba lệnh dưới đây không chèn gì.
+-- Chỉ chèn khi migration của identity đã thêm vai trò; không tự thêm dòng role ở dev seed (không đặt giá trị enum mới).
+-- CẦN CHỐT: docs/06 mục 1 (vai trò thứ năm statistics_officer). Không có tài khoản ký (cán bộ thống kê không ký).
+INSERT INTO identity.officer (id, username, full_name, email, unit_name, external_id)
+SELECT '00000000-0000-4000-8000-0000000b0005', 'gia-lap-can-bo-gl-05', 'Cán bộ thống kê GL 05 (giả lập)',
+       'gia-lap-can-bo-gl-05@kiem-thu.invalid', 'Đơn vị thống kê giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gl-05'
+ WHERE EXISTS (SELECT 1 FROM identity.role WHERE code = 'statistics_officer')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO identity.officer_role (id, officer_id, role_code, valid_from)
+SELECT '00000000-0000-4000-8000-0000000b0106', '00000000-0000-4000-8000-0000000b0005', 'statistics_officer', '2026-01-01'
+ WHERE EXISTS (SELECT 1 FROM identity.role WHERE code = 'statistics_officer')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO identity.officer_data_scope (id, officer_id, scope_kind, admin_unit_code, allow_personal_data, valid_from)
+SELECT '00000000-0000-4000-8000-0000000b0205', '00000000-0000-4000-8000-0000000b0005', 'city', NULL, false, '2026-01-01'
+ WHERE EXISTS (SELECT 1 FROM identity.role WHERE code = 'statistics_officer')
+ON CONFLICT (id) DO NOTHING;
+
 -- Gắn chứng thư người ký (T2.20, docs/03 mục 6.4b; CC-176 còn mở, đang áp đề xuất mặc định). provider_code
 -- ca_mock, provider_signer_ref là key_id của infra/mocks/ca; tổ chức cấp, chủ thể dạng RFC 4514 như
 -- x509.Certificate.Issuer/Subject.String() của giả lập. Hiệu lực cố định 2026-01-01 đến 2031-01-01 (giả lập).

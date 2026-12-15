@@ -541,6 +541,10 @@ services:
       # realm citizens (infra/keycloak/realms). appsettings.json để trống nên thiếu dòng này thì đăng nhập công dân
       # luôn 400 (T2.16).
       Gddd__CitizenLogin__AllowedRedirectUris__0: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/dang-nhap/xu-ly"
+      # T4.15 (hợp đồng T4.C2, docs/04 QT-VR7, docs/05 mục 5.3): danh sách nhiều phần tử, phần tử thứ hai là redirect_uri
+      # của ứng dụng điện thoại (lược đồ riêng). Đề xuất của tài liệu, CẦN CHỐT: CC-228 (lược đồ riêng, App Link/Universal
+      # Link https:// hay lược đồ tên miền đảo). Cùng giá trị phải có trong Valid Redirect URIs của client realm công dân.
+      Gddd__CitizenLogin__AllowedRedirectUris__1: "sangddcantho://dang-nhap/xu-ly"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Identity=\"$$SVC_IDENTITY_PG_CONNECTION\" Gddd__Keycloak__CitizenClientSecret=\"$$KC_CITIZEN_PORTAL_CLIENT_SECRET\" Gddd__Keycloak__AdminClientSecret=\"$$KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET\" Gddd__Keycloak__CitizenAdminClientSecret=\"$$KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET\"; exec dotnet Identity.Api.dll"]
     healthcheck: &dotnet_hc
       <<: *hc
@@ -583,6 +587,11 @@ services:
       Finance__HoldingAccount: "${TREASURY_HOLDING_ACCOUNT:-999800000001}"
       Finance__RevenueAccount: "${TREASURY_REVENUE_ACCOUNT:-999800000002}"
       Finance__OnlineOrderLifetime: "${TRANSACTION_ONLINE_ORDER_LIFETIME:-1.00:00:00}"
+      # T4.15 (hợp đồng T4.C2, docs/04 QT-F28, docs/05 mục 5.4): return_url của POST /payment-orders/{id}/transactions
+      # chỉ nhận các tiền tố này — cổng web công dân và ứng dụng điện thoại. Đề xuất của tài liệu, CẦN CHỐT: CC-229
+      # (Cổng thanh toán có nhận địa chỉ quay về không phải https:// không).
+      Payment__AllowedReturnUrlPrefixes__0: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/ho-so/"
+      Payment__AllowedReturnUrlPrefixes__1: "sangddcantho://ho-so/"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Transaction=\"$$SVC_TRANSACTION_PG_CONNECTION\"; exec dotnet Transaction.Api.dll"]
     healthcheck: *dotnet_hc
 

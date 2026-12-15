@@ -8,6 +8,7 @@ Dùng cho `blockchain-service`, `notification-service`, `integration-gateway` (b
 | `gen/proto` | Mã Go sinh từ `contracts/proto` (message, client và server gRPC) |
 | `config` | Nạp cấu hình từ tệp `KEY=VALUE` và biến môi trường, kiểm khoá bắt buộc; từ chối mọi khoá bật/tắt ghi mốc |
 | `log` | `slog` JSON, gắn `request_id`, `trace_id`, `span_id`; che CCCD, số điện thoại, email |
+| `masking` | Mẫu che số định danh duy nhất của `docs/09` mục 9.4 (`MaskNationalID`, `MaskNationalIDWith`, `NormalizeMaskedNationalID`; 4 đầu, 3 cuối, `CẦN CHỐT: CC-222`); cùng kết quả với `Gddd.DataMasking` bên .NET, hai bên kiểm trên `libs/testdata/masking/national_id.json` (T4.15). `log.MaskNationalID` là bí danh |
 | `requestid` | Mã truy vết `X-Request-Id` trong context |
 | `otel` | Khởi tạo OpenTelemetry (OTLP/gRPC), stats handler gRPC, middleware HTTP |
 | `apperr` | Mã lỗi `docs/04` mục 1.4–1.5, ánh xạ HTTP và gRPC theo `contracts/proto/LOI.md` (`ErrorInfo`, `BadRequest`; kiểm thử đọc thẳng bảng của LOI.md, cùng cách với `Gddd.Errors` bên .NET) |

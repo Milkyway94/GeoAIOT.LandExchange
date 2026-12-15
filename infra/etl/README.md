@@ -53,5 +53,10 @@ lần hai để kiểm idempotent.
 - `T4.1-ETL-SCHEDULE`: chu kỳ chạy dbt (mặc định 900 giây trong ảnh, 300 giây ở lớp phủ máy phát triển).
 - Định dạng sự kiện CDC JSON hay Avro + Schema Registry (docs/05 mục 5.15): đang dùng JSON có vỏ schema.
 - Ngưỡng cảnh báo độ trễ replication slot `gddd_cdc_slot` (docs/10): chưa có giám sát trong task này.
-- `T1.C5-CDC-TABLES` / `CC-125`: danh sách bảng theo publication hiện hành; `registry_branch` không có trong publication
-  nên báo cáo chỉ có mã chi nhánh, không có tên.
+- `T1.C5-CDC-TABLES` / `CC-125`: danh sách bảng theo publication hiện hành. Task T4.15 (theo db/common V007, hợp đồng
+  T4.C2) thêm `identity.registry_branch` và `land_parcel.sync_error_queue` vào `table.include.list`. `sync_error_queue`
+  chỉ được công bố và cấp SELECT theo danh sách cột, nên `column.exclude.list` loại đúng mười cột ngoài danh sách
+  (`error_message`, `platform_value`, `external_value`, `resolution_note`, `ilis_parcel_id`, `admin_unit_candidate_codes`,
+  `reconcile_request_id`, `requested_by_citizen_id`, `request_payload_sha256`, `resolution_audit_log_id`); thiếu cột nào
+  thì bản chụp ban đầu của Debezium lỗi quyền. Model dbt cho hai bảng này (tên chi nhánh trong báo cáo, màn chất lượng
+  dữ liệu) chưa dựng.
