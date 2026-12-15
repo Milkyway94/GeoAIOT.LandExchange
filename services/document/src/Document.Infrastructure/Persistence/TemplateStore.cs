@@ -54,7 +54,7 @@ public sealed class TemplateStore(DocumentDbContext db) : ITemplateStore
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.CheckViolation, ConstraintName: "chk_dtv_no_self_publish" })
         {
             // Lớp 2 của QT-TP2: CSDL chặn người phát hành trùng người soạn.
-            throw new GdddException(ErrorCodes.PublishSelfApprovalForbidden, innerException: ex);
+            throw DocumentTemplateVersion.SelfPublishForbidden(ex);
         }
         catch (DbUpdateConcurrencyException ex)
         {
