@@ -67,7 +67,7 @@ describe("G-10 thửa đất khác: mã hồ sơ, không UUID", () => {
   });
 
   it("open_case có mã thì dùng mã đó", () => {
-    expect(otherParcelNote({ ...parcel, open_case: { case_code: "GL-HS-0001" } }, []).openCase?.caseCode).toBe("GL-HS-0001");
+    expect(otherParcelNote({ ...parcel, open_case: { case_id: "00000000-0000-4000-8000-000000000001", case_code: "GL-HS-0001" } }, []).openCase?.caseCode).toBe("GL-HS-0001");
   });
 
   it("C-17 không in UUID trong panel", async () => {
@@ -191,6 +191,9 @@ describe("QT-F15a cảnh báo nhiều Giấy chứng nhận đang hiệu lực",
     expect(multipleIssuedWarning(two, "completed")).toBe(false);
     expect(multipleIssuedWarning([two[0]!, { id: "c", status: "superseded" as never }], "registering")).toBe(false);
     expect(multipleIssuedWarning(undefined, "registering")).toBe(false);
+    // G-17: hồ sơ đã ghi current_certificate_id thì không cảnh báo dù thửa có hai giấy issued.
+    expect(multipleIssuedWarning(two, "registering", "c1")).toBe(false);
+    expect(multipleIssuedWarning(two, "registering", null)).toBe(true);
   });
 });
 
