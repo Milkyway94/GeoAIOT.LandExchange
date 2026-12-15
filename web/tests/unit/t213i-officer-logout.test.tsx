@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe("buildLogoutUrl (QT-VR5)", () => {
   it("end-session Keycloak với id_token_hint và post_logout_redirect_uri = <origin>/admin khớp tuyệt đối", () => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", `${ISSUER}/`);
+    vi.stubEnv("OFFICER_OIDC_ISSUER", `${ISSUER}/`);
     const cfg = officerOidcConfig("https://quantri.example.vn");
     expect(cfg).not.toBeNull();
     const url = new URL(buildLogoutUrl(cfg!, "idt-1"));
@@ -56,7 +56,7 @@ describe("buildLogoutUrl (QT-VR5)", () => {
   });
 
   it("không có id_token thì không gửi id_token_hint rỗng", () => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
+    vi.stubEnv("OFFICER_OIDC_ISSUER", ISSUER);
     const url = new URL(buildLogoutUrl(officerOidcConfig(ORIGIN)!, null));
     expect(url.searchParams.has("id_token_hint")).toBe(false);
   });
@@ -64,7 +64,7 @@ describe("buildLogoutUrl (QT-VR5)", () => {
 
 describe("logoutOfficer (T2.13i, đổi sang POST /admin/auth/logout ở T3.10)", () => {
   it("gọi POST /admin/auth/logout mang token và refresh_token, xoá phiên trình duyệt, rồi chuyển tới end-session", async () => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
+    vi.stubEnv("OFFICER_OIDC_ISSUER", ISSUER);
     installOfficerAuth();
     seedSession();
     const calls = recordSessionCalls();
@@ -85,7 +85,7 @@ describe("logoutOfficer (T2.13i, đổi sang POST /admin/auth/logout ở T3.10)"
   });
 
   it("không giữ refresh token thì thân rỗng", async () => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
+    vi.stubEnv("OFFICER_OIDC_ISSUER", ISSUER);
     installOfficerAuth();
     saveTokens({ accessToken: "at-gia-lap", refreshToken: null, idToken: null, expiresAt: Date.now() + 600_000 });
     const calls = recordSessionCalls();
@@ -94,7 +94,7 @@ describe("logoutOfficer (T2.13i, đổi sang POST /admin/auth/logout ở T3.10)"
   });
 
   it.each([401, 503])("API trả %i vẫn xoá phiên và đăng xuất tiếp", async (status) => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
+    vi.stubEnv("OFFICER_OIDC_ISSUER", ISSUER);
     seedSession();
     const calls = recordSessionCalls({ status });
     const navigate = vi.fn();
@@ -108,7 +108,7 @@ describe("logoutOfficer (T2.13i, đổi sang POST /admin/auth/logout ở T3.10)"
   });
 
   it("chưa cấu hình issuer thì chỉ quay về /admin", async () => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", "");
+    vi.stubEnv("OFFICER_OIDC_ISSUER", "");
     seedSession();
     recordSessionCalls();
     const navigate = vi.fn();
@@ -125,7 +125,7 @@ describe("Nút Đăng xuất ở khối người dùng (T2.13i)", () => {
   });
 
   it("có cán bộ: nút có mặt, bấm thì thu hồi phiên và chuyển tới end-session", async () => {
-    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
+    vi.stubEnv("OFFICER_OIDC_ISSUER", ISSUER);
     seedSession();
     const calls = recordSessionCalls();
     const assign = vi.fn();

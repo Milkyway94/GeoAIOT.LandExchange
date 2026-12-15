@@ -3,26 +3,25 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
-import { areaQuery, periodQuery, type Article55Row, type CaseTypeRow, type CaseVolume, type ReportFilters } from "./reportModel";
+import { areaQuery, periodQuery, type ReportFilters } from "./reportModel";
 
-// Hợp đồng chưa khai báo tham số kỳ cho bốn endpoint dưới (Cần sửa hợp đồng, báo cáo T4.7) nên truyền qua ép kiểu;
-// reporting-service đọc period_from, period_to, case_type cho mọi báo cáo.
-type Loose = { params: { query: never } };
-function loose(q: Record<string, unknown>): Loose {
-  return { params: { query: q as never } };
+type PeriodFilters = Pick<ReportFilters, "from" | "to" | "caseType">;
+
+/** periodQuery khác null; chỉ gọi trong queryFn có enabled theo cùng điều kiện. */
+function requirePeriod(f: PeriodFilters) {
+  const q = periodQuery(f);
+  if (!q) throw new Error("Chưa chọn đủ kỳ báo cáo.");
+  return q;
 }
 
-interface Meta {
-  aggregated_at?: string;
-}
-
-export function useCaseVolume(f: Pick<ReportFilters, "from" | "to" | "caseType">, key = "current") {
+export function useCaseVolume(f: PeriodFilters, key = "current") {
   return useQuery({
     queryKey: ["admin", "reports", "case-volume", key, f.from, f.to, f.caseType],
     queryFn: async () => {
-      const b = await unwrap(api.reporting.GET("/admin/reports/case-volume", loose(periodQuery(f))));
-      return { data: b.data as unknown as CaseVolume, meta: (b as { meta?: Meta }).meta };
+      const b = await unwrap(api.reporting.GET("/admin/reports/case-volume", { params: { query: requirePeriod(f) } }));
+      return { data: b.data, meta: b.meta };
     },
+    enabled: periodQuery(f) !== null,
     placeholderData: keepPreviousData,
   });
 }
@@ -31,9 +30,10 @@ export function useByCaseType(f: ReportFilters) {
   return useQuery({
     queryKey: ["admin", "reports", "by-case-type", f.from, f.to, f.caseType],
     queryFn: async () => {
-      const b = await unwrap(api.reporting.GET("/admin/reports/by-case-type", loose(periodQuery(f))));
-      return ((b.data as { items?: CaseTypeRow[] } | undefined)?.items ?? []) as CaseTypeRow[];
+      const b = await unwrap(api.reporting.GET("/admin/reports/by-case-type", { params: { query: requirePeriod(f) } }));
+      return b.data.items;
     },
+    enabled: periodQuery(f) !== null,
   });
 }
 
@@ -41,9 +41,10 @@ export function useArticle55(f: ReportFilters) {
   return useQuery({
     queryKey: ["admin", "reports", "article55", f.from, f.to, f.caseType],
     queryFn: async () => {
-      const b = await unwrap(api.reporting.GET("/admin/reports/article55-pass-rate", loose(periodQuery(f))));
-      return ((b.data as { conditions?: Article55Row[] } | undefined)?.conditions ?? []) as Article55Row[];
+      const b = await unwrap(api.reporting.GET("/admin/reports/article55-pass-rate", { params: { query: requirePeriod(f) } }));
+      return b.data.conditions;
     },
+    enabled: periodQuery(f) !== null,
   });
 }
 

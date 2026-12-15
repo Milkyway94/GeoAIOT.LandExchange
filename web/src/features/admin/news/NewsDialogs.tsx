@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { FormDialog, ReasonField, requireText } from "../common/FormDialog";
-import { NEWS_CATEGORY_LABEL, WITHDRAW_REASONS, type NewsCategory, type NewsItem } from "./newsModel";
+import { NEWS_CATEGORY_LABEL, WITHDRAW_REASONS, draftPinDefault, type NewsCategory, type NewsItem } from "./newsModel";
 
 const KEY = ["admin", "news"] as const;
 
@@ -21,6 +21,7 @@ export function DraftDialog({ item, onClose, onDone }: DoneProps & { item?: News
   const [title, setTitle] = useState(item?.title ?? "");
   const [summary, setSummary] = useState(item?.summary ?? "");
   const [body, setBody] = useState(item?.body ?? "");
+  const [pinned, setPinned] = useState(() => draftPinDefault(item));
   const editing = Boolean(item?.id && item.status === "draft");
   return (
     <FormDialog
@@ -35,7 +36,7 @@ export function DraftDialog({ item, onClose, onDone }: DoneProps & { item?: News
       onClose={onClose}
       validate={() => requireText(title, "Tiêu đề", 5) ?? requireText(summary, "Tóm tắt") ?? requireText(body, "Nội dung")}
       onSubmit={() => {
-        const payload = { category, title: title.trim(), summary: summary.trim(), body: body.trim() };
+        const payload = { category, title: title.trim(), summary: summary.trim(), body: body.trim(), is_pinned: pinned };
         if (editing && item?.id) {
           return unwrap(api.notification.PATCH("/admin/news/drafts/{id}", { params: { path: { id: item.id }, header: { "If-Match": String(item.version ?? "") } }, body: payload }));
         }
@@ -60,6 +61,10 @@ export function DraftDialog({ item, onClose, onDone }: DoneProps & { item?: News
       </label>
       <ReasonField label="Tóm tắt" value={summary} onChange={setSummary} rows={2} />
       <ReasonField label="Nội dung" value={body} onChange={setBody} rows={6} hint="Văn bản thuần; định dạng nội dung còn CẦN CHỐT: CC-134." />
+      <label className="a-filter-check">
+        <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+        <span>Ghim lên đầu trang tin khi phát hành</span>
+      </label>
     </FormDialog>
   );
 }

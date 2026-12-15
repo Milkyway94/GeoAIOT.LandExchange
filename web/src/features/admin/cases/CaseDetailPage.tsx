@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { QueryBlock } from "@/components/QueryBlock";
+import { CaseComplaintsNote } from "@/features/complaints/ComplaintsEntry";
 import { Badge, Button, ButtonLink, CaseStateBadge, StepProgress, WipBlock } from "@/design";
 import { displayStep, progressSteps } from "@/design/status/caseStep";
 import { formatDate, formatInt } from "@/lib/format";
@@ -123,6 +124,7 @@ function Sidebar({ d, onOpen, onDone }: { d: OfficerCaseDetail; onOpen: (o: Open
           {!decidable && !(can("case.register") && registrationActionOf(d.state)) ? (
             <p className="a-hint">Hồ sơ ở trạng thái này không có quyết định nào cần thực hiện tại đây.</p>
           ) : null}
+          <CaseComplaintsNote caseCode={d.case_code} />
           <p className="a-hint">Từ chối phải chọn lý do theo mẫu chuẩn và nêu căn cứ pháp lý — công dân có quyền khiếu nại trong 30 ngày.</p>
         </div>
       </Panel>

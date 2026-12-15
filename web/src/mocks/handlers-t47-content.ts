@@ -14,14 +14,16 @@ const me = () => {
   return { id: o.id ?? "", full_name: o.full_name ?? "", unit_name: o.unit_name ?? "" };
 };
 const notFound = (what: string) => envelope(404, "NOT_FOUND", `Không tìm thấy ${what}.`);
-const selfPublish = () => envelope(403, "PERMISSION_DENIED", "Người soạn không được phát hành bản nháp của chính mình.", [{ field: "drafted_by", issue: "same_as_publisher" }]);
+// Luật hai người soạn và phát hành (QT-NW2, QT-TP2; details theo hợp đồng T4.C3, docs/04 bảng mã lỗi).
+const selfPublish = () => envelope(403, "PUBLISH_SELF_APPROVAL_FORBIDDEN", "Người soạn bản nháp không được tự phát hành.", [{ field: "drafted_by", issue: "same_as_drafter" }]);
 
 const newsHandlers = [
   http.get(`${BASE}/admin/news`, async ({ request }) => (await guardAny("news.draft", "news.publish")) ?? json(paged(isEmpty() ? [] : t47.news, request.url))),
   http.post(`${BASE}/admin/news/drafts`, async ({ request }) => {
     if (!hasPerm("news.draft")) return denied();
-    const b = (await request.json()) as { title: string; summary: string; body: string; category: "announcement" };
-    const item = { id: crypto.randomUUID(), slug: `gl-${Date.now()}`, ...b, status: "draft" as const, drafted_by: me(), is_pinned: false, version: 1 };
+    const { is_pinned: pinned, ...b } = (await request.json()) as { title: string; summary: string; body: string; category: "announcement"; is_pinned?: boolean };
+    // Ghim là thuộc tính của phiên bản (QT-NW13): bản nháp mang version_is_pinned; is_pinned là giá trị công khai, chưa đổi.
+    const item = { id: crypto.randomUUID(), slug: `gl-${Date.now()}`, ...b, status: "draft" as const, drafted_by: me(), is_pinned: false, version_is_pinned: pinned ?? false, version: 1 };
     t47.news = [item, ...t47.news];
     return HttpResponse.json({ data: item }, { status: 201 });
   }),
@@ -29,8 +31,8 @@ const newsHandlers = [
     if (!hasPerm("news.draft")) return denied();
     const n = t47.news.find((x) => x.id === params.id);
     if (!n) return notFound("bản nháp");
-    const b = (await request.json()) as Record<string, unknown>;
-    const next = { ...n, ...b, version: (n.version ?? 1) + 1 };
+    const { is_pinned: pinned, ...b } = (await request.json()) as Record<string, unknown> & { is_pinned?: boolean };
+    const next = { ...n, ...b, version_is_pinned: pinned ?? n.version_is_pinned ?? false, version: (n.version ?? 1) + 1 };
     t47.news = t47.news.map((x) => (x.id === n.id ? next : x));
     return json({ data: next });
   }),
@@ -39,7 +41,8 @@ const newsHandlers = [
     const n = t47.news.find((x) => x.id === params.id);
     if (!n) return notFound("bản nháp");
     if (n.drafted_by?.id === me().id) return selfPublish();
-    const next = { ...n, status: "published" as const, published_by: me(), published_at: new Date().toISOString(), version: (n.version ?? 1) + 1 };
+    // Phát hành chép ghim của phiên bản vào giá trị công khai (QT-NW13).
+    const next = { ...n, status: "published" as const, is_pinned: n.version_is_pinned ?? false, published_by: me(), published_at: new Date().toISOString(), version: (n.version ?? 1) + 1 };
     t47.news = t47.news.map((x) => (x.id === n.id ? next : x));
     return json({ data: next });
   }),
@@ -48,7 +51,7 @@ const newsHandlers = [
     const n = t47.news.find((x) => x.id === params.id);
     if (!n) return notFound("tin");
     const b = (await request.json()) as { reason?: string };
-    const next = { ...n, status: "withdrawn" as const, withdrawn_at: new Date().toISOString(), withdraw_reason: b.reason ?? null, withdrawn_by: me() };
+    const next = { ...n, status: "withdrawn" as const, is_pinned: false, withdrawn_at: new Date().toISOString(), withdraw_reason: b.reason ?? null, withdrawn_by: me() };
     t47.news = t47.news.map((x) => (x.id === n.id ? next : x));
     return json({ data: next });
   }),

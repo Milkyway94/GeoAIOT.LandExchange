@@ -3,6 +3,7 @@
 import type { Map as MlMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { formatPriceShort } from "@/lib/format";
+import { getRuntimeConfig } from "@/lib/runtimeConfig";
 import { INITIAL_VIEW, MAP_LAYERS, type Bounds, type LayerKey, type PinTone, type TileConfig } from "./mapConfig";
 
 export interface PricePin {
@@ -35,7 +36,7 @@ interface Props {
 
 type Status = "loading" | "ready" | "failed";
 
-// Lớp nền: NEXT_PUBLIC_MAP_STYLE_URL nếu có; chưa có thì nền xám trơn, không gọi dịch vụ bản đồ bên ngoài.
+// Lớp nền: MAP_STYLE_URL (đọc lúc chạy, src/lib/runtimeConfig.ts) nếu có; chưa có thì nền xám trơn, không gọi dịch vụ bản đồ bên ngoài.
 // CẦN CHỐT: BASEMAP — nguồn bản đồ nền (tự host hay dịch vụ của Sở).
 const BASE_STYLE: StyleSpecification = {
   version: 8,
@@ -92,7 +93,7 @@ export function MapCanvas({ tiles, layers, pins, focus, onBoundsChange, onPinSel
       try {
         const ml = await import("maplibre-gl");
         if (cancelled || !box.current) return;
-        const styleUrl = process.env.NEXT_PUBLIC_MAP_STYLE_URL;
+        const styleUrl = getRuntimeConfig().mapStyleUrl;
         map = new ml.Map({
           container: box.current,
           style: styleUrl || BASE_STYLE,

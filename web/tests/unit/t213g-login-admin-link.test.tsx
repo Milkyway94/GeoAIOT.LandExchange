@@ -37,18 +37,18 @@ describe("adminPortalHref (T2.13g)", () => {
 
 describe("LoginPage — lối vào cán bộ (T2.13g)", () => {
   // children thay khối VNeID để không cần QueryClient; phần đang kiểm là ghi chú lối vào cán bộ.
-  it("citizen-web chưa đặt NEXT_PUBLIC_ADMIN_PORTAL_URL: không có liên kết nào tới /admin", () => {
+  it("citizen-web chưa đặt ADMIN_PORTAL_URL: không có liên kết nào tới /admin", () => {
     vi.stubEnv("NEXT_PUBLIC_PORTAL", "citizen");
-    vi.stubEnv("NEXT_PUBLIC_ADMIN_PORTAL_URL", "");
+    vi.stubEnv("ADMIN_PORTAL_URL", "");
     const { container } = render(<LoginPage><span /></LoginPage>);
     expect(screen.queryByText("cổng quản trị nội bộ")).toBeNull();
     const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href") ?? "");
     expect(hrefs.some((h) => h === "/admin" || h.startsWith("/admin/"))).toBe(false);
   });
 
-  it("citizen-web có NEXT_PUBLIC_ADMIN_PORTAL_URL: thẻ <a> trỏ origin cổng quản trị", () => {
+  it("citizen-web có ADMIN_PORTAL_URL: thẻ <a> trỏ origin cổng quản trị", () => {
     vi.stubEnv("NEXT_PUBLIC_PORTAL", "citizen");
-    vi.stubEnv("NEXT_PUBLIC_ADMIN_PORTAL_URL", "https://quantri.example.vn/admin");
+    vi.stubEnv("ADMIN_PORTAL_URL", "https://quantri.example.vn/admin");
     render(<LoginPage><span /></LoginPage>);
     const link = screen.getByRole("link", { name: "cổng quản trị nội bộ" });
     expect(link.getAttribute("href")).toBe("https://quantri.example.vn/admin");
@@ -56,7 +56,7 @@ describe("LoginPage — lối vào cán bộ (T2.13g)", () => {
 
   it("máy phát triển: liên kết /admin như artboard", () => {
     vi.stubEnv("NEXT_PUBLIC_PORTAL", "");
-    vi.stubEnv("NEXT_PUBLIC_ADMIN_PORTAL_URL", "");
+    vi.stubEnv("ADMIN_PORTAL_URL", "");
     render(<LoginPage><span /></LoginPage>);
     expect(screen.getByRole("link", { name: "cổng quản trị nội bộ" }).getAttribute("href")).toBe("/admin");
   });

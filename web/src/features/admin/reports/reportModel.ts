@@ -1,35 +1,13 @@
-// Mô hình màn A-09 Báo cáo và thống kê (Reports.dc.html), task T4.7. Bốn endpoint case-volume, by-case-type,
-// article55-pass-rate, revenue có `data: object` và không khai báo tham số kỳ trong hợp đồng; trường đọc theo
-// reporting-service T4.1 (AdminReportQueries). Cần sửa hợp đồng: khai báo period_from, period_to, case_type và lược đồ.
+// Mô hình màn A-09 Báo cáo và thống kê (Reports.dc.html), task T4.7. Lược đồ bốn báo cáo case-volume, by-case-type,
+// article55-pass-rate, revenue và tham số kỳ period_from, period_to, case_type lấy từ hợp đồng (task T4.C3, QT-RP8).
 import type { components as Rp } from "@/api/generated/reporting-service";
 import type { CaseType } from "@/design";
 
 export type AreaRow = Rp["schemas"]["AdminUnitReportRow"];
-
-export interface CaseVolume {
-  case_count: number;
-  total_value_vnd: number | null;
-  monthly: { month: string; case_count: number; total_value_vnd: number | null }[];
-}
-
-export interface CaseTypeRow {
-  case_type: CaseType;
-  case_count: number;
-  total_value_vnd: number | null;
-  completed_count?: number;
-  rejected_count?: number;
-  returned_count?: number;
-}
-
-export interface Article55Row {
-  condition_code: string;
-  pass_count: number;
-  fail_count: number;
-  pending_count?: number;
-  manual_check_count?: number;
-  pass_rate_pct: number | null;
-  rejected_case_count?: number;
-}
+export type CaseVolume = Rp["schemas"]["CaseVolumeReport"];
+export type CaseTypeRow = Rp["schemas"]["CaseTypeReport"]["items"][number];
+export type Article55Row = Rp["schemas"]["Article55PassRateReport"]["conditions"][number];
+export type ReportMeta = Rp["schemas"]["ReportMeta"];
 
 export interface ReportFilters {
   from: string;
@@ -39,13 +17,19 @@ export interface ReportFilters {
   caseType: CaseType | "";
 }
 
-/** Tham số kỳ gửi kèm (reporting-service đọc period_from, period_to, case_type cho mọi báo cáo). */
-export function periodQuery(f: Pick<ReportFilters, "from" | "to" | "caseType">): Record<string, string | string[]> {
-  const q: Record<string, string | string[]> = {};
-  if (f.from) q.period_from = f.from;
-  if (f.to) q.period_to = f.to;
-  if (f.caseType) q.case_type = [f.caseType];
-  return q;
+export interface PeriodQuery {
+  period_from: string;
+  period_to: string;
+  case_type?: CaseType[];
+}
+
+/**
+ * Tham số kỳ theo hợp đồng (T4.C3): period_from, period_to bắt buộc (thiếu thì reporting-service trả 400), nên trả null
+ * khi bộ lọc chưa đủ hai ngày để màn không gọi API.
+ */
+export function periodQuery(f: Pick<ReportFilters, "from" | "to" | "caseType">): PeriodQuery | null {
+  if (!f.from || !f.to) return null;
+  return { period_from: f.from, period_to: f.to, ...(f.caseType ? { case_type: [f.caseType] } : {}) };
 }
 
 /** Bộ lọc địa bàn sang tham số của by-admin-unit. */

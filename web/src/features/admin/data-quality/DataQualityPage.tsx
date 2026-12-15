@@ -203,7 +203,7 @@ export function DataQualityPage() {
         lead={<p className="a-sub">VNPT iLIS là nguồn dữ liệu gốc; sàn chỉ báo lệch và lập phiếu đề nghị hiệu chỉnh gửi chi nhánh phụ trách địa bàn.</p>}
         actions={
           <>
-            <DisabledAction label="Kết xuất danh sách lỗi" reason="Danh mục mã báo cáo kết xuất chưa có mã cho danh sách lỗi dữ liệu." />
+            {/* CẦN CHỐT: CC-235 — chưa có report_code kết xuất danh sách bản ghi lệch; đề xuất đang áp (QT-RP7): ẩn nút. */}
             <DisabledAction label="Chạy kiểm tra ngay" reason="Chưa có endpoint chạy tác vụ kiểm tra định kỳ." />
           </>
         }

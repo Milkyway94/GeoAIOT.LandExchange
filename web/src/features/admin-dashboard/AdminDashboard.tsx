@@ -10,6 +10,7 @@ import { Tabs, WipBadge, WIP_SCOPE_TEXT } from "@/design";
 import { changeRatio, formatDateTime, formatInt, formatPercent } from "@/lib/format";
 import { PERIOD_LABELS, periodOf, type Period, type PeriodKind } from "@/lib/period";
 import { LedgerHealthRows, NoSourceRow } from "@/features/admin/audit/LedgerStatus";
+import { OverdueComplaintsEntry } from "@/features/complaints/ComplaintsEntry";
 import { AreaBreakdown } from "./AreaBreakdown";
 import { RecentActivity } from "./RecentActivity";
 import { SystemHealthList } from "./SystemHealthList";
@@ -149,6 +150,8 @@ export function AdminDashboard() {
         </section>
         <SystemHealth />
       </div>
+      {/* Lối vào A-22 (docs/07, đề xuất T4.C3, CẦN CHỐT: CC-236): chỉ tài khoản có complaint.handle. */}
+      <OverdueComplaintsEntry />
       <RecentActivity />
     </>
   );
