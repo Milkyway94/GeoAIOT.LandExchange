@@ -1,0 +1,5 @@
+mockConfig:
+  vneidIssuerHost: vneid.dev.trien-khai-mau.gia-lap.invalid
+  vneidClientId: gddd-sandat-dev
+ingress:
+  className: nginx

@@ -1,0 +1,12 @@
+keycloak:
+  mode: production
+  # CẦN CHỐT: T4.8-KEYCLOAK-DB.
+  dbUrl: jdbc:postgresql://postgres:5432/keycloak?sslmode=require
+  # CẦN CHỐT: T4.8-KC-PROXY-CIDR — dải pod của hai gateway. 192.0.2.0/24 là dải tài liệu (RFC 5737): không tin nguồn nào
+  # cho đến khi đặt dải thật (an toàn khi thiếu).
+  proxyTrustedAddresses: 192.0.2.0/24
+vneid:
+  # GIẢ LẬP VNeID của staging.
+  clientId: gddd-sandat-staging
+  issuer: https://vneid.staging.can-tho.can-chot.invalid
+  internalUrl: http://vneid-mock:8080

@@ -1,0 +1,11 @@
+pricing:
+  # DỮ LIỆU GIẢ LẬP: thửa GL-* của infra/compose/gia-lap thuộc vùng giá giả lập GL-Z01 vị trí 1 (như infra/compose).
+  # CẦN CHỐT: CC-104.
+  zoneDeclarations:
+    - { parcelId: 00000000-0000-4000-8000-00000000a001, zoneCode: GL-Z01, positionCode: position_1 }
+    - { parcelId: 00000000-0000-4000-8000-00000000a002, zoneCode: GL-Z01, positionCode: position_1 }
+    - { parcelId: 00000000-0000-4000-8000-00000000a003, zoneCode: GL-Z01, positionCode: position_1 }
+    - { parcelId: 00000000-0000-4000-8000-00000000a004, zoneCode: GL-Z01, positionCode: position_1 }
+    - { parcelId: 00000000-0000-4000-8000-00000000a005, zoneCode: GL-Z01, positionCode: position_1 }
+    - { parcelId: 00000000-0000-4000-8000-00000000a006, zoneCode: GL-Z01, positionCode: position_1 }
+    - { parcelId: 00000000-0000-4000-8000-00000000a007, zoneCode: GL-Z01, positionCode: position_1 }

@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Alert } from "react-native";
+import { Phone, MessageSquare } from "lucide-react-native";
+import { Alert, Linking } from "react-native";
 import { api } from "@/api/client";
+import type { components } from "@/api/generated/transaction-service";
 import { errorMessage, unwrap } from "@/api/errors";
 import { Badge } from "@/design/components/Badge";
 import { Button } from "@/design/components/Button";
@@ -9,6 +11,7 @@ import { MockNote } from "@/design/components/MockNote";
 import { QueryBlock } from "@/design/components/States";
 import { Card, Row, Stack } from "@/design/components/Surface";
 import { Txt } from "@/design/components/Txt";
+import { useTheme } from "@/design/theme";
 import { caseStateView, displayStep, progressSteps } from "@/design/status";
 import { SUBMIT_CASE_TYPE_LABEL_ALL } from "@/features/submit/caseTypes";
 import { AnchorBlock } from "@/features/shared/AnchorBlock";
@@ -18,12 +21,45 @@ import { ROUTES } from "@/layout/routes";
 import { RequireLogin } from "@/layout/RequireLogin";
 import { Screen } from "@/layout/Screen";
 import { formatDate, formatDateTime, unitName } from "@/lib/format";
-import { canWithdraw, caseAnchorView, closureView } from "./caseDetailView";
+import { agencyTelUrl, canWithdraw, caseAnchorView, closureView } from "./caseDetailView";
 import { ClosureBlock, DocumentsBlock, FeesBlock } from "./CaseSections";
 import { SupplementBlock } from "./SupplementBlock";
 import { useCaseDetail } from "./useCaseByCode";
 
 const ANCHOR_INTRO = "Quyết định về hồ sơ được ghi mốc lên sổ cái điện tử; dùng mã xác minh để tra cứu tính toàn vẹn.";
+
+type HandlingAgency = components["schemas"]["CitizenCaseDetail"]["handling_agency"];
+
+/** Khối "Cơ quan đang xử lý" (M-CitizenCaseDetail): tên, địa chỉ, nút "Gọi" khi chi nhánh có số công khai, nút "Hỏi". */
+function AgencyBlock({ agency, onAsk }: { agency: HandlingAgency; onAsk: () => void }) {
+  const { c } = useTheme();
+  const branch = agency?.registry_branch;
+  const tel = agencyTelUrl(branch?.phone);
+  return (
+    <Card testID="case-agency">
+      <Stack gap={8}>
+        <Txt v="lb">Cơ quan đang xử lý</Txt>
+        <Txt v="field">{branch?.name ?? unitName(agency?.admin_unit)}</Txt>
+        {branch?.address ? <Txt v="body">{branch.address}</Txt> : null}
+        <Row gap={9}>
+          {tel ? (
+            <Button
+              label="Gọi"
+              variant="secondary"
+              compact
+              icon={<Phone size={16} color={c.tx2} />}
+              style={{ flex: 1 }}
+              accessibilityHint={`Gọi ${branch?.phone ?? ""}`}
+              onPress={() => void Linking.openURL(tel).catch(() => Alert.alert("Không mở được ứng dụng gọi điện", branch?.phone ?? ""))}
+              testID="agency-call"
+            />
+          ) : null}
+          <Button label="Hỏi" variant="secondary" compact icon={<MessageSquare size={16} color={c.tx2} />} style={{ flex: 1 }} onPress={onAsk} testID="agency-ask" />
+        </Row>
+      </Stack>
+    </Card>
+  );
+}
 
 /** M-09 Chi tiết hồ sơ của tôi (C-10): GET /cases?case_code= → GET /cases/{id}. */
 export function CaseDetailScreen() {
@@ -67,7 +103,7 @@ export function CaseDetailScreen() {
                   <Badge tone={st.tone} label={st.label} />
                   <MockNote />
                 </Row>
-                {closure ? <ClosureBlock v={closure} /> : null}
+                {closure ? <ClosureBlock v={closure} caseCode={case_code} /> : null}
                 {d.open_supplement?.status === "open" && d.id ? <SupplementBlock caseId={d.id} sup={d.open_supplement} names={docNames} /> : null}
 
                 <Card>
@@ -91,13 +127,7 @@ export function CaseDetailScreen() {
                 {d.fees ? <FeesBlock fees={d.fees} caseCode={case_code} /> : null}
                 <DocumentsBlock docs={d.documents ?? []} />
 
-                <Card>
-                  <Stack gap={8}>
-                    <Txt v="sec">Cơ quan đang xử lý</Txt>
-                    <Txt v="vl">{d.handling_agency?.registry_branch?.name ?? unitName(d.handling_agency?.admin_unit)}</Txt>
-                    <Button label="Hỏi cơ quan xử lý" variant="secondary" compact onPress={() => router.push(`${ROUTES.complaints}?ho_so=${encodeURIComponent(d.id ?? "")}`)} />
-                  </Stack>
-                </Card>
+                <AgencyBlock agency={d.handling_agency} onAsk={() => router.push(`${ROUTES.complaints}?ho_so=${encodeURIComponent(case_code)}`)} />
 
                 <AnchorBlock view={caseAnchorView(d.decision_anchor)} intro={ANCHOR_INTRO} />
 

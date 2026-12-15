@@ -1,0 +1,70 @@
+{{- $m := .Values.mockName -}}
+{{- if not (hasKey .Values.catalog $m) -}}
+{{- fail (printf "mockName %q không có trong catalog" $m) -}}
+{{- end -}}
+{{- $c := index .Values.catalog $m -}}
+{{- $_ := set .Values "serviceName" (printf "%s-mock" $m) -}}
+{{- $_ := set .Values.image "repository" (default (printf "gddd/%s-mock" $m) .Values.image.repository) -}}
+{{- $_ := set .Values "secretEnv" (default (list) $c.secretEnv) -}}
+{{- $_ := set .Values "env" (default (dict) $c.env) -}}
+{{- include "gddd-lib.init" . -}}
+{{- if $c.stateDir -}}
+{{- $vol := dict "name" "data" "emptyDir" (dict) -}}
+{{- if .Values.persistence.enabled }}{{ $vol = dict "name" "data" "persistentVolumeClaim" (dict "claimName" (printf "%s-mock-data" $m)) }}{{ end -}}
+{{- $_ := set .Values "volumes" (list $vol) -}}
+{{- $_ := set .Values "volumeMounts" (list (dict "name" "data" "mountPath" "/data")) -}}
+{{- /* Một bản sao: trạng thái nằm trên một ổ. */ -}}
+{{- $_ := set .Values "strategy" (dict "type" "Recreate") -}}
+{{- end -}}
+{{ include "gddd-lib.app" . }}
+{{- if and $c.stateDir .Values.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ printf "%s-mock-data" $m }}
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}
+{{- end }}
+{{- if $c.ingress }}
+{{- $host := required "mockConfig.vneidIssuerHost bắt buộc: trình duyệt phải tới được giả lập VNeID" .Values.mockConfig.vneidIssuerHost }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "gddd-lib.fullname" . }}
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tlsSecretName }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "gddd-lib.fullname" . }}
+                port:
+                  name: http
+{{- end }}

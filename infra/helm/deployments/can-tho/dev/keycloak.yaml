@@ -1,0 +1,10 @@
+keycloak:
+  mode: dev
+  sslRequired: none
+  # Dải pod của cụm dev (gateway gọi Keycloak). CẦN CHỐT: T4.8-KC-PROXY-CIDR — dải pod thật của cụm.
+  proxyTrustedAddresses: 10.244.0.0/16
+vneid:
+  # Client của giả lập VNeID (giá trị như .env.example, GIẢ LẬP).
+  clientId: gddd-sandat-dev
+  issuer: http://vneid.dev.can-tho.can-chot.invalid
+  internalUrl: http://vneid-mock:8080

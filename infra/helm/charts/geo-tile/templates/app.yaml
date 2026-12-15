@@ -1,0 +1,1 @@
+{{ include "gddd-lib.app" . }}

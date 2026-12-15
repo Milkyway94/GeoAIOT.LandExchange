@@ -1,0 +1,5 @@
+apiVersion: v2
+name: gddd-lib
+description: Thư viện mẫu dùng chung cho mọi chart của sàn (Deployment, Service, ExternalSecret, PDB, HPA, kiểm ràng buộc).
+type: library
+version: 0.1.0

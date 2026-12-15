@@ -1232,7 +1232,7 @@ export interface components {
             summary: string;
             /** @description Định dạng: CC-134. */
             body: string;
-            /** @description news_article.is_pinned; vắng thì giữ giá trị cũ (mặc định false). */
+            /** @description news_article_version.is_pinned của bản nháp; vắng thì giữ giá trị của phiên bản trước (mặc định false). Chỉ có hiệu lực trên trang công khai khi phiên bản được phát hành (QT-NW13, task T4.C2, đề xuất). */
             is_pinned?: boolean;
             /** @description Khoá tệp đính kèm (document-service) của phiên bản; vắng thì rỗng. */
             attachment_keys?: string[];

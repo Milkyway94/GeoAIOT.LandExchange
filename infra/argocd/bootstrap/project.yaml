@@ -1,0 +1,41 @@
+# AppProject của sàn (task T4.8): chỉ nhận chart từ kho mã nguồn của sàn và các kho chart operator đã ghim,
+# chỉ dựng vào namespace gddd-*. Tài nguyên cấp cụm chỉ cho phép loại cần thiết (ClusterSecretStore của dev).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: gddd
+  namespace: argocd
+spec:
+  description: Sàn giao dịch đất đai - workload theo bản triển khai và môi trường
+  sourceRepos:
+    # CẦN CHỐT: T4.8-GIT-REPO.
+    - https://git.can-chot.invalid/gddd/landexchange.git
+  destinations:
+    - server: "*"
+      namespace: "gddd-*"
+  clusterResourceWhitelist:
+    - group: external-secrets.io
+      kind: ClusterSecretStore
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+---
+# Operator tầng dữ liệu (cấp cụm), tách khỏi project gddd.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: gddd-platform
+  namespace: argocd
+spec:
+  description: Operator tầng dữ liệu và kho bí mật, phiên bản ghim
+  sourceRepos:
+    - https://charts.external-secrets.io
+    - https://opensource.zalando.com/postgres-operator/charts/postgres-operator
+    - https://strimzi.io/charts/
+    - https://helm.elastic.co
+  destinations:
+    - server: "*"
+      namespace: "gddd-operators"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"

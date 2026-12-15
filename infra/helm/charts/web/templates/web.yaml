@@ -1,0 +1,9 @@
+{{- if not (has .Values.portal (list "citizen" "admin")) -}}
+{{- fail "portal phải là citizen hoặc admin" -}}
+{{- end -}}
+{{- $path := ternary "/dang-nhap" "/admin" (eq .Values.portal "citizen") -}}
+{{- $probe := dict "httpGet" (dict "path" $path "port" "http") "periodSeconds" 10 -}}
+{{- if not .Values.probes -}}
+{{- $_ := set .Values "probes" (dict "liveness" $probe "readiness" $probe "startup" (merge (dict "failureThreshold" 30 "periodSeconds" 5) $probe)) -}}
+{{- end -}}
+{{ include "gddd-lib.app" . }}

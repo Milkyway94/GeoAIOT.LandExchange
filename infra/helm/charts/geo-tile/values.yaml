@@ -1,0 +1,35 @@
+# pg_tileserv (infra/geo-tile, task T4.8): chỉ lộ hàm MVT trong schema geo_tile, đăng nhập bằng geo_tile_reader.
+# Gọi từ ngoài qua gateway công khai (/api/v1/tiles/**). Tên Service pg-tileserv khớp upstream trong infra/gateway.
+global: {}
+serviceName: pg-tileserv
+zone: public
+image:
+  # Ảnh ngoài, không qua Harbor của sàn thì đặt image.registryOverride. Ghim digest như infra/compose (không có thẻ phiên bản).
+  registryOverride: docker.io
+  repository: pramsey/pg_tileserv
+  digest: sha256:e390325edd16061a4486142f08c18ee12fa22f9c5ab72928c9b36e6f79ed84be
+  tag: ""
+# CẦN CHỐT: T4.8-REPLICAS, T4.8-RESOURCES.
+replicaCount: 1
+autoscaling:
+  enabled: false
+resources: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile: { type: RuntimeDefault }
+command: ["/app/pg_tileserv", "--no-preview", "--health", "/health"]
+ports:
+  - { name: http, port: 7800 }
+probes:
+  liveness:
+    httpGet: { path: /health, port: http }
+    periodSeconds: 10
+  readiness:
+    httpGet: { path: /health, port: http }
+    periodSeconds: 10
+secretEnv:
+  - { name: PGPASSWORD, key: pg-password }
+env:
+  DATABASE_URL: "postgres://geo_tile_reader@{{ .Values.global.postgres.host }}:{{ .Values.global.postgres.port }}/{{ .Values.global.postgres.database }}?sslmode={{ .Values.global.postgres.sslModeLibpq }}&application_name=pg_tileserv"

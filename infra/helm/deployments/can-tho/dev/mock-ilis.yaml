@@ -1,0 +1,3 @@
+mockConfig:
+  # Thửa ILIS-GL-DEV-* đối chiếu dữ liệu giả lập dev.
+  ilisDevSeed: "true"

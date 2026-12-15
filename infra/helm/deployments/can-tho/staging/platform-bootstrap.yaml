@@ -1,0 +1,4 @@
+kafka:
+  # CẦN CHỐT: EV-02. Hệ số nhân bản 3 theo đề xuất 3 node Kafka của docs/02 mục 6.1; số phân vùng chưa có số liệu tải.
+  partitions: "3"
+  replicationFactor: "3"

@@ -1,0 +1,15 @@
+zone: data
+# CẦN CHỐT: T4.8-DATA-TIER — tên Service thật của tầng dữ liệu do operator dựng; dưới đây là tên dự kiến.
+aliases:
+  postgres: gddd-pg-pooler.gddd-mau-prod-data.svc.cluster.local
+  kafka: gddd-kafka-kafka-bootstrap.gddd-mau-prod-data.svc.cluster.local
+  redis: gddd-redis.gddd-mau-prod-data.svc.cluster.local
+  rabbitmq: gddd-rabbitmq.gddd-mau-prod-data.svc.cluster.local
+  minio: gddd-minio.gddd-mau-prod-data.svc.cluster.local
+  clickhouse: gddd-clickhouse.gddd-mau-prod-data.svc.cluster.local
+networkPolicy:
+  enabled: true
+  namespaces:
+    public: gddd-mau-prod-public
+    internal: gddd-mau-prod-internal
+    data: gddd-mau-prod-data

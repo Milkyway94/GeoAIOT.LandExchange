@@ -1,0 +1,28 @@
+# Khởi tạo tầng dữ liệu (task T4.8), thay kafka-init, rabbitmq-init, minio-init, reporting-init của infra/compose.
+# Danh sách topic và định nghĩa RabbitMQ lấy NGUYÊN VĂN từ infra/compose/kafka/topics.txt và
+# infra/compose/rabbitmq/definitions.json (sinh từ contracts/events), qua liên kết tượng trưng trong files/.
+# Chạy lại an toàn (create --if-not-exists, mb --ignore-existing, CREATE DATABASE IF NOT EXISTS).
+global: {}
+zone: data
+image:
+  repository: unused
+kafka:
+  enabled: true
+  image: docker.io/apache/kafka:3.7.2
+  # CẦN CHỐT: EV-02 — số phân vùng, hệ số nhân bản. Bắt buộc ở tệp giá trị môi trường.
+  partitions: ""
+  replicationFactor: ""
+rabbitmq:
+  enabled: true
+  image: docker.io/curlimages/curl:8.11.1
+minio:
+  enabled: true
+  image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+  # Tên bucket theo appsettings.json của service (document Storage:Bucket, land-parcel RestrictionScans:Bucket,
+  # reporting Storage:ExportBucket, Storage:LakeBucket).
+  buckets: [case-documents, land-parcel-restriction-scans, report-exports, data-lake]
+clickhouse:
+  enabled: true
+  image: docker.io/clickhouse/clickhouse-server:24.8-alpine
+  database: reporting
+secretKeys: [rabbitmq-user, rabbitmq-password, minio-user, minio-password, clickhouse-user, clickhouse-password]

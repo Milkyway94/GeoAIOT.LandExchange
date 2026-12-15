@@ -1,0 +1,20 @@
+# trien-khai-mau / prod: vận hành, dữ liệu thật. Ba namespace gddd-mau-prod-public, gddd-mau-prod-internal, gddd-mau-prod-data (docs/02 mục 6.1).
+# Không có giả lập (chart mock từ chối dựng ở prod), không có kho bí mật giả, không có dev-backing.
+global:
+  environment: prod
+  domains:
+    scheme: https
+    # CẦN CHỐT: T4.8-DOMAIN — tên miền thật của cổng công dân, cổng quản trị.
+    public: cong-dan.trien-khai-mau.gia-lap.invalid
+    admin: quan-tri.trien-khai-mau.gia-lap.invalid
+  externalSecrets:
+    # CẦN CHỐT: T4.8-SECRET-STORE, CC-91 — kho bí mật (hệ quản lý khoá) của bản triển khai.
+    storeName: gddd-trien-khai-mau-prod
+    keyPrefix: trien-khai-mau/prod
+  postgres:
+    # CẦN CHỐT: T4.8-DB-TLS.
+    sslModeNpgsql: Require
+    sslModeLibpq: require
+# CẦN CHỐT: T4.8-REPLICAS — 2 là đề xuất kỹ thuật tối thiểu để cập nhật cuốn chiếu không gián đoạn và có PDB, không phải
+# số tính từ tải (docs/10 mục 10.2 chưa có tham số quy mô).
+replicaCount: 2

@@ -17,7 +17,7 @@ type CaseDocument = components["schemas"]["CaseDocument"];
  * Khối dừng hoặc đóng hồ sơ. rejected (từ chối về nội dung, được khiếu nại 30 ngày) và returned (trả lại vì quá hạn
  * bổ sung, nộp hồ sơ mới) kéo theo nghĩa vụ khác nhau — không dùng lẫn (CLAUDE.md).
  */
-export function ClosureBlock({ v }: { v: ClosureView }) {
+export function ClosureBlock({ v, caseCode }: { v: ClosureView; caseCode: string }) {
   const router = useRouter();
   if (v.kind === "rejected") {
     return (
@@ -35,7 +35,7 @@ export function ClosureBlock({ v }: { v: ClosureView }) {
               ? `Bạn được khiếu nại đến hết ngày ${formatDate(v.appealDeadlineAt)}.`
               : `Bạn được khiếu nại trong ${COMPLAINT_WINDOW_DAYS} ngày kể từ ngày nhận quyết định${v.decidedAt ? ` (${formatDate(v.decidedAt)})` : ""}.`}
           </Txt>
-          <Button label="Gửi khiếu nại" variant="secondary" compact onPress={() => router.push(`${ROUTES.complaints}?loai=appeal`)} />
+          <Button label="Gửi khiếu nại" variant="secondary" compact onPress={() => router.push(`${ROUTES.complaints}?loai=appeal&ho_so=${encodeURIComponent(caseCode)}`)} />
         </Stack>
       </Card>
     );

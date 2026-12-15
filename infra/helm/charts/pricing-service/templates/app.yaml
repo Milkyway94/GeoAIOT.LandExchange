@@ -1,0 +1,6 @@
+{{- range $i, $z := .Values.pricing.zoneDeclarations }}
+{{- $_ := set $.Values.env (printf "Pricing__ZoneDeclarations__Items__%d__ParcelId" $i) (required "zoneDeclarations[].parcelId" $z.parcelId) }}
+{{- $_ := set $.Values.env (printf "Pricing__ZoneDeclarations__Items__%d__ZoneCode" $i) (required "zoneDeclarations[].zoneCode" $z.zoneCode) }}
+{{- $_ := set $.Values.env (printf "Pricing__ZoneDeclarations__Items__%d__PositionCode" $i) (required "zoneDeclarations[].positionCode" $z.positionCode) }}
+{{- end }}
+{{ include "gddd-lib.app" . }}

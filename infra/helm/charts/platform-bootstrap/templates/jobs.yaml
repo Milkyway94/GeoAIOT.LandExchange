@@ -1,0 +1,192 @@
+{{- include "gddd-lib.init" . -}}
+{{- include "gddd-lib.guard" . -}}
+{{- $secret := include "gddd-lib.secretName" . -}}
+{{- $sc := dict "allowPrivilegeEscalation" false "capabilities" (dict "drop" (list "ALL")) -}}
+{{- define "platform-bootstrap.jobMeta" -}}
+annotations:
+  argocd.argoproj.io/hook: Sync
+  argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+{{- end -}}
+{{- $es := include "gddd-lib.externalsecret" . }}
+{{- if trim $es }}
+{{ $es }}
+{{- end }}
+{{- if .Values.kafka.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-bootstrap-kafka-topics
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+data:
+  topics.txt: |
+    {{- required "không đọc được files/topics.txt (liên kết tượng trưng tới infra/compose/kafka)" (.Files.Get "files/topics.txt") | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-bootstrap-kafka-topics
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  {{- include "platform-bootstrap.jobMeta" . | nindent 2 }}
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "gddd-lib.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: kafka-topics
+          image: {{ .Values.kafka.image }}
+          securityContext: {{ toJson $sc }}
+          env:
+            - { name: PARTITIONS, value: {{ required "kafka.partitions bắt buộc (CẦN CHỐT: EV-02)" .Values.kafka.partitions | toString | quote }} }
+            - { name: REPLICATION, value: {{ required "kafka.replicationFactor bắt buộc (CẦN CHỐT: EV-02)" .Values.kafka.replicationFactor | toString | quote }} }
+            - { name: BOOTSTRAP, value: {{ .Values.global.kafka.brokers | quote }} }
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              n=0
+              while IFS= read -r t; do
+                case "$t" in ''|'#'*) continue ;; esac
+                /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --create --if-not-exists \
+                  --topic "$t" --partitions "$PARTITIONS" --replication-factor "$REPLICATION" >/dev/null
+                n=$((n + 1))
+              done < /config/topics.txt
+              echo "Đã bảo đảm $n topic."
+          volumeMounts:
+            - { name: topics, mountPath: /config, readOnly: true }
+      volumes:
+        - name: topics
+          configMap: { name: platform-bootstrap-kafka-topics }
+{{- end }}
+{{- if .Values.rabbitmq.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-bootstrap-rabbitmq-definitions
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+data:
+  definitions.json: |
+    {{- required "không đọc được files/definitions.json (liên kết tượng trưng tới infra/compose/rabbitmq)" (.Files.Get "files/definitions.json") | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-bootstrap-rabbitmq-definitions
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  {{- include "platform-bootstrap.jobMeta" . | nindent 2 }}
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "gddd-lib.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 100, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: rabbitmq-definitions
+          image: {{ .Values.rabbitmq.image }}
+          securityContext: {{ toJson $sc }}
+          env:
+            - name: RMQ_USER
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: rabbitmq-user } }
+            - name: RMQ_PASS
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: rabbitmq-password } }
+          command:
+            - /bin/sh
+            - -c
+            - |
+              curl -fsS -u "$RMQ_USER:$RMQ_PASS" -H "content-type: application/json" -X POST \
+                --data-binary @/config/definitions.json http://rabbitmq:15672/api/definitions && echo "Đã nạp định nghĩa RabbitMQ."
+          volumeMounts:
+            - { name: definitions, mountPath: /config, readOnly: true }
+      volumes:
+        - name: definitions
+          configMap: { name: platform-bootstrap-rabbitmq-definitions }
+{{- end }}
+{{- if .Values.minio.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-bootstrap-minio-buckets
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  {{- include "platform-bootstrap.jobMeta" . | nindent 2 }}
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "gddd-lib.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: minio-buckets
+          image: {{ .Values.minio.image }}
+          securityContext: {{ toJson $sc }}
+          env:
+            - { name: HOME, value: /tmp }
+            - name: MINIO_USER
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: minio-user } }
+            - name: MINIO_PASS
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: minio-password } }
+          command:
+            - /bin/sh
+            - -c
+            - |
+              mc alias set gddd http://minio:9000 "$MINIO_USER" "$MINIO_PASS" >/dev/null && mc mb --ignore-existing {{ range .Values.minio.buckets }}gddd/{{ . }} {{ end }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+{{- end }}
+{{- if .Values.clickhouse.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-bootstrap-clickhouse-db
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  {{- include "platform-bootstrap.jobMeta" . | nindent 2 }}
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        {{- include "gddd-lib.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 101, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: clickhouse-db
+          image: {{ .Values.clickhouse.image }}
+          securityContext: {{ toJson $sc }}
+          env:
+            - name: CH_USER
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: clickhouse-user } }
+            - name: CH_PASS
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: clickhouse-password } }
+          command:
+            - /bin/sh
+            - -c
+            - |
+              clickhouse-client --host clickhouse --user "$CH_USER" --password "$CH_PASS" -q 'CREATE DATABASE IF NOT EXISTS {{ .Values.clickhouse.database }}'
+{{- end }}

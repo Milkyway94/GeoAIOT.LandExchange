@@ -1,0 +1,257 @@
+# dev: phát triển, tích hợp liên tục; dữ liệu sinh tự động (docs/02 mục 6.1). Tự đồng bộ.
+# Mỗi bản triển khai có tệp infra/argocd/deployments/<bản triển khai>/dev.yaml thì được dựng ở môi trường này
+# (git generator); thêm bản triển khai mới chỉ thêm tệp đó và tệp giá trị, không sửa chart, không sửa tệp này (M-22).
+# Mỗi phần tử list là một bản phát hành Helm riêng (một đường phát hành riêng mỗi service, ràng buộc 11).
+# CẦN CHỐT: T4.8-GIT-REPO — địa chỉ kho mã nguồn.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: gddd-dev
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  strategy:
+    type: RollingSync
+    rollingSync:
+      steps:
+      - matchExpressions:
+        - key: gddd.vn/sync-step
+          operator: In
+          values:
+          - 1-nen
+      - matchExpressions:
+        - key: gddd.vn/sync-step
+          operator: In
+          values:
+          - 2-khoi-tao
+      - matchExpressions:
+        - key: gddd.vn/sync-step
+          operator: In
+          values:
+          - 3-ung-dung
+  generators:
+  - matrix:
+      generators:
+      - git:
+          repoURL: https://git.can-chot.invalid/gddd/landexchange.git
+          revision: main
+          files:
+          - path: infra/argocd/deployments/*/dev.yaml
+      - list:
+          elements:
+          - release: namespace
+            chart: gddd-namespace
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 1-nen
+          - release: dev-secret-store
+            chart: dev-secret-store
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 1-nen
+          - release: dev-backing
+            chart: dev-backing
+            ns: data
+            preset: values.yaml
+            mockName: ''
+            step: 1-nen
+          - release: platform-bootstrap
+            chart: platform-bootstrap
+            ns: data
+            preset: values.yaml
+            mockName: ''
+            step: 2-khoi-tao
+          - release: db-migrate
+            chart: db-migrate
+            ns: data
+            preset: values.yaml
+            mockName: ''
+            step: 2-khoi-tao
+          - release: keycloak
+            chart: keycloak
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 2-khoi-tao
+          - release: identity-service
+            chart: identity-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: land-parcel-service
+            chart: land-parcel-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: transaction-service
+            chart: transaction-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: pricing-service
+            chart: pricing-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: blockchain-service
+            chart: blockchain-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: notification-service
+            chart: notification-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: reporting-service
+            chart: reporting-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: document-service
+            chart: document-service
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: integration-gateway
+            chart: integration-gateway
+            ns: internal
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: citizen-web
+            chart: web
+            ns: public
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: admin-web
+            chart: web
+            ns: internal
+            preset: values-admin.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: api-gateway-public
+            chart: api-gateway
+            ns: public
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: api-gateway-internal
+            chart: api-gateway
+            ns: internal
+            preset: values-admin.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: geo-tile
+            chart: geo-tile
+            ns: public
+            preset: values.yaml
+            mockName: ''
+            step: 3-ung-dung
+          - release: mock-vneid
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: vneid
+            step: 2-khoi-tao
+          - release: mock-ilis
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: ilis
+            step: 2-khoi-tao
+          - release: mock-ca
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: ca
+            step: 2-khoi-tao
+          - release: mock-tsa
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: tsa
+            step: 2-khoi-tao
+          - release: mock-treasury
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: treasury
+            step: 2-khoi-tao
+          - release: mock-payment-gateway
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: payment-gateway
+            step: 2-khoi-tao
+          - release: mock-tax
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: tax
+            step: 2-khoi-tao
+          - release: mock-notary
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: notary
+            step: 2-khoi-tao
+          - release: mock-sms
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: sms
+            step: 2-khoi-tao
+          - release: mock-zalo
+            chart: mock
+            ns: internal
+            preset: values.yaml
+            mockName: zalo
+            step: 2-khoi-tao
+  template:
+    metadata:
+      name: '{{.deployment}}-{{.environment}}-{{.release}}'
+      labels:
+        gddd.vn/deployment: '{{.deployment}}'
+        gddd.vn/environment: '{{.environment}}'
+        gddd.vn/release: '{{.release}}'
+        gddd.vn/sync-step: '{{.step}}'
+    spec:
+      project: '{{.project}}'
+      source:
+        repoURL: https://git.can-chot.invalid/gddd/landexchange.git
+        targetRevision: '{{.targetRevision}}'
+        path: infra/helm/charts/{{.chart}}
+        helm:
+          releaseName: '{{.release}}'
+          valueFiles:
+          - '{{.preset}}'
+          - ../../deployments/{{.deployment}}/values.yaml
+          - ../../deployments/{{.deployment}}/{{.environment}}/_global.yaml
+          - ../../deployments/{{.deployment}}/{{.environment}}/{{.release}}.yaml
+          ignoreMissingValueFiles: true
+          parameters:
+          - name: mockName
+            value: '{{.mockName}}'
+      destination:
+        server: '{{.server}}'
+        namespace: '{{ index .namespaces .ns }}'
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+        - ServerSideApply=true

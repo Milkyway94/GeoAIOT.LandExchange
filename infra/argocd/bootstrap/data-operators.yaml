@@ -1,0 +1,46 @@
+# Operator tầng dữ liệu cho staging, prod (task T4.8): chart ngoài, phiên bản GHIM. Dựng trên mọi cụm đăng ký trong
+# ArgoCD có nhãn gddd.vn/data-operators=true. dev dùng chart dev-backing (một bản mỗi thành phần, như infra/compose).
+# Chọn operator là ĐỀ XUẤT của task này, theo mô hình docs/02 mục 6.1 (PostgreSQL primary + 2 replica Patroni + PgBouncer:
+# Zalando postgres-operator dùng Patroni; Kafka: Strimzi; Elasticsearch: ECK; External Secrets cho kho bí mật).
+# CẦN CHỐT: T4.8-DATA-TIER — chọn operator, kích thước cụm (docs/02 mục 6.1 [CẦN CHỐT] số node Kafka), RabbitMQ 3 node,
+# Redis Sentinel, ClickHouse 2 node, MinIO: chưa có chart ghim ở đây; tài nguyên cụm (CR) của từng thành phần chưa viết.
+# Service gọi tầng dữ liệu qua bí danh tên logic (chart gddd-namespace), nên đổi operator không sửa chart service.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: gddd-data-operators
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels:
+                  gddd.vn/data-operators: "true"
+          - list:
+              elements:
+                - { op: external-secrets, repoURL: "https://charts.external-secrets.io", chart: external-secrets, version: "2.15.0" }
+                - { op: postgres-operator, repoURL: "https://opensource.zalando.com/postgres-operator/charts/postgres-operator", chart: postgres-operator, version: "2.0.3" }
+                - { op: strimzi-kafka-operator, repoURL: "https://strimzi.io/charts/", chart: strimzi-kafka-operator, version: "1.4.0" }
+                - { op: eck-operator, repoURL: "https://helm.elastic.co", chart: eck-operator, version: "3.6.0" }
+  template:
+    metadata:
+      name: "{{.name}}-{{.op}}"
+      labels:
+        gddd.vn/component: data-operator
+    spec:
+      project: gddd-platform
+      source:
+        repoURL: "{{.repoURL}}"
+        chart: "{{.chart}}"
+        targetRevision: "{{.version}}"
+        helm:
+          releaseName: "{{.chart}}"
+      destination:
+        server: "{{.server}}"
+        namespace: gddd-operators
+      syncPolicy:
+        syncOptions: ["CreateNamespace=true", "ServerSideApply=true"]

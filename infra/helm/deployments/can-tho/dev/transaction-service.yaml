@@ -1,0 +1,6 @@
+finance:
+  # Số tài khoản GIẢ LẬP (tiền tố 9998), khớp mock-treasury. CẦN CHỐT: CC-15.
+  holdingAccount: "999800000001"
+  revenueAccount: "999800000002"
+  # CẦN CHỐT: T3.2-ORDER-EXPIRY — giá trị chạy dev theo infra/compose.
+  onlineOrderLifetime: "1.00:00:00"

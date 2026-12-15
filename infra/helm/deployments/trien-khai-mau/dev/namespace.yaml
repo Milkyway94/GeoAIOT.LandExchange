@@ -1,0 +1,5 @@
+zone: all
+networkPolicy:
+  enabled: true
+  # CẦN CHỐT: T4.8-INGRESS-CLASS — namespace của ingress controller cụm dev.
+  ingressControllerNamespace: ingress-nginx

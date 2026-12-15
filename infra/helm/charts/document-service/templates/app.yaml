@@ -1,0 +1,2 @@
+{{- include "gddd-lib.trustBundle" . -}}
+{{ include "gddd-lib.app" . }}
