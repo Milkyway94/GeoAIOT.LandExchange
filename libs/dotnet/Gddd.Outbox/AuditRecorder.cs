@@ -196,6 +196,8 @@ public static partial class AuditRecorder
         LedgerRecordType.PeriodicReportFinalize => "periodic_report_finalize",
         LedgerRecordType.PrivacyRequestDecision => "privacy_request_decision",
         LedgerRecordType.RetentionLegalHold => "retention_legal_hold",
+        LedgerRecordType.SettingChange => "setting_change",
+        LedgerRecordType.ComplaintResponse => "complaint_response",
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 

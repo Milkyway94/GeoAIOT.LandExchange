@@ -32,7 +32,7 @@ public sealed class EventCatalogTests
             .OrderBy(e => e.Name, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(54, fromYaml.Length);
+        Assert.Equal(55, fromYaml.Length);
         Assert.Equal(fromYaml, EventCatalog.All.OrderBy(e => e.Name, StringComparer.Ordinal).ToArray());
     }
 
