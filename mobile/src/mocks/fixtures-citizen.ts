@@ -338,7 +338,15 @@ export function mockCaseDetail(summary: CitizenCaseSummary, parcel: MyParcel | u
         ? null
         : {
             ...(parcel?.admin_unit ? { admin_unit: parcel.admin_unit } : {}),
-            registry_branch: { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực giả lập" },
+            // RegistryBranchContact (T4.C2): địa chỉ và số điện thoại GIẢ LẬP. GL-HS-0004 để trống số để thử trường hợp
+            // bản triển khai chưa nạp số (không có nút "Gọi").
+            registry_branch: {
+              id: "b1000000-0000-4000-8000-000000000001",
+              branch_code: "KV-GL",
+              name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực giả lập",
+              address: "Địa chỉ giả lập, Phường Ninh Kiều",
+              phone: code === "GL-HS-0004" ? null : "0292 000 0000",
+            },
           },
     decision_anchor: DECISION_ANCHORS[code] ?? null,
     reject_reason:
@@ -443,6 +451,24 @@ export const MOCK_COMPLAINTS: readonly Complaint[] = [
     appeal_round: 1,
     responses: [],
     version: 1,
+    appeal_deadline_at: null,
+    filed_after_deadline: false,
+  },
+  {
+    // Khiếu nại gửi sau thời hiệu: vẫn được nhận, filed_after_deadline = true (BR-074, T4.C2). DỮ LIỆU GIẢ LẬP.
+    id: "bb000000-0000-4000-8000-000000000002",
+    complaint_code: "KN-GL-0002",
+    complaint_type: "appeal",
+    case_code: "GL-HS-0003",
+    title: "Khiếu nại quyết định từ chối hồ sơ (giả lập)",
+    status: "submitted",
+    submitted_at: "2026-12-12T09:00:00+07:00",
+    due_at: "2027-01-11T17:00:00+07:00",
+    appeal_round: 1,
+    responses: [],
+    version: 1,
+    appeal_deadline_at: "2026-12-10T23:59:59+07:00",
+    filed_after_deadline: true,
   },
 ];
 

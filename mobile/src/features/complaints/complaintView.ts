@@ -52,3 +52,16 @@ export function validateComplaint(d: ComplaintDraft): ComplaintErrors {
   if (!d.declared) e.declared = "Cần cam đoan nội dung trước khi gửi.";
   return e;
 }
+
+/**
+ * Ghi chú khiếu nại gửi quá thời hiệu (BR-074, docs/04 POST /complaints, T4.C2): máy chủ vẫn nhận văn bản và đặt
+ * filed_after_deadline = true. Chỉ hiện khi API trả cờ này; ứng dụng không tự tính thời hiệu, không chặn gửi.
+ */
+export function lateFilingNote(
+  c: { filed_after_deadline?: boolean; appeal_deadline_at?: string | null },
+  formatDate: (iso: string) => string,
+): string | null {
+  if (c.filed_after_deadline !== true) return null;
+  const deadline = c.appeal_deadline_at ? ` (hạn ${formatDate(c.appeal_deadline_at)})` : "";
+  return `Văn bản gửi sau thời hiệu khiếu nại${deadline}. Cơ quan vẫn tiếp nhận và chuyển bộ phận xem xét theo quy định.`;
+}
