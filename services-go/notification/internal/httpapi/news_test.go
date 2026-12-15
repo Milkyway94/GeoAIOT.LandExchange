@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -36,7 +37,7 @@ func sampleEntry() store.NewsEntry {
 			PublishedVersionNo: &n, PublishedAt: &pub, IsPinned: true, Version: 3},
 		Version: store.NewsVersion{ID: draftID, ArticleID: articleID, VersionNo: 1, Title: "Tin giả lập",
 			Summary: "Tóm tắt giả lập", Body: "Toàn văn giả lập", Status: "published", DraftedBy: officer,
-			PublishedBy: &by, PublishedAt: &pub, AttachmentKeys: []string{"doc/a.pdf"}, Version: 2},
+			PublishedBy: &by, PublishedAt: &pub, AttachmentKeys: []string{"doc/a.pdf"}, IsPinned: true, Version: 2},
 	}
 }
 
@@ -196,8 +197,31 @@ func TestNewsUpdateDraft(t *testing.T) {
 	data := m["data"].(map[string]any)
 	keys, _ := data["attachment_keys"].([]any)
 	if data["article_status"] != "published" || data["body"] != "Toàn văn giả lập" || data["published_version_no"] != float64(1) ||
-		data["is_pinned"] != true || len(keys) != 1 || keys[0] != "doc/a.pdf" {
+		data["is_pinned"] != true || data["version_is_pinned"] != true || len(keys) != 1 || keys[0] != "doc/a.pdf" {
 		t.Fatalf("NewsItem quản trị: %v", data)
+	}
+}
+
+// TestNewsItemPinFields: ở /admin/news** is_pinned là ghim đang hiển thị công khai (news_article), version_is_pinned
+// là ghim của phiên bản trả về (news_article_version); vùng công khai không có hai trường quản trị (QT-NW9, QT-NW13,
+// task T4.C3).
+func TestNewsItemPinFields(t *testing.T) {
+	e := sampleEntry()
+	e.Version.VersionNo, e.Version.Status, e.Version.IsPinned = 2, "draft", false
+	e.Version.PublishedBy, e.Version.PublishedAt = nil, nil
+	out := newsJSON(e, refs{}, false, true)
+	if out["is_pinned"] != true || out["version_is_pinned"] != false || out["status"] != "draft" || out["article_status"] != "published" {
+		t.Fatalf("bản nháp bỏ ghim của tin đang ghim: %v", out)
+	}
+	e.Article.IsPinned, e.Version.IsPinned = false, true
+	if out := newsJSON(e, refs{}, false, true); out["is_pinned"] != false || out["version_is_pinned"] != true {
+		t.Fatalf("bản nháp ghim của tin chưa ghim: %v", out)
+	}
+	pub := newsJSON(sampleEntry(), refs{}, true, false)
+	for _, k := range []string{"is_pinned", "version_is_pinned", "article_status", "published_version_no", "attachment_keys"} {
+		if _, ok := pub[k]; ok {
+			t.Errorf("vùng công khai không có %s: %v", k, pub)
+		}
 	}
 }
 
@@ -219,6 +243,9 @@ func TestNewsErrorMapping(t *testing.T) {
 		code, m := doBody(t, ts, "POST", "/api/v1/admin/news/drafts/"+articleID+"/publish", "leader", `{"publish_note":" Đã kiểm "}`, nil)
 		if code != c.code || errCode(m) != c.want {
 			t.Errorf("%v: %d %v", c.err, code, m)
+		}
+		if errors.Is(c.err, store.ErrSelfPublish) && !isSelfApproval(m) {
+			t.Errorf("tin tức: 403 phải kèm details drafted_by/same_as_drafter: %v", m)
 		}
 	}
 	ts := newsServer(t, &fakeNews{err: store.ErrNotPublished})

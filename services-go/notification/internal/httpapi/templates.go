@@ -158,7 +158,7 @@ func (h *Handler) templateError(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, store.ErrStaleVersion):
 		err = apperr.New(apperr.ConflictStaleVersion)
 	case errors.Is(err, store.ErrSelfPublish):
-		err = apperr.New(apperr.PublishSelfApprovalForbidden)
+		err = selfPublishError()
 	case errors.Is(err, store.ErrNotDraft), errors.Is(err, store.ErrNotPublished):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason(err.Error()))
 	case errors.As(err, &iu):
@@ -294,6 +294,14 @@ type draftBody struct {
 	ShortBody  optString       `json:"short_body"`
 	ChangeNote optString       `json:"change_note"`
 	SampleData json.RawMessage `json:"sample_data"`
+}
+
+// selfPublishError là lỗi luật hai người soạn và phát hành của tin tức (QT-NW2) và mẫu thông báo (QT-TP2):
+// 403 PUBLISH_SELF_APPROVAL_FORBIDDEN, details [{"field":"drafted_by","issue":"same_as_drafter"}] (docs/04 mục 1.5,
+// task T4.C3).
+func selfPublishError() error {
+	return apperr.New(apperr.PublishSelfApprovalForbidden,
+		apperr.WithDetails(apperr.FieldDetail{Field: "drafted_by", Issue: "same_as_drafter"}))
 }
 
 func fieldError(field, issue string) error {
