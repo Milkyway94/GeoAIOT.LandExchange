@@ -16,6 +16,9 @@ Nội dung kiểm:
   D. Gateway: token công dân qua cụm công khai, token cán bộ qua cụm quản trị; đổi chéo bị 401.
   Địa chỉ chuyển hướng (docs/04 QT-VR1, QT-VR5, QT-VR6; task T2.24): mỗi client cổng web khai đúng một redirect_uri
   và đúng một địa chỉ quay về sau đăng xuất, khớp tuyệt đối; giá trị cũ, ký tự đại diện, đường con bị Keycloak 400.
+  Ứng dụng điện thoại (docs/04 QT-VR7, task T4.19): citizen-portal khai đúng danh sách cho phép {cổng web, ứng dụng},
+  redirect_uri của ứng dụng (KC_CITIZEN_APP_REDIRECT_URI, mặc định sangddcantho://dang-nhap/xu-ly, CẦN CHỐT: CC-228)
+  được nhận; biến thể của nó (chuỗi truy vấn, đường con, lược đồ khác) bị 400.
 """
 
 import base64
@@ -67,6 +70,10 @@ ADMIN_WEB = ENV.get("KC_ADMIN_WEB_ORIGIN") or GW_ADM
 # docs/04 QT-VR1: đúng một redirect_uri của cổng web công dân, khớp tuyệt đối, không chuỗi truy vấn (task T2.22).
 CITIZEN_REDIRECT = WEB + "/dang-nhap/xu-ly"
 CITIZEN_REDIRECT_OLD = WEB + "/auth/callback"
+# docs/04 QT-VR7: redirect_uri của ứng dụng điện thoại, cùng giá trị realm citizens nạp (task T4.19). Đề xuất của tài
+# liệu, CẦN CHỐT: CC-228. Danh sách cho phép của citizen-portal là đúng hai phần tử: cổng web và ứng dụng.
+CITIZEN_APP_REDIRECT = ENV.get("KC_CITIZEN_APP_REDIRECT_URI") or "sangddcantho://dang-nhap/xu-ly"
+CITIZEN_ALLOWED_REDIRECTS = {CITIZEN_REDIRECT, CITIZEN_APP_REDIRECT}
 # docs/04 QT-VR6: đúng một địa chỉ quay về sau đăng xuất của cổng công dân (task T2.24).
 CITIZEN_POST_LOGOUT = WEB + "/"
 # docs/04 QT-VR5: cổng cán bộ dùng cùng một giá trị cho redirect_uri và post_logout_redirect_uri (task T2.24).
@@ -256,6 +263,17 @@ def authorize_rejected(gw, realm, client_id, redirect_uri, stop_prefix):
         f"{st} {final_url[:90]}"
 
 
+def authorize_accepted(gw, realm, client_id, redirect_uri):
+    """redirect_uri đã khai: Keycloak không trả 400 mà chuyển tiếp sang VNeID (identity-provider-redirector)."""
+    _, challenge = pkce()
+    qs = urllib.parse.urlencode({"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code",
+                                 "scope": "openid", "state": "kiem-thu", "code_challenge": challenge,
+                                 "code_challenge_method": "S256"})
+    st, final_url, _, _ = Browser().follow("GET", f"{gw}/realms/{realm}/protocol/openid-connect/auth?" + qs,
+                                           stop_prefix=(VNEID,))
+    return st != 400 and final_url.startswith(VNEID), f"{st} {final_url[:90]}"
+
+
 def logout_status(gw, realm, client_id, post_logout_uri):
     """Endpoint đăng xuất RP-initiated của Keycloak: post_logout_redirect_uri không khớp thì 400; khớp thì (không
     có phiên) Keycloak chuyển thẳng 302 về đúng địa chỉ đó. Trả (HTTP, Location)."""
@@ -327,10 +345,18 @@ def test_citizens(admin):
 
     st, _, clients = admin.call("GET", "/citizens/clients?clientId=citizen-portal")
     uris = (clients[0].get("redirectUris") if isinstance(clients, list) and clients else None)
-    check("QT-VR1: citizen-portal có đúng một Valid Redirect URI <origin>/dang-nhap/xu-ly, không ký tự đại diện",
-          uris == [CITIZEN_REDIRECT], str(uris))
+    check("QT-VR1, QT-VR7: Valid Redirect URIs của citizen-portal đúng danh sách cho phép {<origin>/dang-nhap/xu-ly, "
+          f"{CITIZEN_APP_REDIRECT}}}, không ký tự đại diện",
+          isinstance(uris, list) and len(uris) == len(CITIZEN_ALLOWED_REDIRECTS) and set(uris) == CITIZEN_ALLOWED_REDIRECTS,
+          str(uris))
+    for good in sorted(CITIZEN_ALLOWED_REDIRECTS):
+        ok, detail = authorize_accepted(GW_PUB, "citizens", "citizen-portal", good)
+        check(f"QT-VR1, QT-VR7: Keycloak nhận redirect_uri đã khai ({good}), chuyển sang VNeID", ok, detail)
+    app_scheme = CITIZEN_APP_REDIRECT.split("://", 1)[0]
     for bad in (CITIZEN_REDIRECT_OLD, CITIZEN_REDIRECT + "?quay_lai=%2Ftong-quan", WEB + "/dang-nhap/xu-ly/khac",
-                WEB + "/*", WEB + "/", "http://localhost:3000/dang-nhap/xu-ly"):
+                WEB + "/*", WEB + "/", "http://localhost:3000/dang-nhap/xu-ly",
+                CITIZEN_APP_REDIRECT + "?quay_lai=%2Fho-so", CITIZEN_APP_REDIRECT + "/khac", app_scheme + "://*",
+                app_scheme + "://ho-so/", "sangddgiamao://dang-nhap/xu-ly"):
         ok, detail = authorize_rejected(GW_PUB, "citizens", "citizen-portal", bad, CITIZEN_WEB_PAGES)
         check(f"QT-VR2: Keycloak từ chối redirect_uri khác giá trị đã khai ({bad})", ok, detail)
 

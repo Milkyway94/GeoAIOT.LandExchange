@@ -10,6 +10,8 @@ Kiểm thêm:
 - Không có Secret dựng sẵn trong manifest (bí mật chỉ qua ExternalSecret); biến môi trường mang tên kiểu mật khẩu,
   token, khoá, muối không có giá trị chữ (phải là secretKeyRef hoặc $(BIẾN) tham chiếu bí mật).
 - Kho bí mật giả chỉ ở dev, mọi giá trị bắt đầu bằng dev-.
+- redirect_uri của ứng dụng điện thoại (docs/04 QT-VR7, task T4.19): KC_CITIZEN_APP_REDIRECT_URI của keycloak bằng
+  Gddd__CitizenLogin__AllowedRedirectUris__1 của identity-service trong cùng bản triển khai và môi trường.
 - Ca âm: guard từ chối khoá tắt ghi mốc (ràng buộc 6), lớp primary none, thiếu loại ghi mốc tức thời, giả lập ở prod,
   dev-backing ngoài dev; ca dương: lớp Besu dựng được khi khai đủ.
 
@@ -91,6 +93,35 @@ def check_manifest(name, text):
                     err(f"{name}: biến {e['name']} chứa mật khẩu chữ")
 
 
+def container_env(text, var):
+    for doc in yaml.safe_load_all(text):
+        tmpl = ((doc or {}).get("spec") or {}).get("template", {}).get("spec") if (doc or {}).get("kind") == "Deployment" else None
+        for c in (tmpl or {}).get("containers", []):
+            for e in c.get("env", []) or []:
+                if e["name"] == var:
+                    return str(e.get("value", ""))
+    return None
+
+
+def check_app_redirect(name, rendered):
+    """QT-VR7: Keycloak và identity-service khai cùng redirect_uri của ứng dụng (thiếu một bên là lỗi)."""
+    kc = rendered.get("keycloak")
+    ids = rendered.get("identity-service")
+    if kc is None or ids is None:
+        return
+    a = container_env(kc, "KC_CITIZEN_APP_REDIRECT_URI")
+    b = container_env(ids, "Gddd__CitizenLogin__AllowedRedirectUris__1")
+    web = container_env(ids, "Gddd__CitizenLogin__AllowedRedirectUris__0")
+    if b:
+        ok = a == b
+    else:
+        ok = a == web  # bản triển khai không có ứng dụng: Keycloak chỉ còn cổng web
+    if not ok:
+        err(f"{name}: redirect_uri ứng dụng lệch giữa keycloak ({a}) và identity-service ({b})")
+    else:
+        print(f"QT-VR7 khớp: {name} keycloak và identity-service cùng {a}")
+
+
 def deployments_for(env):
     return sorted(os.path.basename(os.path.dirname(p))
                   for p in glob.glob(os.path.join(ARGO, "deployments", "*", f"{env}.yaml")))
@@ -105,6 +136,7 @@ def render_all(out):
                 meta = yaml.safe_load(f)
             if meta.get("deployment") != d or meta.get("environment") != env:
                 err(f"infra/argocd/deployments/{d}/{env}.yaml: deployment/environment không khớp đường dẫn")
+            rendered = {}
             for el in els:
                 chart, args = value_args(d, env, el)
                 name = f"{d}/{env}/{el['release']}"
@@ -118,11 +150,13 @@ def render_all(out):
                     err(f"helm template {name}:\n{se}")
                     continue
                 check_manifest(name, so)
+                rendered[el["release"]] = so
                 path = os.path.join(out, d, env, el["release"] + ".yaml")
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(so)
                 count += 1
+            check_app_redirect(f"{d}/{env}", rendered)
     print(f"Đã lint và dựng {count} bản phát hành.")
 
 
