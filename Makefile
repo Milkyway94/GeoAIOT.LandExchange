@@ -63,6 +63,8 @@ help:
 	@echo "make besu-<việc>      mạng thử Besu tách riêng (infra/besu): keygen, up, health, drill, backup, down, reset; xem make besu-help"
 	@echo "make down-v2          dừng hồ sơ v2 và xoá volume của dự án"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
+	@echo "make db-migrate-image dựng ảnh gddd/db-migrate (infra/db-migrate, T4.19) thẻ DB_MIGRATE_TAG (mặc định dev)"
+	@echo "make db-migrate-test  kiểm ảnh db-migrate trên PostgreSQL thật: nạp đủ, chạy lại không làm gì, tệp mới, checksum đổi"
 
 config:
 	$(COMPOSE) config -q
@@ -178,6 +180,16 @@ gen-events-check:
 	python3 -I infra/compose/scripts/sinh-cau-hinh-su-kien.py --check
 
 # Mạng thử Hyperledger Besu (T5.2): dự án Compose riêng trong infra/besu, không thuộc make up / up-v2.
+# Ảnh di chuyển lược đồ (T4.19, CẦN CHỐT: T4.8-MIGRATION-TOOL). Ngữ cảnh dựng là gốc kho, lọc bằng
+# infra/db-migrate/Dockerfile.dockerignore. db-migrate-test tự dựng ảnh riêng rồi xoá sau khi kiểm.
+DB_MIGRATE_TAG ?= dev
+.PHONY: db-migrate-image db-migrate-test
+db-migrate-image:
+	docker build -f infra/db-migrate/Dockerfile -t gddd/db-migrate:$(DB_MIGRATE_TAG) .
+
+db-migrate-test:
+	bash infra/db-migrate/kiem-thu.sh
+
 BESU_TARGETS := besu-help besu-config besu-keygen besu-up besu-down besu-reset besu-health besu-drill besu-backup besu-xoa-khoa
 .PHONY: $(BESU_TARGETS)
 $(BESU_TARGETS):

@@ -544,7 +544,8 @@ services:
       # T4.15 (hợp đồng T4.C2, docs/04 QT-VR7, docs/05 mục 5.3): danh sách nhiều phần tử, phần tử thứ hai là redirect_uri
       # của ứng dụng điện thoại (lược đồ riêng). Đề xuất của tài liệu, CẦN CHỐT: CC-228 (lược đồ riêng, App Link/Universal
       # Link https:// hay lược đồ tên miền đảo). Cùng giá trị phải có trong Valid Redirect URIs của client realm công dân.
-      Gddd__CitizenLogin__AllowedRedirectUris__1: "sangddcantho://dang-nhap/xu-ly"
+      # Cùng biến KC_CITIZEN_APP_REDIRECT_URI mà realm citizens nạp (T4.19).
+      Gddd__CitizenLogin__AllowedRedirectUris__1: "${KC_CITIZEN_APP_REDIRECT_URI:-sangddcantho://dang-nhap/xu-ly}"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Identity=\"$$SVC_IDENTITY_PG_CONNECTION\" Gddd__Keycloak__CitizenClientSecret=\"$$KC_CITIZEN_PORTAL_CLIENT_SECRET\" Gddd__Keycloak__AdminClientSecret=\"$$KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET\" Gddd__Keycloak__CitizenAdminClientSecret=\"$$KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET\"; exec dotnet Identity.Api.dll"]
     healthcheck: &dotnet_hc
       <<: *hc

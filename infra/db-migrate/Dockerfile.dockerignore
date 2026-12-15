@@ -1,0 +1,8 @@
+# Ngữ cảnh dựng của infra/db-migrate/Dockerfile (gốc kho): chỉ những gì ảnh cần.
+*
+!db/thu-tu-nap.txt
+!db/*/migrations/*.sql
+!infra/geo-tile/sql/*.sql
+!infra/compose/gia-lap/du-lieu-gia-lap.sql
+!infra/compose/scripts/pg-scram.pl
+!infra/db-migrate/gddd-migrate.sh
