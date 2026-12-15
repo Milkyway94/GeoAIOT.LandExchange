@@ -2038,3 +2038,35 @@ ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = business_code_sequ
 RETURNING code_kind, last_value;
 SELECT 'setting_change'::blockchain.ledger_record_type AS loai_moi_1, 'complaint_response'::blockchain.ledger_record_type AS loai_moi_2;
 ROLLBACK;
+
+\echo '### T73. (T4.C3) Ghim tin theo phien ban: tin nhap ghim, tin phat hanh lech ghim phien ban, tin thu hoi ghim, doi ghim phien ban da phat hanh -> BI CHAN (4); tao tin, phat hanh co ghim, thu hoi bo ghim -> THANH CONG'
+BEGIN;
+INSERT INTO notification.news_article (id, slug, category, current_version_no, is_pinned)
+VALUES ('00000000-0000-0000-0000-0000000e7301', 'tin-gia-lap-t73', 'announcement', 1, false);
+INSERT INTO notification.news_article_version (article_id, version_no, title, summary, body, is_pinned,
+  drafted_by_officer_id)
+VALUES ('00000000-0000-0000-0000-0000000e7301', 1, 'Tin giả lập T73', 'Tóm tắt giả lập', 'Nội dung giả lập', true,
+  '00000000-0000-0000-0000-0000000f7301');
+SAVEPOINT t73a;
+UPDATE notification.news_article SET is_pinned = true WHERE id = '00000000-0000-0000-0000-0000000e7301';
+ROLLBACK TO SAVEPOINT t73a;
+UPDATE notification.news_article_version SET status = 'published',
+  published_by_officer_id = '00000000-0000-0000-0000-0000000f7302', published_at = now()
+ WHERE article_id = '00000000-0000-0000-0000-0000000e7301' AND version_no = 1;
+SAVEPOINT t73b;
+UPDATE notification.news_article SET status = 'published', published_version_no = 1, published_at = now(),
+  is_pinned = false WHERE id = '00000000-0000-0000-0000-0000000e7301';
+ROLLBACK TO SAVEPOINT t73b;
+UPDATE notification.news_article SET status = 'published', published_version_no = 1, published_at = now(),
+  is_pinned = true WHERE id = '00000000-0000-0000-0000-0000000e7301';
+SAVEPOINT t73c;
+UPDATE notification.news_article_version SET is_pinned = false
+ WHERE article_id = '00000000-0000-0000-0000-0000000e7301' AND version_no = 1;
+ROLLBACK TO SAVEPOINT t73c;
+UPDATE notification.news_article SET status = 'withdrawn', withdrawn_at = now()
+ WHERE id = '00000000-0000-0000-0000-0000000e7301';
+ROLLBACK TO SAVEPOINT t73c;
+UPDATE notification.news_article SET status = 'withdrawn', withdrawn_at = now(), is_pinned = false
+ WHERE id = '00000000-0000-0000-0000-0000000e7301';
+SELECT status, is_pinned FROM notification.news_article WHERE id = '00000000-0000-0000-0000-0000000e7301';
+ROLLBACK;

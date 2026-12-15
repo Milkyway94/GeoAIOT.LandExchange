@@ -2703,7 +2703,12 @@ paths:
       summary: Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp
       description: |
         Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp.
-        Idempotency bắt buộc.
+        Idempotency bắt buộc (thiếu Idempotency-Key: 400 IDEMPOTENCY_KEY_REQUIRED).
+        Lược đồ thân và phản hồi khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực land-parcel-service
+        AdminUnitCommands.ImportAsync, báo cáo T4.7). Thân là tệp danh mục JSON (cùng dạng lệnh nạp CLI): units và
+        mappings. Chỉ thêm dòng chưa có, không sửa bản ghi đã có (ràng buộc 2): đơn vị đã có với nội dung khác trả 409
+        CONFLICT_DUPLICATE; dòng ánh xạ cùng (old_unit_code, new_unit_code) đã có được đếm vào mappings_unchanged.
+        Mã quyền: chỉ mappings cần admin_unit_mapping.import; có units cần thêm config.admin_unit (docs/06).
       security:
       - officerToken: []
       requestBody:
@@ -2711,9 +2716,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/AdminUnitCatalogImport'
       responses:
         '200':
           description: Thành công
@@ -2721,15 +2724,19 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/AdminUnitCatalogImportResult'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /admin/admin-units/mappings/resolve:
@@ -7173,6 +7180,9 @@ paths:
       tags:
       - land-prices
       summary: Hệ số K theo loại đất và địa bàn
+      description: |
+        Mã quyền config.land_price. Lược đồ phần tử khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực pricing-service
+        KCoefficientDto, báo cáo T4.7).
       security:
       - officerToken: []
       parameters:
@@ -7185,11 +7195,14 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AdminKCoefficient'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
         '401':
@@ -7243,6 +7256,9 @@ paths:
       tags:
       - land-prices
       summary: Danh sách kỳ bảng giá
+      description: |
+        Mã quyền config.land_price. Lược đồ phần tử khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực pricing-service
+        PeriodDto, báo cáo T4.7).
       security:
       - officerToken: []
       parameters:
@@ -7255,11 +7271,14 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AdminLandPricePeriod'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
         '401':
@@ -9047,6 +9066,11 @@ paths:
       tags:
       - data-quality
       summary: 'Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng'
+      description: |
+        Mã quyền data_quality.read, trong phạm vi dữ liệu. Hiện thực T4.1 trả 503 INTEGRATION_NOT_CONNECTED sau khi kiểm
+        quyền (danh sách bản ghi lệch nằm ở land-parcel-service, kênh đọc chưa có; CẦN CHỐT: CC-234). Lược đồ data khai ở
+        task T4.C3 (đề xuất của tài liệu) để client dựng sẵn; số liệu chỉ đếm theo issue_code, severity, status của
+        DataQualityIssue, không có trường nhận dạng thửa hay chủ sử dụng.
       security:
       - officerToken: []
       responses:
@@ -9056,9 +9080,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/DataQualitySummary'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -9672,8 +9698,19 @@ paths:
       tags:
       - reports
       summary: Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
+        Mỗi điều kiện Điều 55 một dòng (đúng bốn khoản); kiểm bổ sung thứ năm "không bị hạn chế quyền" không thuộc báo cáo này.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
+      - $ref: '#/components/parameters/ReportCaseTypeFilter'
       responses:
         '200':
           description: Thành công
@@ -9681,9 +9718,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/Article55PassRateReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -9772,8 +9816,19 @@ paths:
       tags:
       - reports
       summary: Theo loại giao dịch
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
+        Từ chối (rejected) và trả lại (returned) đếm riêng.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
+      - $ref: '#/components/parameters/ReportCaseTypeFilter'
       responses:
         '200':
           description: Thành công
@@ -9781,9 +9836,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/CaseTypeReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -9795,8 +9857,18 @@ paths:
       tags:
       - reports
       summary: Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
+      - $ref: '#/components/parameters/ReportCaseTypeFilter'
       responses:
         '200':
           description: Thành công
@@ -9804,9 +9876,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/CaseVolumeReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -9904,8 +9983,19 @@ paths:
       tags:
       - reports
       summary: Thu ngân sách theo khoản và theo tháng
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
+        Không lọc theo case_type: khoản thu (fee_item đã nộp) nhóm theo fee_type và tháng nộp (paid_at, giờ Việt Nam);
+        service bỏ qua case_type nếu truyền, nên tham số không khai ở đây.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
       responses:
         '200':
           description: Thành công
@@ -9913,9 +10003,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/RevenueReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -12163,6 +12260,18 @@ components:
         type: string
         format: date
       description: Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này
+    ReportCaseTypeFilter:
+      name: case_type
+      in: query
+      description: Lọc theo hình thức giao dịch; nhiều giá trị cách nhau bằng dấu phẩy. Giá trị lạ trả
+        400 VALIDATION_FAILED issue invalid_value. Thêm ở task T4.C3 (đề xuất của tài liệu, theo hiện
+        thực T4.1).
+      schema:
+        type: array
+        items:
+          $ref: '#/components/schemas/CaseType'
+      style: form
+      explode: false
     TemplateCode:
       name: code
       in: path
@@ -15025,6 +15134,132 @@ components:
           description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
         version:
           type: integer
+    AdminUnitCatalogImport:
+      type: object
+      description: |
+        Thân POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu, theo hiện thực T1.6). Tên trường
+        theo cột land_parcel.admin_unit và admin_unit_mapping. Không có cấp huyện.
+      properties:
+        _note:
+          type: string
+          description: Ghi chú nguồn dữ liệu; dữ liệu giả lập phải ghi rõ.
+        units:
+          type: array
+          default: []
+          items:
+            type: object
+            required:
+            - code
+            - name
+            - level
+            - valid_from
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              level:
+                type: string
+                x-pg-enum: admin_unit_level
+                enum:
+                - city
+                - ward
+                - commune
+              status:
+                type: string
+                x-pg-enum: admin_unit_status
+                enum:
+                - active
+                - merged
+                - dissolved
+                description: Vắng thì active.
+              parent_code:
+                type:
+                - string
+                - 'null'
+              short_code:
+                type:
+                - string
+                - 'null'
+              valid_from:
+                type: string
+                format: date
+              valid_to:
+                type:
+                - string
+                - 'null'
+                format: date
+              previous_code:
+                type:
+                - string
+                - 'null'
+              legal_basis:
+                type:
+                - string
+                - 'null'
+              legacy_province_code:
+                type:
+                - string
+                - 'null'
+              centroid:
+                type:
+                - array
+                - 'null'
+                minItems: 2
+                maxItems: 2
+                items:
+                  type: number
+                description: Tâm [kinh độ, vĩ độ] theo SRID lưu trữ, tuỳ chọn (hệ quy chiếu còn CẦN CHỐT,
+                  CLAUDE.md).
+        mappings:
+          type: array
+          default: []
+          items:
+            type: object
+            required:
+            - old_unit_code
+            - new_unit_code
+            - effective_date
+            properties:
+              old_unit_code:
+                type: string
+              new_unit_code:
+                type: string
+              effective_date:
+                type: string
+                format: date
+              is_ambiguous:
+                type: boolean
+                default: false
+              resolution_hint:
+                type:
+                - string
+                - 'null'
+              legal_basis:
+                type:
+                - string
+                - 'null'
+    AdminUnitCatalogImportResult:
+      type: object
+      description: data của POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu).
+      required:
+      - units_inserted
+      - units_unchanged
+      - mappings_inserted
+      - mappings_unchanged
+      properties:
+        units_inserted:
+          type: integer
+          minimum: 0
+        units_unchanged:
+          type: integer
+          minimum: 0
+        mappings_inserted:
+          type: integer
+          minimum: 0
+        mappings_unchanged:
+          type: integer
+          minimum: 0
     AdminUnitMapping:
       type: object
       description: |
@@ -16467,6 +16702,15 @@ components:
         - parcel_detail
         - current_certificate_id
         properties:
+          reference_price_vnd:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            description: |
+              transaction_case.reference_price_vnd: giá tham chiếu (giá bảng nhân hệ số K nhân diện tích, đồng) đã ghi trên
+              hồ sơ; null khi chưa tính. Cùng giá trị với CasePriceAssessment.reference_price_vnd. Thêm ở task T4.C3 (đề
+              xuất của tài liệu, từ báo cáo T4.7).
           current_certificate_id:
             type:
             - string
@@ -16555,11 +16799,28 @@ components:
               allOf:
               - $ref: '#/components/schemas/Certificate'
               - type: object
+                description: |
+                  Bốn trường bắt buộc khai lại kiểu (task T4.C3, từ báo cáo T4.7): phần allOf chỉ có required, không có
+                  properties, sinh kiểu TypeScript Certificate & Record<string, never> và client không dựng được đối tượng.
+                  Kiểu giữ đúng như Certificate ở common.yaml.
                 required:
                 - id
                 - certificate_no
                 - issued_date
                 - status
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  certificate_no:
+                    type: string
+                  issued_date:
+                    type:
+                    - string
+                    - 'null'
+                    format: date
+                  status:
+                    $ref: '#/components/schemas/CertificateStatus'
     CaseAssignment:
       type: object
       properties:
@@ -18560,6 +18821,81 @@ components:
           type:
           - string
           - 'null'
+    AdminLandPricePeriod:
+      type: object
+      description: Một kỳ bảng giá ở GET /admin/land-prices/periods (task T4.C3, đề xuất của tài liệu,
+        theo PeriodDto của pricing-service).
+      required:
+      - period_id
+      - period_name
+      - valid_from
+      - valid_to
+      - legal_basis
+      - price_row_count
+      properties:
+        period_id:
+          type: string
+          format: uuid
+        period_name:
+          type: string
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: null là kỳ đang áp dụng.
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        price_row_count:
+          type: integer
+          minimum: 0
+          description: Số dòng giá của kỳ.
+    AdminKCoefficient:
+      type: object
+      description: Một hệ số K ở GET /admin/k-coefficients (task T4.C3, đề xuất của tài liệu, theo KCoefficientDto
+        của pricing-service; cột pricing.k_coefficient).
+      required:
+      - id
+      - land_type_code
+      - admin_unit_code
+      - coefficient
+      - valid_from
+      - valid_to
+      - legal_basis
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        land_type_code:
+          type: string
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: null là áp dụng toàn thành phố.
+        coefficient:
+          type: number
+          description: numeric(6,4), ghi dạng số JSON chính xác.
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
     LandPriceMeta:
       type: object
       description: |
@@ -19638,7 +19974,16 @@ components:
           description: 'Chỉ ở /admin/news**: news_article.published_version_no. Thêm ở T4.C0 (đề xuất).'
         is_pinned:
           type: boolean
-          description: news_article.is_pinned. Thêm ở T4.C0 (đề xuất).
+          description: |
+            Chỉ ở /admin/news**: news_article.is_pinned, giá trị ghim ĐANG HIỂN THỊ trên trang công khai (của tin, không
+            phải của phiên bản trả về): bằng ghim của phiên bản đang phát hành khi tin published, false khi tin chưa phát
+            hành hoặc đã thu hồi (notification V007, QT-NW13). Thêm ở T4.C0 (đề xuất); nghĩa làm rõ ở T4.C3 (đề xuất).
+        version_is_pinned:
+          type: boolean
+          description: |
+            Chỉ ở /admin/news**: news_article_version.is_pinned của phiên bản mà bản ghi này mô tả (version_no). Với bản
+            nháp là giá trị sẽ có hiệu lực công khai khi phiên bản được phát hành; khác is_pinned cho tới lúc đó (QT-NW13).
+            Thêm ở task T4.C3 (đề xuất của tài liệu).
         attachment_keys:
           type: array
           items:
@@ -20249,6 +20594,245 @@ components:
           $ref: '#/components/schemas/SyncErrorStatus'
         blocks_transaction:
           type: boolean
+    CaseVolumeReport:
+      type: object
+      description: data của GET /admin/reports/case-volume (task T4.C3, đề xuất của tài liệu, theo hiện
+        thực T4.1).
+      required:
+      - case_count
+      - total_value_vnd
+      - monthly
+      properties:
+        case_count:
+          type: integer
+          format: int64
+          minimum: 0
+        total_value_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Tổng giá trị (đồng) theo giá khai; null khi định nghĩa giá trị chưa bật (cấu hình
+            reporting-service).
+        monthly:
+          type: array
+          description: Chuỗi theo tháng trong kỳ, tháng theo giờ Asia/Ho_Chi_Minh.
+          items:
+            type: object
+            required:
+            - month
+            - case_count
+            - total_value_vnd
+            properties:
+              month:
+                type: string
+                pattern: ^[0-9]{4}-[0-9]{2}$
+                description: yyyy-MM
+              case_count:
+                type: integer
+                format: int64
+                minimum: 0
+              total_value_vnd:
+                type:
+                - integer
+                - 'null'
+                format: int64
+    CaseTypeReport:
+      type: object
+      description: data của GET /admin/reports/by-case-type (task T4.C3, đề xuất của tài liệu, theo hiện
+        thực T4.1).
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - case_type
+            - case_count
+            - total_value_vnd
+            - completed_count
+            - rejected_count
+            - returned_count
+            properties:
+              case_type:
+                $ref: '#/components/schemas/CaseType'
+              case_count:
+                type: integer
+                format: int64
+                minimum: 0
+              total_value_vnd:
+                type:
+                - integer
+                - 'null'
+                format: int64
+              completed_count:
+                type: integer
+                format: int64
+                minimum: 0
+              rejected_count:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Hồ sơ bị từ chối về nội dung (rejected).
+              returned_count:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Hồ sơ bị trả lại vì quá hạn bổ sung (returned), khác rejected.
+    Article55PassRateReport:
+      type: object
+      description: |
+        data của GET /admin/reports/article55-pass-rate (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1). Mỗi
+        phần tử một điều kiện Điều 55, không gộp; kết quả chính thức cuối cùng của mỗi hồ sơ.
+      required:
+      - conditions
+      properties:
+        conditions:
+          type: array
+          items:
+            type: object
+            required:
+            - condition_code
+            - pass_count
+            - fail_count
+            - pending_count
+            - manual_check_count
+            - pass_rate_pct
+            - rejected_case_count
+            properties:
+              condition_code:
+                $ref: '#/components/schemas/VerificationConditionCode'
+              pass_count:
+                type: integer
+                format: int64
+                minimum: 0
+              fail_count:
+                type: integer
+                format: int64
+                minimum: 0
+              pending_count:
+                type: integer
+                format: int64
+                minimum: 0
+              manual_check_count:
+                type: integer
+                format: int64
+                minimum: 0
+              pass_rate_pct:
+                type:
+                - number
+                - 'null'
+                description: pass / (pass + fail) × 100, làm tròn hai chữ số; null khi chưa có kết quả
+                  đạt hoặc không đạt.
+              rejected_case_count:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Số hồ sơ bị từ chối có điều kiện này không đạt.
+    RevenueReport:
+      type: object
+      description: data của GET /admin/reports/revenue (task T4.C3, đề xuất của tài liệu, theo hiện thực
+        T4.1).
+      required:
+      - total_amount_vnd
+      - items
+      properties:
+        total_amount_vnd:
+          type: integer
+          format: int64
+          minimum: 0
+        items:
+          type: array
+          description: Một dòng cho mỗi cặp (fee_type, tháng nộp).
+          items:
+            type: object
+            required:
+            - fee_type
+            - month
+            - amount_vnd
+            - item_count
+            properties:
+              fee_type:
+                type: string
+                x-pg-enum: fee_type
+                enum:
+                - personal_income_tax
+                - registration_fee
+                - appraisal_fee
+                - change_registration_fee
+                - notary_fee
+                - other
+                - mortgage_registration_fee
+              month:
+                type: string
+                pattern: ^[0-9]{4}-[0-9]{2}$
+                description: yyyy-MM theo giờ Asia/Ho_Chi_Minh của paid_at
+              amount_vnd:
+                type: integer
+                format: int64
+                minimum: 0
+              item_count:
+                type: integer
+                format: int64
+                minimum: 0
+    DataQualitySummary:
+      type: object
+      description: |
+        data của GET /admin/data-quality/summary (task T4.C3, đề xuất của tài liệu; endpoint còn trả 503 tới khi CC-234
+        chốt kênh đọc). Đếm bản ghi lệch còn mở (status open, investigating) trong phạm vi dữ liệu của cán bộ.
+      required:
+      - open_issue_count
+      - blocking_issue_count
+      - by_issue_code
+      properties:
+        open_issue_count:
+          type: integer
+          minimum: 0
+        blocking_issue_count:
+          type: integer
+          minimum: 0
+          description: Số bản ghi lệch còn mở đang khoá giao dịch thửa (blocks_transaction).
+        by_issue_code:
+          type: array
+          items:
+            type: object
+            required:
+            - issue_code
+            - severity
+            - open_count
+            - blocks_transaction
+            properties:
+              issue_code:
+                $ref: '#/components/schemas/SyncErrorCode'
+              severity:
+                type: string
+                x-pg-enum: data_quality_severity
+                enum:
+                - low
+                - medium
+                - high
+              open_count:
+                type: integer
+                minimum: 0
+              blocks_transaction:
+                type: boolean
+        trend:
+          type: array
+          description: Số bản ghi lệch phát hiện mới theo tháng (detected_at, giờ Asia/Ho_Chi_Minh).
+          items:
+            type: object
+            required:
+            - month
+            - detected_count
+            properties:
+              month:
+                type: string
+                pattern: ^[0-9]{4}-[0-9]{2}$
+              detected_count:
+                type: integer
+                minimum: 0
     DataQualityThreshold:
       type: object
       description: |

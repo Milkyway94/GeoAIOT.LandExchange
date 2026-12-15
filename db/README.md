@@ -804,3 +804,16 @@ hiện có vẫn chạy. Việc của từng service: `transaction-service` ghi 
 `complaint_response`; `libs/dotnet/Gddd.Outbox` và `services-go/blockchain` thêm hai giá trị `ledger_record_type`;
 `notification-service` dùng hai chủ đề mới và ghi ghim theo phiên bản; `platform-infra` thêm hai bảng vào
 `table.include.list` của Debezium. `specs/kiem-thu-rang-buoc.sql` T72 kiểm phần mới (8 lệnh bị chặn, tổng 213).
+
+## Thay đổi ở T4.C3 (hợp đồng nhỏ trước V4; từ báo cáo T4.16, T4.11)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V013__complaint_code_counter_seed.sql` | Đặt `business_code_sequence.last_value` của `code_kind = 'complaint'` từng năm bằng số thứ tự lớn nhất đã cấp trong năm đó, đọc từ `complaint.complaint_code` và `complaint.receipt_no` (năm lấy từ chính mã). Lần cấp đầu sau khi chuyển sang bộ đếm (T4.16, `QT-K9`) không trùng mã cũ. Idempotent: `ON CONFLICT ... GREATEST`, không lùi bộ đếm. |
+| `notification/migrations/V007__news_pin_follows_version.sql` | Hàm `guard_news_article_pin`, trigger `trg_na_pin_follows_version_ins`, `trg_na_pin_follows_version_upd`: tin `published` thì `news_article.is_pinned` bằng `news_article_version.is_pinned` của `published_version_no`; tin `draft`, `withdrawn` thì `is_pinned = false`. Hàm `guard_news_version_pin_frozen`, trigger `trg_nav_pin_frozen`: phiên bản đã rời nháp không đổi `is_pinned`. Dòng có sẵn được chuẩn hoá trước khi tạo trigger (`docs/04` `QT-NW13`). |
+
+Tương thích với mã đã hợp nhất: `notification-service` (T4.11 sau T4.C2) đã cập nhật phiên bản trước rồi mới cập nhật
+tin, tạo tin với `is_pinned = false`, thu hồi đặt `false`, nên không lỗi. `transaction-service` không phải sửa mã.
+`specs/kiem-thu-rang-buoc.sql` T73 kiểm phần mới.

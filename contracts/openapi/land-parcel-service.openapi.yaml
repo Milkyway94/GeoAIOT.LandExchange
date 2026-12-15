@@ -777,7 +777,12 @@ paths:
       summary: Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp
       description: |
         Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp.
-        Idempotency bắt buộc.
+        Idempotency bắt buộc (thiếu Idempotency-Key: 400 IDEMPOTENCY_KEY_REQUIRED).
+        Lược đồ thân và phản hồi khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực land-parcel-service
+        AdminUnitCommands.ImportAsync, báo cáo T4.7). Thân là tệp danh mục JSON (cùng dạng lệnh nạp CLI): units và
+        mappings. Chỉ thêm dòng chưa có, không sửa bản ghi đã có (ràng buộc 2): đơn vị đã có với nội dung khác trả 409
+        CONFLICT_DUPLICATE; dòng ánh xạ cùng (old_unit_code, new_unit_code) đã có được đếm vào mappings_unchanged.
+        Mã quyền: chỉ mappings cần admin_unit_mapping.import; có units cần thêm config.admin_unit (docs/06).
       security:
       - officerToken: []
       requestBody:
@@ -785,9 +790,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/AdminUnitCatalogImport'
       responses:
         '200':
           description: Thành công
@@ -795,15 +798,19 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/AdminUnitCatalogImportResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/admin-units/mappings/resolve:
@@ -1777,6 +1784,131 @@ components:
           description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
         version:
           type: integer
+    AdminUnitCatalogImport:
+      type: object
+      description: |
+        Thân POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu, theo hiện thực T1.6). Tên trường
+        theo cột land_parcel.admin_unit và admin_unit_mapping. Không có cấp huyện.
+      properties:
+        _note:
+          type: string
+          description: Ghi chú nguồn dữ liệu; dữ liệu giả lập phải ghi rõ.
+        units:
+          type: array
+          default: []
+          items:
+            type: object
+            required:
+            - code
+            - name
+            - level
+            - valid_from
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              level:
+                type: string
+                x-pg-enum: admin_unit_level
+                enum:
+                - city
+                - ward
+                - commune
+              status:
+                type: string
+                x-pg-enum: admin_unit_status
+                enum:
+                - active
+                - merged
+                - dissolved
+                description: Vắng thì active.
+              parent_code:
+                type:
+                - string
+                - 'null'
+              short_code:
+                type:
+                - string
+                - 'null'
+              valid_from:
+                type: string
+                format: date
+              valid_to:
+                type:
+                - string
+                - 'null'
+                format: date
+              previous_code:
+                type:
+                - string
+                - 'null'
+              legal_basis:
+                type:
+                - string
+                - 'null'
+              legacy_province_code:
+                type:
+                - string
+                - 'null'
+              centroid:
+                type:
+                - array
+                - 'null'
+                minItems: 2
+                maxItems: 2
+                items:
+                  type: number
+                description: Tâm [kinh độ, vĩ độ] theo SRID lưu trữ, tuỳ chọn (hệ quy chiếu còn CẦN CHỐT, CLAUDE.md).
+        mappings:
+          type: array
+          default: []
+          items:
+            type: object
+            required:
+            - old_unit_code
+            - new_unit_code
+            - effective_date
+            properties:
+              old_unit_code:
+                type: string
+              new_unit_code:
+                type: string
+              effective_date:
+                type: string
+                format: date
+              is_ambiguous:
+                type: boolean
+                default: false
+              resolution_hint:
+                type:
+                - string
+                - 'null'
+              legal_basis:
+                type:
+                - string
+                - 'null'
+    AdminUnitCatalogImportResult:
+      type: object
+      description: data của POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu).
+      required:
+      - units_inserted
+      - units_unchanged
+      - mappings_inserted
+      - mappings_unchanged
+      properties:
+        units_inserted:
+          type: integer
+          minimum: 0
+        units_unchanged:
+          type: integer
+          minimum: 0
+        mappings_inserted:
+          type: integer
+          minimum: 0
+        mappings_unchanged:
+          type: integer
+          minimum: 0
     AdminUnitMapping:
       type: object
       description: |

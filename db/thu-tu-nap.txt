@@ -125,3 +125,7 @@ common/migrations/V007__cdc_branch_sync_error.sql
 # T4.C2 phần E (từ báo cáo T4.11; đề xuất): chủ đề thông báo privacy_request, periodic_report cho cán bộ.
 notification/migrations/V005__officer_deadline_topics.sql
 notification/migrations/V006__news_version_pin.sql
+# T4.C3 (trước V4; đề xuất của tài liệu): đặt bộ đếm business_code_sequence('complaint') theo số lớn nhất đã cấp
+# trong từng năm (từ báo cáo T4.16); news_article.is_pinned buộc bằng ghim của phiên bản đang phát hành (QT-NW13).
+transaction/migrations/V013__complaint_code_counter_seed.sql
+notification/migrations/V007__news_pin_follows_version.sql

@@ -505,7 +505,7 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 
 ---
 
-## 3. Cổng quản trị (21 màn hình)
+## 3. Cổng quản trị (21 màn hình có artboard, cộng `A-22` chưa có artboard)
 
 Thanh điều hướng 11 mục cộng mục Cài đặt: Tổng quan, Hồ sơ giao dịch, Xác thực pháp lý, Ngăn chặn và hạn chế, Thửa đất và Giấy chứng nhận, Tài chính và đặt cọc, Người dùng, Báo cáo và thống kê, Nhật ký kiểm toán, Tích hợp hệ thống, Cài đặt.
 
@@ -536,6 +536,7 @@ Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào tha
 | A-19 | `DataQuality.dc.html` | Chất lượng dữ liệu địa chính | `/admin/chat-luong-du-lieu` | Tất cả vai trò cán bộ theo phạm vi; `statistics_officer` chỉ số liệu tổng hợp | `data_quality.read`, `data_quality.resolve`, `data_quality.threshold.update` |
 | A-20 | `PeriodicReports.dc.html` | Báo cáo định kỳ theo biểu mẫu | `/admin/bao-cao-dinh-ky` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi; `statistics_officer`; `system_admin` | `periodic_report.read`, `periodic_report.prepare`, `periodic_report.finalize`, `periodic_report.schedule.update` |
 | A-21 | `NewsAdmin.dc.html` | Quản lý tin tức và thông báo | `/admin/tin-tuc` | `unit_leader` soạn và phát hành; `system_admin` soạn nháp, không phát hành (`AC-008`) | `news.read_public`, `news.draft`, `news.publish` |
+| A-22 | Chưa có artboard (`CC-236`) | Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo | `/admin/phan-anh` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi và phân công; `system_admin` không vào được (`AC-010`) | `complaint.handle` |
 
 ### Chi tiết từng màn hình
 
@@ -1064,6 +1065,20 @@ POST  /api/v1/admin/news/{id}/withdraw
 Trạng thái rỗng: không có tin nào chờ duyệt thì nêu rõ, không ẩn khối, vì tin chờ duyệt quá 3 ngày làm việc phải nhắc người duyệt và báo lãnh đạo đơn vị.
 Trạng thái lỗi: **không có chức năng xoá tin đã phát hành**. Tin đã phát hành là thông báo chính thức, công dân có thể đã đọc, đã lưu hoặc đã dẫn lại trong hồ sơ hoặc văn bản khiếu nại; chỉ có thu hồi, và thu hồi bắt buộc chọn lý do từ danh mục. Khi thu hồi, đường dẫn cũ vẫn mở được và hiện rõ dải thông báo đã thu hồi kèm ngày, lý do và người quyết định; người đã đăng ký nhận thông báo được gửi tin thu hồi. Bản nháp và tin chờ duyệt thì xoá được, vì chưa ra khỏi cơ quan. Tin đã phát hành không sửa trực tiếp: sửa nghĩa là tạo bản nháp phiên bản mới rồi phát hành lại, bản cũ giữ trong lịch sử (`AC-007`).
 
+**A-22 — Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo (`/admin/phan-anh`)**
+Đề xuất của tài liệu (task T4.C3, từ báo cáo T4.7), **không có artboard**: mã màn, route và vị trí điều hướng dưới đây là đề xuất, bố cục do web tự dựng theo design system ([design system](08-design-system.md)), chờ người chịu trách nhiệm thiết kế xác nhận (`[CẦN CHỐT]` `CC-236`). Route dùng cùng đoạn `phan-anh` với màn công dân `C-14` để dễ đối chiếu. Màn không thêm mục vào thanh điều hướng 11 mục (giữ như `A-13`–`A-21`): vào từ `A-01` (khối việc cần làm, số văn bản sắp đến hạn trả lời) và từ `A-03` khi hồ sơ có văn bản phản ánh, khiếu nại gắn với hồ sơ.
+Mục đích: danh sách văn bản trong phạm vi đơn vị, lọc theo loại, trạng thái và quá hạn; phân công đơn vị giải trình (lãnh đạo đơn vị); trả lời bằng văn bản có căn cứ pháp lý. Người giải quyết khiếu nại không được là người đã ra quyết định bị khiếu nại (`BR-071`), máy chủ kiểm khi phân công. Danh tính người tố cáo ẩn theo `QT-K3`, `QT-K7`.
+API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
+
+```http
+GET  /api/v1/admin/complaints
+POST /api/v1/admin/complaints/{id}/assign
+POST /api/v1/admin/complaints/{id}/responses
+```
+
+Trạng thái rỗng: không có văn bản nào trong phạm vi thì nêu rõ, không ẩn khối.
+Trạng thái lỗi: sàn không phán quyết tranh chấp (ràng buộc 5); màn này chỉ ghi nhận, phân công và trả lời theo thẩm quyền hành chính của cơ quan, không có nút nào hàm ý sàn xử tranh chấp dân sự.
+
 ### Endpoint màn hình cổng quản trị cần nhưng đặc tả chưa có
 
 Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` chưa định nghĩa endpoint. Đã rà lại toàn bộ đường dẫn của đặc tả trong đợt đó (218 đường dẫn lúc rà; nay 212 sau D-08, nguồn chuẩn `../contracts/openapi/`); không mục nào trong bảng được bổ sung, nên không mục nào bị xoá khỏi bảng. Ba mục mới (5, 6, 7) phát sinh từ chín màn hình bổ sung.
@@ -1212,6 +1227,7 @@ flowchart TD
     ARET["/admin/thoi-han-luu-tru Thời hạn lưu trữ"]
     APER["/admin/bao-cao-dinh-ky Báo cáo định kỳ"]
     ANEWS["/admin/tin-tuc Quản lý tin tức"]
+    ACOMPL["/admin/phan-anh Xử lý phản ánh, khiếu nại"]
 
     ADASH --> ACASES
     ADASH --> AVERIFY
@@ -1249,6 +1265,8 @@ flowchart TD
     AREPORT --> ACASES
     AREPORT --> APER
     APER --> AINTEG
+    ADASH --> ACOMPL
+    ACASE --> ACOMPL
 ```
 
 Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xác thực hai lớp và địa chỉ IP thuộc dải cho phép. `/admin/nguoi-dung`, `/admin/cai-dat`, `/admin/tich-hop`, `/admin/nhat-ky-ket-noi` chỉ `system_admin` sửa được; `/admin/bieu-mau` và `/admin/tin-tuc` tách hai quyền soạn và phát hành theo `AC-006` và `AC-008`. `system_admin` bị chặn ở `/admin/ho-so/*`, `/admin/xac-thuc`, `/admin/tai-chinh` theo nguyên tắc tách biệt quyền (xem [chương phân quyền](06-phan-quyen.md) mục 4). Chín route mới không thêm mục nào vào thanh điều hướng; vào từ màn hình cha như sơ đồ trên.

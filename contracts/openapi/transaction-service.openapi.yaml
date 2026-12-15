@@ -5274,6 +5274,15 @@ components:
         - parcel_detail
         - current_certificate_id
         properties:
+          reference_price_vnd:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            description: |
+              transaction_case.reference_price_vnd: giá tham chiếu (giá bảng nhân hệ số K nhân diện tích, đồng) đã ghi trên
+              hồ sơ; null khi chưa tính. Cùng giá trị với CasePriceAssessment.reference_price_vnd. Thêm ở task T4.C3 (đề
+              xuất của tài liệu, từ báo cáo T4.7).
           current_certificate_id:
             type:
             - string
@@ -5362,11 +5371,28 @@ components:
               allOf:
               - $ref: common.yaml#/components/schemas/Certificate
               - type: object
+                description: |
+                  Bốn trường bắt buộc khai lại kiểu (task T4.C3, từ báo cáo T4.7): phần allOf chỉ có required, không có
+                  properties, sinh kiểu TypeScript Certificate & Record<string, never> và client không dựng được đối tượng.
+                  Kiểu giữ đúng như Certificate ở common.yaml.
                 required:
                 - id
                 - certificate_no
                 - issued_date
                 - status
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  certificate_no:
+                    type: string
+                  issued_date:
+                    type:
+                    - string
+                    - 'null'
+                    format: date
+                  status:
+                    $ref: common.yaml#/components/schemas/CertificateStatus
     CaseAssignment:
       type: object
       properties:

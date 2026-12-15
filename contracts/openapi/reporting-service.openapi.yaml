@@ -179,6 +179,11 @@ paths:
       tags:
       - data-quality
       summary: 'Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng'
+      description: |
+        Mã quyền data_quality.read, trong phạm vi dữ liệu. Hiện thực T4.1 trả 503 INTEGRATION_NOT_CONNECTED sau khi kiểm
+        quyền (danh sách bản ghi lệch nằm ở land-parcel-service, kênh đọc chưa có; CẦN CHỐT: CC-234). Lược đồ data khai ở
+        task T4.C3 (đề xuất của tài liệu) để client dựng sẵn; số liệu chỉ đếm theo issue_code, severity, status của
+        DataQualityIssue, không có trường nhận dạng thửa hay chủ sử dụng.
       security:
       - officerToken: []
       responses:
@@ -188,9 +193,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/DataQualitySummary'
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -803,8 +810,19 @@ paths:
       tags:
       - reports
       summary: Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
+        Mỗi điều kiện Điều 55 một dòng (đúng bốn khoản); kiểm bổ sung thứ năm "không bị hạn chế quyền" không thuộc báo cáo này.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
+      - $ref: '#/components/parameters/ReportCaseTypeFilter'
       responses:
         '200':
           description: Thành công
@@ -812,9 +830,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/Article55PassRateReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -902,8 +927,19 @@ paths:
       tags:
       - reports
       summary: Theo loại giao dịch
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
+        Từ chối (rejected) và trả lại (returned) đếm riêng.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
+      - $ref: '#/components/parameters/ReportCaseTypeFilter'
       responses:
         '200':
           description: Thành công
@@ -911,9 +947,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/CaseTypeReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -925,8 +968,18 @@ paths:
       tags:
       - reports
       summary: Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
+      - $ref: '#/components/parameters/ReportCaseTypeFilter'
       responses:
         '200':
           description: Thành công
@@ -934,9 +987,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/CaseVolumeReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -1034,8 +1094,19 @@ paths:
       tags:
       - reports
       summary: Thu ngân sách theo khoản và theo tháng
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+        thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+        invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+        INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+        AdminReportQueries, báo cáo T4.7).
+        Không lọc theo case_type: khoản thu (fee_item đã nộp) nhóm theo fee_type và tháng nộp (paid_at, giờ Việt Nam);
+        service bỏ qua case_type nếu truyền, nên tham số không khai ở đây.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/PeriodFrom'
+      - $ref: '#/components/parameters/PeriodTo'
       responses:
         '200':
           description: Thành công
@@ -1043,9 +1114,16 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/RevenueReport'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -1205,6 +1283,16 @@ components:
         type: string
         format: date
       description: Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này
+    ReportCaseTypeFilter:
+      name: case_type
+      in: query
+      description: Lọc theo hình thức giao dịch; nhiều giá trị cách nhau bằng dấu phẩy. Giá trị lạ trả 400 VALIDATION_FAILED issue invalid_value. Thêm ở task T4.C3 (đề xuất của tài liệu, theo hiện thực T4.1).
+      schema:
+        type: array
+        items:
+          $ref: common.yaml#/components/schemas/CaseType
+      style: form
+      explode: false
   schemas:
     TreasuryReconciliationExportFilters:
       type: object
@@ -1684,6 +1772,240 @@ components:
           $ref: common.yaml#/components/schemas/SyncErrorStatus
         blocks_transaction:
           type: boolean
+    CaseVolumeReport:
+      type: object
+      description: data của GET /admin/reports/case-volume (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1).
+      required:
+      - case_count
+      - total_value_vnd
+      - monthly
+      properties:
+        case_count:
+          type: integer
+          format: int64
+          minimum: 0
+        total_value_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Tổng giá trị (đồng) theo giá khai; null khi định nghĩa giá trị chưa bật (cấu hình reporting-service).
+        monthly:
+          type: array
+          description: Chuỗi theo tháng trong kỳ, tháng theo giờ Asia/Ho_Chi_Minh.
+          items:
+            type: object
+            required:
+            - month
+            - case_count
+            - total_value_vnd
+            properties:
+              month:
+                type: string
+                pattern: ^[0-9]{4}-[0-9]{2}$
+                description: yyyy-MM
+              case_count:
+                type: integer
+                format: int64
+                minimum: 0
+              total_value_vnd:
+                type:
+                - integer
+                - 'null'
+                format: int64
+    CaseTypeReport:
+      type: object
+      description: data của GET /admin/reports/by-case-type (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1).
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - case_type
+            - case_count
+            - total_value_vnd
+            - completed_count
+            - rejected_count
+            - returned_count
+            properties:
+              case_type:
+                $ref: common.yaml#/components/schemas/CaseType
+              case_count:
+                type: integer
+                format: int64
+                minimum: 0
+              total_value_vnd:
+                type:
+                - integer
+                - 'null'
+                format: int64
+              completed_count:
+                type: integer
+                format: int64
+                minimum: 0
+              rejected_count:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Hồ sơ bị từ chối về nội dung (rejected).
+              returned_count:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Hồ sơ bị trả lại vì quá hạn bổ sung (returned), khác rejected.
+    Article55PassRateReport:
+      type: object
+      description: |
+        data của GET /admin/reports/article55-pass-rate (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1). Mỗi
+        phần tử một điều kiện Điều 55, không gộp; kết quả chính thức cuối cùng của mỗi hồ sơ.
+      required:
+      - conditions
+      properties:
+        conditions:
+          type: array
+          items:
+            type: object
+            required:
+            - condition_code
+            - pass_count
+            - fail_count
+            - pending_count
+            - manual_check_count
+            - pass_rate_pct
+            - rejected_case_count
+            properties:
+              condition_code:
+                $ref: common.yaml#/components/schemas/VerificationConditionCode
+              pass_count:
+                type: integer
+                format: int64
+                minimum: 0
+              fail_count:
+                type: integer
+                format: int64
+                minimum: 0
+              pending_count:
+                type: integer
+                format: int64
+                minimum: 0
+              manual_check_count:
+                type: integer
+                format: int64
+                minimum: 0
+              pass_rate_pct:
+                type:
+                - number
+                - 'null'
+                description: pass / (pass + fail) × 100, làm tròn hai chữ số; null khi chưa có kết quả đạt hoặc không đạt.
+              rejected_case_count:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Số hồ sơ bị từ chối có điều kiện này không đạt.
+    RevenueReport:
+      type: object
+      description: data của GET /admin/reports/revenue (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1).
+      required:
+      - total_amount_vnd
+      - items
+      properties:
+        total_amount_vnd:
+          type: integer
+          format: int64
+          minimum: 0
+        items:
+          type: array
+          description: Một dòng cho mỗi cặp (fee_type, tháng nộp).
+          items:
+            type: object
+            required:
+            - fee_type
+            - month
+            - amount_vnd
+            - item_count
+            properties:
+              fee_type:
+                type: string
+                x-pg-enum: fee_type
+                enum:
+                - personal_income_tax
+                - registration_fee
+                - appraisal_fee
+                - change_registration_fee
+                - notary_fee
+                - other
+                - mortgage_registration_fee
+              month:
+                type: string
+                pattern: ^[0-9]{4}-[0-9]{2}$
+                description: yyyy-MM theo giờ Asia/Ho_Chi_Minh của paid_at
+              amount_vnd:
+                type: integer
+                format: int64
+                minimum: 0
+              item_count:
+                type: integer
+                format: int64
+                minimum: 0
+    DataQualitySummary:
+      type: object
+      description: |
+        data của GET /admin/data-quality/summary (task T4.C3, đề xuất của tài liệu; endpoint còn trả 503 tới khi CC-234
+        chốt kênh đọc). Đếm bản ghi lệch còn mở (status open, investigating) trong phạm vi dữ liệu của cán bộ.
+      required:
+      - open_issue_count
+      - blocking_issue_count
+      - by_issue_code
+      properties:
+        open_issue_count:
+          type: integer
+          minimum: 0
+        blocking_issue_count:
+          type: integer
+          minimum: 0
+          description: Số bản ghi lệch còn mở đang khoá giao dịch thửa (blocks_transaction).
+        by_issue_code:
+          type: array
+          items:
+            type: object
+            required:
+            - issue_code
+            - severity
+            - open_count
+            - blocks_transaction
+            properties:
+              issue_code:
+                $ref: common.yaml#/components/schemas/SyncErrorCode
+              severity:
+                type: string
+                x-pg-enum: data_quality_severity
+                enum:
+                - low
+                - medium
+                - high
+              open_count:
+                type: integer
+                minimum: 0
+              blocks_transaction:
+                type: boolean
+        trend:
+          type: array
+          description: Số bản ghi lệch phát hiện mới theo tháng (detected_at, giờ Asia/Ho_Chi_Minh).
+          items:
+            type: object
+            required:
+            - month
+            - detected_count
+            properties:
+              month:
+                type: string
+                pattern: ^[0-9]{4}-[0-9]{2}$
+              detected_count:
+                type: integer
+                minimum: 0
     DataQualityThreshold:
       type: object
       description: |
