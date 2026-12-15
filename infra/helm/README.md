@@ -56,7 +56,7 @@ bản `can-tho`. Khoá ký Besu (`besu-signer-key`) cũng qua ExternalSecret, g�
 - Không khoá nào tắt ghi mốc (ràng buộc 6): từ chối mọi biến `GDDD_ANCHOR_DISABLE`, `GDDD_ANCHOR_ENABLED`,
   `GDDD_DISABLE_ANCHORING`, `GDDD_LEDGER_SKIP`, `GDDD_LEDGER_WRITE` hay tên chứa ANCHOR kèm DISABLE/SKIP ở mọi chart;
   `GDDD_LEDGER_PRIMARY_NETWORK` không được rỗng/`none`; `GDDD_ANCHOR_IMMEDIATE_TYPES` nếu khai phải đủ `case_approval`,
-  `case_rejection`, `legal_data_change`, `restriction_add`.
+  `case_rejection`, `legal_data_change`, `restriction_add`, `privacy_request_decision`.
 - Giả lập, `dev-backing`, `dev-secret-store`, `db-migrate seedDevData` không dựng được ngoài môi trường cho phép.
 - Keycloak từ chối `proxyTrustedAddresses` rỗng; cụm gateway quản trị từ chối thiếu dải IP.
 

@@ -2,7 +2,8 @@
 Kiểm ràng buộc lúc dựng manifest. Vi phạm thì helm template/ArgoCD dừng với thông báo, không sinh manifest.
 - Ràng buộc 6 (CLAUDE.md): không có khoá nào tắt ghi mốc. Tên biến dưới đây là các khoá mà
   services-go/blockchain/internal/config từ chối; chart từ chối sớm hơn, ở mọi workload.
-- Lớp 1 (local_hash_chain) luôn ghi: lớp primary không được là "none"; danh sách ghi mốc tức thời phải đủ bốn loại.
+- Lớp 1 (local_hash_chain) luôn ghi: lớp primary không được là "none"; danh sách ghi mốc tức thời phải đủ năm loại
+  như services-go/blockchain/internal/config (thêm privacy_request_decision từ T4.C2, docs/04 QT-PR12).
 - Giả lập (infra/mocks) không bao giờ dựng ở prod.
 */}}
 {{- define "gddd-lib.forbiddenEnv" -}}
@@ -48,7 +49,7 @@ Kiểm ràng buộc lúc dựng manifest. Vi phạm thì helm template/ArgoCD d�
 {{- end -}}
 {{- if hasKey $env "GDDD_ANCHOR_IMMEDIATE_TYPES" -}}
 {{- $t := splitList "," (toString (index $env "GDDD_ANCHOR_IMMEDIATE_TYPES")) -}}
-{{- range list "case_approval" "case_rejection" "legal_data_change" "restriction_add" -}}
+{{- range list "case_approval" "case_rejection" "legal_data_change" "restriction_add" "privacy_request_decision" -}}
 {{- if not (has . $t) -}}
 {{- fail (printf "GDDD_ANCHOR_IMMEDIATE_TYPES thiếu %s: duyệt, từ chối, sửa dữ liệu pháp lý luôn ghi mốc tức thời (ràng buộc 6)" .) -}}
 {{- end -}}

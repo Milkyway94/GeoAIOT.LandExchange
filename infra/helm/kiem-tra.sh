@@ -18,12 +18,13 @@ docker run --rm -e HOME=/tmp -v "$ROOT:/w" -v "$OUT:/out" -w /w --entrypoint sh 
   set -e
   apk add --no-cache python3 py3-yaml >/dev/null
   for c in infra/helm/charts/*/; do
-    if grep -q "name: gddd-lib" "$c/Chart.yaml"; then helm dependency build "$c" >/dev/null; fi
+    if grep -q "name: gddd-lib" "$c/Chart.yaml"; then helm dependency build "$c" >/dev/null 2>&1 || helm dependency build "$c"; fi
   done
   python3 infra/argocd/sinh-applicationset.py --kiem
-  python3 infra/helm/kiem-tra-chart.py --out /out 2>&1 | grep -v "found symbolic link in path"
+  python3 infra/helm/kiem-tra-chart.py --out /out && rc=0 || rc=$?
   rm -rf infra/helm/charts/*/charts
   chown -R '"$(id -u):$(id -g)"' /out
+  exit $rc
 '
 
 docker run --rm -v "$OUT:/m:ro" -v "$ROOT/infra/argocd:/a:ro" "$KUBECONFORM_IMAGE" \

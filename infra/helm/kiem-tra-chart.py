@@ -146,6 +146,9 @@ def negative_cases():
     expect_fail("khoá tắt ghi mốc ở service khác", "infra/helm/charts/transaction-service",
                 dev + ["--set-string", "env.GDDD_SKIP_ANCHOR=true"], "ràng buộc 6")
     expect_fail("lớp primary none", bc, bcdev + ["--set-string", "ledger.primaryNetwork=none"], "ràng buộc 6")
+    expect_fail("thiếu privacy_request_decision trong ghi mốc tức thời", bc,
+                bcdev + ["--set-string", "env.GDDD_ANCHOR_IMMEDIATE_TYPES=case_approval\\,case_rejection\\,legal_data_change\\,restriction_add"],
+                "privacy_request_decision")
     expect_fail("thiếu loại ghi mốc tức thời", bc,
                 bcdev + ["--set-string", "env.GDDD_ANCHOR_IMMEDIATE_TYPES=case_approval\\,case_rejection"], "ràng buộc 6")
     expect_fail("giả lập ở prod", "infra/helm/charts/mock", prod + ["--set-string", "mockName=ilis"], "prod")
