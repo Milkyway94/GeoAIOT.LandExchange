@@ -246,3 +246,22 @@ public static class IntegrationErrors
     public static string? PartnerReason(Gddd.Errors.GdddException exception) =>
         exception?.Details?.FirstOrDefault(d => d.Field == PartnerReasonField)?.Issue;
 }
+
+/// <summary>Cấu hình địa chỉ quay về sau khi nộp qua Cổng thanh toán (mục Payment; docs/04 QT-F28).</summary>
+public sealed class PaymentReturnOptions
+{
+    /// <summary>Tên mục cấu hình.</summary>
+    public const string SectionName = "Payment";
+
+    /// <summary>
+    /// Tiền tố được nhận của return_url: cổng web "&lt;origin cổng công dân&gt;/ho-so/", ứng dụng "sangddcantho://ho-so/"
+    /// (CẦN CHỐT: CC-229). Rỗng thì mọi return_url bị từ chối not_allowed.
+    /// </summary>
+    public List<string> AllowedReturnUrlPrefixes { get; set; } = [];
+
+    /// <summary>
+    /// Địa chỉ quay về mặc định của cổng web khi thân không có return_url (QT-F28). Vắng thì không gửi, Cổng thanh toán dùng
+    /// địa chỉ đã đăng ký của mình. Phải khớp một tiền tố trong <see cref="AllowedReturnUrlPrefixes"/>.
+    /// </summary>
+    public string? DefaultReturnUrl { get; set; }
+}

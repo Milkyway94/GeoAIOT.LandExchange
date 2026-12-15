@@ -54,6 +54,32 @@ public sealed partial class AccessDirectoryService(IDirectoryQueries queries, IP
         return await queries.OfficersForAssignmentAsync(roleCode.Trim(), adminUnitCode!.Trim(), caseType, access.Today, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Cán bộ có vai trò <paramref name="roleCode"/> và phạm vi toàn thành phố: người nhận thông báo của sự kiện không gắn
+    /// phường, xã (task T4.C2 phần E; CẦN CHỐT: T4.11-PRIVACY-CITYWIDE). Rỗng hoặc system_admin (ràng buộc 9), mã vai trò
+    /// không có: VALIDATION_FAILED (INVALID_ARGUMENT). Không có ai: danh sách rỗng.
+    /// </summary>
+    public async Task<IReadOnlyList<Officer>> ListCityWideByRoleAsync(string? roleCode, CancellationToken cancellationToken)
+    {
+        var role = roleCode?.Trim();
+        if (string.IsNullOrEmpty(role))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("role_code", "required")]);
+        }
+
+        if (role == RoleCodes.SystemAdmin)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("role_code", "not_allowed")]);
+        }
+
+        if (!await queries.RoleExistsAsync(role, cancellationToken).ConfigureAwait(false))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("role_code", "unknown_role")]);
+        }
+
+        return await queries.CityWideOfficersByRoleAsync(role, access.Today, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Họ tên và đơn vị của nhiều cán bộ; id không có thì vắng mặt. Quá 200 id hoặc id sai: VALIDATION_FAILED.</summary>
     public async Task<IReadOnlyList<Officer>> BatchNamesAsync(IReadOnlyList<string> officerIds, CancellationToken cancellationToken)
     {

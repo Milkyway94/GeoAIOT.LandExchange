@@ -77,8 +77,19 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
     /// <inheritdoc />
     public async Task<IReadOnlyList<PeriodicReport>> ListPastDueOpenReportsAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         await PeriodicReports
-            .Where(e => e.DueAt < now && (e.Status == PeriodicReportStatus.NotStarted || e.Status == PeriodicReportStatus.Preparing))
+            .Where(e => e.DueAt < now && e.AdjustsReportId == null
+                && (e.Status == PeriodicReportStatus.NotStarted || e.Status == PeriodicReportStatus.Preparing))
             .ToListAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public Task<PeriodicReport?> FindOpenAdjustmentAsync(Guid originalId, CancellationToken cancellationToken) =>
+        PeriodicReports.FirstOrDefaultAsync(
+            e => e.AdjustsReportId == originalId && e.Status != PeriodicReportStatus.Finalized && e.Status != PeriodicReportStatus.Adjusted,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public void Enqueue(string eventName, string aggregateId, EventActor actor, string? requestId, DateTimeOffset occurredAt, System.Text.Json.Nodes.JsonObject payload) =>
+        OutboxWriter.Enqueue(this, eventName, aggregateId, actor, requestId, occurredAt, payload);
 
     /// <inheritdoc />
     public Task<bool> PeriodExistsAsync(string scheduleCode, string periodLabel, string? adminUnitCode, Guid? registryBranchId, CancellationToken cancellationToken) =>

@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+    <!-- Mẫu che số định danh dùng chung (docs/09 mục 9.4, task T4.15). -->
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataMasking/Gddd.DataMasking.csproj" />
   </ItemGroup>
 
   <ItemGroup>

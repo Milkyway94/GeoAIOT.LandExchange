@@ -4,7 +4,6 @@ using Gddd.Errors;
 using Gddd.Outbox;
 using Gddd.Time;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Transaction.Domain;
 
 namespace Transaction.Application;
@@ -40,7 +39,6 @@ public sealed class ComplaintCommands(
     ActorContext actor,
     CaseStore store,
     TimeProvider time,
-    ISystemScope system,
     IOfficerDirectory officers)
 {
     /// <summary>Quyền xử lý (docs/06: tiếp nhận, thẩm định, lãnh đạo đơn vị).</summary>
@@ -55,6 +53,9 @@ public sealed class ComplaintCommands(
     /// <summary>Vai trò được trả lời (docs/04 mục 3.11: verif, leader).</summary>
     public static readonly IReadOnlyList<string> ResponderRoles = ["verification_officer", LeaderRole];
 
+    /// <summary>Loại bản ghi ghi mốc của văn bản trả lời cuối cùng (ledger_record_type complaint_response, blockchain V008).</summary>
+    public const LedgerRecordType ResponseLedgerType = LedgerRecordType.ComplaintResponse;
+
     /// <summary>Độ dài tối đa của tiêu đề và đơn vị (giới hạn phòng thủ, không thuộc hợp đồng).</summary>
     private const int MaxShortText = 500;
 
@@ -65,9 +66,10 @@ public sealed class ComplaintCommands(
 
     /// <summary>
     /// POST /complaints (QT-K1–QT-K5). Hạn trả lời do server tính theo ngày lịch (BR-073) từ khoá cấu hình theo loại.
-    /// Khiếu nại về một hồ sơ bị từ chối: quyết định bị khiếu nại là dòng case_state_history chuyển sang rejected gần nhất;
-    /// quá appeal_window_days thì COMPLAINT_APPEAL_WINDOW_CLOSED (QT-K2). CẦN CHỐT: BR-074 — docs/01 BR-074 nói vẫn nhận
-    /// và ghi rõ quá thời hiệu, docs/04 QT-K2 nói trả lỗi; hiện thực theo hợp đồng API (QT-K2, 422 trong OpenAPI).
+    /// Khiếu nại về một hồ sơ bị từ chối: quyết định bị khiếu nại là dòng case_state_history chuyển sang rejected gần nhất,
+    /// hạn khiếu nại là appeal_window_days kể từ quyết định. Gửi quá hạn vẫn nhận (BR-074 thắng QT-K2, task T4.C2): phản hồi
+    /// có filed_after_deadline = true và văn bản chuyển bộ phận xem xét như mọi văn bản; không trả 422. CẦN CHỐT: CC-232
+    /// (thời hiệu khiếu nại).
     /// </summary>
     public async Task<Complaint> CitizenCreateAsync(ComplaintCreateInput input, CancellationToken cancellationToken)
     {
@@ -92,10 +94,6 @@ public sealed class ComplaintCommands(
         if (decision is not null)
         {
             appealDeadline = ComplaintRules.EndOfDayAfter(decision.OccurredAt, settings.AppealWindowDays, VietnamTime.Zone);
-            if (now > appealDeadline)
-            {
-                throw WindowClosed(appealDeadline.Value);
-            }
         }
 
         var complaint = new Complaint
@@ -118,9 +116,9 @@ public sealed class ComplaintCommands(
 
     /// <summary>
     /// POST /complaints/{id}/appeal: khiếu nại lần hai (docs/01 mục 11: không đồng ý kết quả thì khiếu nại lần hai hoặc
-    /// khởi kiện hành chính). Chỉ trên khiếu nại lần một đã có văn bản trả lời cuối cùng, trong appeal_window_days kể từ
-    /// ngày trả lời; tạo văn bản mới appeal_round = 2 cùng hồ sơ và quyết định, văn bản lần một chuyển closed.
-    /// CẦN CHỐT: T4.5-APPEAL-ROUND2-WINDOW — thời hạn khiếu nại lần hai dùng chung appeal_window_days.
+    /// khởi kiện hành chính). Chỉ trên khiếu nại lần một đã có văn bản trả lời cuối cùng; tạo văn bản mới appeal_round = 2
+    /// cùng hồ sơ và quyết định, văn bản lần một chuyển closed. Hạn là appeal_window_days kể từ ngày trả lời; gửi quá hạn vẫn
+    /// nhận, filed_after_deadline = true (BR-074). CẦN CHỐT: T4.5-APPEAL-ROUND2-WINDOW, CC-232.
     /// </summary>
     public async Task<Complaint> CitizenAppealAsync(Guid id, ComplaintAppealInput input, CancellationToken cancellationToken)
     {
@@ -137,10 +135,6 @@ public sealed class ComplaintCommands(
         var now = time.GetUtcNow();
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var deadline = ComplaintRules.EndOfDayAfter(first.AnsweredAt.Value, settings.AppealWindowDays, VietnamTime.Zone);
-        if (now > deadline)
-        {
-            throw WindowClosed(deadline);
-        }
 
         TransactionCase? c = first.CaseId is { } caseId
             ? await store.CitizenVisible(citizenId).AsNoTracking().FirstOrDefaultAsync(x => x.Id == caseId, cancellationToken)
@@ -333,13 +327,19 @@ public sealed class ComplaintCommands(
 
         complaint.UpdatedAt = now;
         complaint.Version++;
+        // QT-K8 (CC-233): văn bản trả lời cuối cùng là quyết định của cơ quan có thẩm quyền nên ghi mốc complaint_response
+        // theo lô, cùng giao dịch; văn bản chưa cuối cùng chỉ vào nhật ký kiểm toán. Bản ghi băm không có danh tính người gửi.
+        var ledger = input.IsFinal
+            ? new LedgerRecord(ResponseLedgerType, response.Id, "complaint_response", RecordHash.Of(ResponseCanonical(response)))
+            : null;
+        var anchorImmediate = input.IsFinal ? (await CaseSettings.LoadAsync(db, cancellationToken)).AnchorImmediate : null;
         Audit(AuditCategory.DataEdit, "complaint.respond", input.IsFinal ? "Trả lời bằng văn bản" : "Ghi văn bản trả lời chưa cuối cùng", complaint, now, new JsonObject
         {
             ["complaint_response_id"] = response.Id.ToString("D"),
             ["conclusion"] = conclusion,
             ["is_final"] = input.IsFinal,
             ["status"] = EnumText.Of(complaint.Status),
-        });
+        }, ledger: ledger, anchorImmediate: anchorImmediate);
         await db.SaveAsync(cancellationToken);
         return (await ViewsAsync([await ReloadAsync(complaint.Id, cancellationToken)], officerView: true, cancellationToken))[0];
     }
@@ -375,8 +375,8 @@ public sealed class ComplaintCommands(
 
     // ---------------------------------------------------------------- Nội bộ
 
-    // Cấp mã, giấy biên nhận, hạn trả lời; ghi văn bản, kiểm toán, complaint.submitted trong một giao dịch. Số thứ tự đọc dưới
-    // khoá tư vấn của giao dịch (bảng business_code_sequence chỉ nhận code_kind = payment_order: Cần sửa hợp đồng).
+    // Cấp mã, giấy biên nhận, hạn trả lời; ghi văn bản, kiểm toán, complaint.submitted trong một giao dịch. Số thứ tự lấy từ
+    // business_code_sequence (code_kind = complaint, transaction V012, QT-K9) trong cùng giao dịch: rollback thì không nhảy số.
     private async Task SubmitAsync(Complaint complaint, TransactionCase? c, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var settings = await db.Settings.AsNoTracking().Where(s => s.Key == ComplaintRules.DueDaysKey(complaint.ComplaintType))
@@ -392,14 +392,10 @@ public sealed class ComplaintCommands(
         var year = VietnamTime.ToDisplay(now).Year;
 
         await using var tx = await db.Context.Database.BeginTransactionAsync(cancellationToken);
-        await db.Context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('transaction.complaint_code'))", cancellationToken);
-        // Công dân chỉ thấy văn bản của mình (p_complaint_citizen): số lớn nhất của năm đọc trong phạm vi tiến trình nền. Khoá
-        // tư vấn giữ tới khi giao dịch này kết thúc nên lần đọc thấy mọi văn bản đã cấp số.
-        var last = await system.RunAsync("transaction-complaint-code", sp => sp.GetRequiredService<ITransactionDb>().Context.Set<Complaint>()
-            .IgnoreQueryFilters().AsNoTracking()
-            .Where(k => k.ComplaintCode.Substring(3, 4) == year.ToString(CultureInfo.InvariantCulture))
-            .OrderByDescending(k => k.ComplaintCode.Substring(8)).Select(k => k.ComplaintCode).FirstOrDefaultAsync(cancellationToken));
-        var sequence = (last is null ? 0 : ComplaintRules.SequenceOf(last) ?? 0) + 1;
+        var next = await db.NextBusinessCodeAsync(ComplaintRules.CodeKind, year, cancellationToken);
+        var sequence = next is > 0 and <= ComplaintRules.MaxSequence
+            ? (int)next
+            : throw new InvalidOperationException("Bộ đếm mã văn bản khiếu nại của năm vượt " + ComplaintRules.MaxSequence.ToString(CultureInfo.InvariantCulture) + ".");
         complaint.ComplaintCode = ComplaintRules.Code(complaint.ComplaintType, year, sequence);
         complaint.ReceiptNo = ComplaintRules.ReceiptNo(year, sequence);
         db.Context.Add(complaint);
@@ -527,11 +523,12 @@ public sealed class ComplaintCommands(
             })]),
             ["version"] = k.Version,
         };
-        // Ngoài lược đồ Complaint (Cần sửa hợp đồng, báo cáo T4.5): trường cán bộ cần để xử lý.
+        // Trường thêm ở task T4.C2 (QT-K7): mọi phản hồi; phần sau chỉ phía cán bộ.
         node["content"] = k.Content;
         node["case_id"] = Json.Id(k.CaseId);
         node["appeal_deadline_at"] = Json.Time(k.AppealDeadlineAt);
         node["closed_at"] = Json.Time(k.ClosedAt);
+        node["filed_after_deadline"] = ComplaintRules.FiledAfterDeadline(k.SubmittedAt, k.AppealDeadlineAt);
         if (officerView)
         {
             var hidden = k.IsIdentityProtected && k.ReporterCitizenId == Guid.Empty;
@@ -586,7 +583,9 @@ public sealed class ComplaintCommands(
         }
     }
 
-    private void Audit(AuditCategory category, string actionCode, string actionLabel, Complaint k, DateTimeOffset now, JsonObject details, string? adminUnitCode = null, bool sensitive = false) =>
+    private void Audit(
+        AuditCategory category, string actionCode, string actionLabel, Complaint k, DateTimeOffset now, JsonObject details, string? adminUnitCode = null, bool sensitive = false,
+        LedgerRecord? ledger = null, IReadOnlySet<LedgerRecordType>? anchorImmediate = null) =>
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = category,
@@ -604,7 +603,31 @@ public sealed class ComplaintCommands(
             // Tố cáo: nhật ký cũng là nơi lộ danh tính, nên đánh dấu nhạy cảm.
             IsSensitive = sensitive || k.IsIdentityProtected,
             Details = details,
-        }, actor.ToEventActor(), actor.RequestId, now);
+            LedgerRecord = ledger,
+        }, actor.ToEventActor(), actor.RequestId, now, anchorImmediate);
+
+    /// <summary>
+    /// Bản ghi đưa vào record_hash của complaint_response (QT-K8): các cột của văn bản trả lời, không có danh tính người gửi
+    /// (reporter_citizen_id thuộc complaint, không thuộc văn bản trả lời).
+    /// </summary>
+    public static JsonObject ResponseCanonical(ComplaintResponse r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return new JsonObject
+        {
+            ["id"] = r.Id.ToString("D"),
+            ["complaint_id"] = r.ComplaintId.ToString("D"),
+            ["response_no"] = r.ResponseNo,
+            ["content"] = r.Content,
+            ["legal_basis"] = r.LegalBasis,
+            ["conclusion"] = r.Conclusion,
+            ["document_key"] = r.DocumentKey,
+            ["responded_by_officer_id"] = r.RespondedByOfficerId.ToString("D"),
+            ["responded_by_unit"] = r.RespondedByUnit,
+            ["responded_at"] = VietnamTime.ToUtcRfc3339(r.RespondedAt),
+            ["is_final"] = r.IsFinal,
+        };
+    }
 
     private static (string Title, string Content) ValidateText(string? title, string? content, bool declarationConfirmed)
     {
@@ -636,12 +659,4 @@ public sealed class ComplaintCommands(
         return string.IsNullOrEmpty(v) ? throw Errors.Validation(field, "required")
             : v.Length > max ? throw Errors.Validation(field, "max_length") : v;
     }
-
-    private static GdddException WindowClosed(DateTimeOffset deadline) =>
-        new(ErrorCodes.ComplaintAppealWindowClosed, details:
-        [
-            Errors.Detail("appeal_deadline_at", "window_closed", VietnamTime.ToDisplayRfc3339(deadline)),
-            // QT-K2: kèm hướng dẫn khởi kiện hành chính.
-            Errors.Detail("guidance", "administrative_lawsuit", "Quá thời hạn khiếu nại; công dân có thể khởi kiện vụ án hành chính tại Toà án theo Luật Tố tụng hành chính."),
-        ]);
 }

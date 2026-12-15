@@ -194,7 +194,45 @@ public sealed class AccessDirectoryGrpcTests(IdentityAppFixture app)
         Assert.Equal(StatusCode.NotFound, none.StatusCode);
     }
 
-    private async Task<Guid> SeedOfficerAsync(string suffix, string role, string ward, string status, string[] caseTypes)
+    [Fact]
+    public async Task ResolveRegistryBranch_ReturnsPhone_WhenLoaded()
+    {
+        // Task T4.C2 (RegistryBranchContact): số điện thoại công khai của chi nhánh. DỮ LIỆU GIẢ LẬP.
+        await app.ScalarAsync("UPDATE identity.registry_branch SET phone = '0292 000 0000' WHERE id = @id", ("id", TestData.BranchB));
+        var branch = await Client.ResolveRegistryBranchAsync(new ResolveRegistryBranchRequest { AdminUnitCode = TestData.WardB1 }, cancellationToken: Ct);
+        Assert.True(branch.HasPhone);
+        Assert.Equal("0292 000 0000", branch.Phone);
+    }
+
+    [Fact]
+    public async Task ListCityWideOfficersByRole_OnlyActiveCityScope_NoSystemAdmin()
+    {
+        var role = "unit_leader";
+        var city = await SeedOfficerAsync("toan-tp", role, TestData.WardA1, "active", ["transfer"], cityWide: true);
+        var lockedCity = await SeedOfficerAsync("toan-tp-khoa", role, TestData.WardA1, "locked", ["transfer"], cityWide: true);
+        var ward = await SeedOfficerAsync("mot-xa", role, TestData.WardA1, "active", ["transfer"]);
+        var adminToo = await SeedOfficerAsync("toan-tp-qtht", role, TestData.WardA1, "active", ["transfer"], cityWide: true);
+        await app.ScalarAsync("INSERT INTO identity.officer_role (officer_id, role_code, valid_from) VALUES (@id, 'system_admin', current_date - 1)", ("id", adminToo));
+
+        var result = await Client.ListCityWideOfficersByRoleAsync(new ListCityWideOfficersByRoleRequest { RoleCode = role }, cancellationToken: Ct);
+        var ids = result.Officers.Select(o => o.OfficerId).ToList();
+        Assert.Contains(city.ToString("D"), ids);
+        Assert.DoesNotContain(lockedCity.ToString("D"), ids);
+        Assert.DoesNotContain(ward.ToString("D"), ids);
+        Assert.DoesNotContain(adminToo.ToString("D"), ids);
+
+        foreach (var bad in new[] { "", "system_admin", "khong_co" })
+        {
+            var ex = await Assert.ThrowsAsync<RpcException>(async () => await Client.ListCityWideOfficersByRoleAsync(
+                new ListCityWideOfficersByRoleRequest { RoleCode = bad }, cancellationToken: Ct));
+            Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
+        }
+
+        var nobody = await Client.ListCityWideOfficersByRoleAsync(new ListCityWideOfficersByRoleRequest { RoleCode = "receiving_officer" }, cancellationToken: Ct);
+        Assert.DoesNotContain(nobody.Officers, o => o.OfficerId == city.ToString("D"));
+    }
+
+    private async Task<Guid> SeedOfficerAsync(string suffix, string role, string ward, string status, string[] caseTypes, bool cityWide = false)
     {
         var id = Guid.CreateVersion7();
         var username = "gl-" + suffix + "-" + Guid.NewGuid().ToString("N")[..6];
@@ -208,6 +246,12 @@ public sealed class AccessDirectoryGrpcTests(IdentityAppFixture app)
             INSERT INTO officer_assigned_case_type (officer_id, case_type) SELECT @id, t::common.case_type FROM unnest(@types) AS t;
             """,
             ("id", id), ("u", username), ("branch", TestData.BranchA), ("status", status), ("role", role), ("ward", ward), ("types", caseTypes));
+        if (cityWide)
+        {
+            await app.ScalarAsync(
+                "INSERT INTO identity.officer_data_scope (officer_id, scope_kind, valid_from) VALUES (@id, 'city', current_date - 1)", ("id", id));
+        }
+
         return id;
     }
 

@@ -54,6 +54,13 @@ public interface IDirectoryQueries
     /// </summary>
     Task<IReadOnlyList<Officer>> OfficersForAssignmentAsync(string roleCode, string adminUnitCode, CaseType? caseType, DateOnly today, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Cán bộ ACTIVE (chưa quá account_valid_to), có vai trò <paramref name="roleCode"/> đang hiệu lực, không có vai trò
+    /// system_admin đang hiệu lực, có phạm vi dữ liệu toàn thành phố (scope_kind = city, valid_to trống). Xếp theo full_name
+    /// (AccessService.ListCityWideOfficersByRole, task T4.C2 phần E).
+    /// </summary>
+    Task<IReadOnlyList<Officer>> CityWideOfficersByRoleAsync(string roleCode, DateOnly today, CancellationToken cancellationToken);
+
     /// <summary>Cán bộ theo danh sách id; id không có thì vắng mặt.</summary>
     Task<IReadOnlyList<Officer>> OfficersByIdsAsync(IReadOnlyCollection<Guid> officerIds, CancellationToken cancellationToken);
 
