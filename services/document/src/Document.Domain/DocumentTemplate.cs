@@ -323,6 +323,15 @@ public sealed class DocumentTemplateVersion
     }
 
     /// <summary>
+    /// Lỗi 403 của luật hai người (QT-TP2, docs/04 mục 1.5 từ T4.C3): <c>details</c> trỏ <c>drafted_by</c>,
+    /// <c>same_as_drafter</c>, giống nhau ở mọi service. Dùng chung cho lớp miền và lớp CSDL (<c>chk_dtv_no_self_publish</c>).
+    /// </summary>
+    /// <param name="innerException">Lỗi gốc của CSDL, nếu có.</param>
+    /// <returns>Lỗi <c>PUBLISH_SELF_APPROVAL_FORBIDDEN</c> kèm chi tiết.</returns>
+    public static GdddException SelfPublishForbidden(Exception? innerException = null) =>
+        new(ErrorCodes.PublishSelfApprovalForbidden, details: [new ErrorDetail("drafted_by", "same_as_drafter")], innerException: innerException);
+
+    /// <summary>
     /// Phát hành (QT-TP1, QT-TP2): chỉ bản nháp; người phát hành khác người soạn, kể cả khi tài khoản có cả hai quyền.
     /// </summary>
     public void Publish(Guid publisherId, DateTimeOffset now, DateTimeOffset? effectiveFrom)
@@ -334,7 +343,7 @@ public sealed class DocumentTemplateVersion
 
         if (publisherId == DraftedByOfficerId)
         {
-            throw new GdddException(ErrorCodes.PublishSelfApprovalForbidden);
+            throw SelfPublishForbidden();
         }
 
         Status = PublishableContentStatus.Published;

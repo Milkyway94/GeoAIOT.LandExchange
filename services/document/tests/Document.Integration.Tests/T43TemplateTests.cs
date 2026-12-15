@@ -49,6 +49,7 @@ public sealed class T43TemplateTests(DocumentAppFixture app)
         var self = await Assert.ThrowsAsync<GdddException>(() => AsOfficerAsync(TestData.ContentAdmin, "system_admin", AdminPerms,
             c => c.PublishAsync(code, draft.Id, null, Ct)));
         Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, self.Code);
+        Assert.Contains(self.Details!, d => d.Field == "drafted_by" && d.Issue == "same_as_drafter");
 
         // Người soạn không có template.publish (cán bộ thẩm định chỉ xem).
         var denied = await Assert.ThrowsAsync<GdddException>(() => AsOfficerAsync(TestData.Verifier, "verification_officer", ["template.read"],
@@ -97,6 +98,7 @@ public sealed class T43TemplateTests(DocumentAppFixture app)
         var edited = await AsOfficerAsync(TestData.Leader, "unit_leader", leaderBoth, c => c.UpdateDraftAsync(code, draft.Id, "<p>Đã sửa</p>", null, null, draft.Version, Ct));
         var self = await Assert.ThrowsAsync<GdddException>(() => AsOfficerAsync(TestData.Leader, "unit_leader", leaderBoth, c => c.PublishAsync(code, draft.Id, null, Ct)));
         Assert.Equal(ErrorCodes.PublishSelfApprovalForbidden, self.Code);
+        Assert.Contains(self.Details!, d => d.Field == "drafted_by" && d.Issue == "same_as_drafter");
         var stale = await Assert.ThrowsAsync<GdddException>(() => AsOfficerAsync(TestData.ContentAdmin, "system_admin", AdminPerms,
             c => c.UpdateDraftAsync(code, draft.Id, "<p>Cũ</p>", null, null, draft.Version, Ct)));
         Assert.Equal(ErrorCodes.ConflictStaleVersion, stale.Code);
