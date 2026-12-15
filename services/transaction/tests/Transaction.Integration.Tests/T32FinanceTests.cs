@@ -473,12 +473,26 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.True(online.Status == 201, online.Body);
         Assert.Equal("created", online.Data["status"]!.GetValue<string>());
         var onlineId = online.Data["id"]!.GetValue<string>();
+        // QT-F28: return_url ngoài danh sách tiền tố bị từ chối, không gọi Cổng thanh toán.
+        foreach (var bad in new[] { "https://lua-dao.invalid/ket-qua", "sangddcantho://khac/", "https://dichvucong.gia-lap.invalid/a\u0001" })
+        {
+            var refused = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/payment-orders/{onlineId}/transactions",
+                new JsonObject { ["channel_name"] = "internet_banking", ["return_url"] = bad }, idempotent: true);
+            Assert.Equal(400, refused.Status);
+            OpenApiContract.AssertError(refused.Body, "VALIDATION_FAILED");
+            Assert.Contains("return_url", refused.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("not_allowed", (await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/payment-orders/{onlineId}/transactions",
+            new JsonObject { ["channel_name"] = "internet_banking", ["return_url"] = "https://lua-dao.invalid/" }, idempotent: true)).Body, StringComparison.Ordinal);
+        Assert.DoesNotContain(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>());
         var txn = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/payment-orders/{onlineId}/transactions",
             new JsonObject { ["channel_name"] = "internet_banking", ["return_url"] = "https://dichvucong.gia-lap.invalid/ket-qua" }, idempotent: true);
         Assert.True(txn.Status == 201, txn.Body);
         OpenApiContract.AssertResponse("/payment-orders/{id}/transactions", "post", 201, txn.Body);
         Assert.StartsWith("https://thanhtoan.gia-lap.invalid/pay/", txn.Data["gateway_redirect_url"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.AmountVnd == 9_500_000);
+        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.AmountVnd == 9_500_000
+            && r.ReturnUrl == "https://dichvucong.gia-lap.invalid/ket-qua");
 
         // Cổng báo thành công: khoản chỉ sang pending_settlement (QT-F8); báo lại cùng provider_txn_ref thì bỏ qua (QT-F7).
         var onlineCode = online.Data["order_code"]!.GetValue<string>();

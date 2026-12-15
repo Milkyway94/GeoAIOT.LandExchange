@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<PublicQueries>();
         services.AddScoped<SignatureGate>();
         services.Configure<FinanceOptions>(configuration.GetSection(FinanceOptions.SectionName));
+        services.Configure<PaymentReturnOptions>(configuration.GetSection(PaymentReturnOptions.SectionName));
         // V3 L1 (task T3.14): cảnh báo thiếu tài khoản Kho bạc, thời hạn đơn trực tuyến ngay lúc khởi động.
         services.AddHostedService<FinanceConfigurationCheck>();
         services.AddScoped<FinanceRecorder>();
@@ -85,8 +86,8 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
         services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
-        // Hợp đồng gRPC chưa có trạng thái lớp sổ cái (Cần sửa hợp đồng, báo cáo T4.5): không xác nhận được thì không cutover.
-        services.TryAddScoped<ILedgerStatusSource, UnavailableLedgerStatusSource>();
+        // Trạng thái lớp sổ cái qua AnchorService.GetLedgerStatus (QT-AL8): không đọc được thì không cutover (QT-S2a).
+        services.TryAddScoped<ILedgerStatusSource, GrpcLedgerStatusSource>();
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
         services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();

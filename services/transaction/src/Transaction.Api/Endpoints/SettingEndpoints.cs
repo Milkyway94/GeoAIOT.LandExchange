@@ -3,7 +3,7 @@ using Transaction.Application;
 
 namespace Transaction.Api.Endpoints;
 
-/// <summary>Cấu hình hệ thống (docs/04 mục 3.15, QT-S1–QT-S5; task T4.5).</summary>
+/// <summary>Cấu hình hệ thống (docs/04 mục 3.15, QT-S1–QT-S9; task T4.5, T4.16).</summary>
 internal static class SettingEndpoints
 {
     public static void MapSettingEndpoints(this IEndpointRouteBuilder app)
@@ -37,5 +37,24 @@ internal static class SettingEndpoints
             var (data, version) = await commands.UpdateAsync(key, ifMatch, body["value"]?.DeepClone(), Http.Str(body, "change_note"), http.RequestAborted);
             return Http.Data(data, etagVersion: Http.ETag(version));
         });
+
+        g.MapPost("/{key}/approve", (string key, HttpContext http, SettingCommands commands) =>
+            DecideAsync(http, key, approve: true, commands));
+
+        g.MapPost("/{key}/reject", (string key, HttpContext http, SettingCommands commands) =>
+            DecideAsync(http, key, approve: false, commands));
+    }
+
+    // QT-S6–QT-S8: thân SettingDecisionRequest {proposal_id, decision_note?}.
+    private static async Task<IResult> DecideAsync(HttpContext http, string key, bool approve, SettingCommands commands)
+    {
+        var body = await Http.BodyAsync(http);
+        Http.RequireOnly(body, "proposal_id", "decision_note");
+        var proposalId = Http.Uuid(body, "proposal_id") ?? throw Errors.Validation("proposal_id", "required");
+        var note = Http.Str(body, "decision_note");
+        var (data, version) = approve
+            ? await commands.ApprovePendingAsync(key, proposalId, note, http.RequestAborted)
+            : await commands.RejectPendingAsync(key, proposalId, note, http.RequestAborted);
+        return Http.Data(data, etagVersion: Http.ETag(version));
     }
 }

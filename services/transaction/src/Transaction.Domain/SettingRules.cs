@@ -36,11 +36,12 @@ public static class SettingRules
     /// <summary>Ba giá trị enum anchor_network (db/blockchain V001).</summary>
     public static readonly IReadOnlyList<string> AnchorNetworks = ["local_hash_chain", "besu", NdaChain];
 
-    /// <summary>Enum ledger_record_type (db/blockchain V006): phần tử hợp lệ của anchor_immediate.</summary>
+    /// <summary>Enum ledger_record_type (db/blockchain V006–V008, mười ba giá trị): phần tử hợp lệ của anchor_immediate.</summary>
     public static readonly IReadOnlySet<string> LedgerRecordTypes = new HashSet<string>(StringComparer.Ordinal)
     {
         "case_approval", "case_rejection", "case_step_change", "legal_data_change", "restriction_add", "restriction_remove",
         "sync_error_resolution", "retention_destruction", "periodic_report_finalize", "privacy_request_decision",
+        "retention_legal_hold", "setting_change", "complaint_response",
     };
 
     /// <summary>Bảy value_type (chk_setting_value_type).</summary>

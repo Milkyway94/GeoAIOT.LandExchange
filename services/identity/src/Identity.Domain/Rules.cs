@@ -13,8 +13,11 @@ public static class Masking
     /// <summary>Ký tự che.</summary>
     public const char Dot = '•';
 
-    /// <summary>Số định danh: hiện 4 chữ số đầu và 3 chữ số cuối (personal_data_field_catalog), ví dụ 0920•••••417.</summary>
-    public static string NationalId(string value) => KeepEnds(value, 4, 3);
+    /// <summary>
+    /// Số định danh theo mẫu chung của libs (Gddd.DataMasking, docs/09 mục 9.4): hiện 4 chữ số đầu và 3 chữ số cuối, ví dụ
+    /// 0920•••••417.
+    /// </summary>
+    public static string NationalId(string value) => Gddd.DataMasking.Masking.NationalId(value);
 
     /// <summary>Số điện thoại: ví dụ 0939•••321 (Citizen.phone_masked trong OpenAPI).</summary>
     public static string Phone(string value) => KeepEnds(value, 4, 3);
@@ -39,7 +42,7 @@ public static class Masking
         $"{Dot}{Dot}/{Dot}{Dot}/{value.Year.ToString("D4", System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>Mã số thuế: che cùng mẫu số định danh, 4 ký tự đầu và 3 ký tự cuối (docs/09 mục 9.4, task T4.C0).</summary>
-    public static string TaxCode(string value) => KeepEnds(value, 4, 3);
+    public static string TaxCode(string value) => Gddd.DataMasking.Masking.NationalId(value);
 
     /// <summary>
     /// Địa chỉ IP che tám bit cuối (officer_session.client_ip_masked): IPv4 thay byte cuối, IPv6 thay nhóm cuối.

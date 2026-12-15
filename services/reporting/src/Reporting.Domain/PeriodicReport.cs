@@ -305,6 +305,9 @@ public sealed class PeriodicReport : IAdminUnitScoped
     /// <summary>version.</summary>
     public int Version { get; private set; }
 
+    /// <summary>Bản điều chỉnh của một kỳ đã chốt (adjusts_report_id có giá trị, QT-PP9).</summary>
+    public bool IsAdjustment => AdjustsReportId is not null;
+
     /// <summary>Đã chốt (finalized hoặc adjusted): không sửa được nữa (QT-PP3).</summary>
     public bool IsClosed => Status is PeriodicReportStatus.Finalized or PeriodicReportStatus.Adjusted;
 
@@ -328,6 +331,51 @@ public sealed class PeriodicReport : IAdminUnitScoped
             UpdatedAt = now,
             Version = 1,
         };
+    }
+
+    /// <summary>
+    /// Bản điều chỉnh của kỳ gốc đã chốt (QT-PP3, QT-PP9): cùng lịch, kỳ, phạm vi, due_at của kỳ gốc, status = preparing;
+    /// kỳ gốc giữ nguyên số liệu và chữ ký. Kỳ gốc chưa finalized: 422 CASE_INVALID_TRANSITION.
+    /// </summary>
+    public static PeriodicReport CreateAdjustment(PeriodicReport original, string adjustReason, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentException.ThrowIfNullOrWhiteSpace(adjustReason);
+        if (original.Status != PeriodicReportStatus.Finalized)
+        {
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, "Chỉ lập bản điều chỉnh cho kỳ đã chốt.");
+        }
+
+        return new PeriodicReport
+        {
+            Id = Guid.CreateVersion7(),
+            ScheduleCode = original.ScheduleCode,
+            PeriodLabel = original.PeriodLabel,
+            PeriodFrom = original.PeriodFrom,
+            PeriodTo = original.PeriodTo,
+            DueAt = original.DueAt,
+            Status = PeriodicReportStatus.Preparing,
+            AdminUnitCode = original.AdminUnitCode,
+            RegistryBranchId = original.RegistryBranchId,
+            AdjustsReportId = original.Id,
+            AdjustReason = adjustReason,
+            CreatedAt = now,
+            UpdatedAt = now,
+            Version = 1,
+        };
+    }
+
+    /// <summary>Bản điều chỉnh của kỳ này vừa được chốt: kỳ gốc chuyển adjusted, số liệu và chữ ký giữ nguyên (QT-PP9).</summary>
+    public void MarkAdjusted(DateTimeOffset now)
+    {
+        if (Status != PeriodicReportStatus.Finalized)
+        {
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, "Kỳ gốc không ở trạng thái đã chốt.");
+        }
+
+        Status = PeriodicReportStatus.Adjusted;
+        UpdatedAt = now;
+        Version++;
     }
 
     /// <summary>
@@ -391,7 +439,8 @@ public sealed class PeriodicReport : IAdminUnitScoped
     /// <summary>Quá hạn nộp mà chưa chốt: overdue (QT-PP7). Không tự chốt. Trả true khi có đổi.</summary>
     public bool MarkOverdueIfPastDue(DateTimeOffset now)
     {
-        if (IsClosed || Status == PeriodicReportStatus.Overdue || now <= DueAt)
+        // Bản điều chỉnh không chuyển overdue (QT-PP9).
+        if (IsClosed || IsAdjustment || Status == PeriodicReportStatus.Overdue || now <= DueAt)
         {
             return false;
         }

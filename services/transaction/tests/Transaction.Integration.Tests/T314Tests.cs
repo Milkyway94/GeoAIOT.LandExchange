@@ -216,7 +216,8 @@ public sealed class T314Tests(ServiceFixture fixture)
         var txn = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/payment-orders/{orderId}/transactions",
             new JsonObject { ["channel_name"] = "internet_banking" }, idempotent: true);
         Assert.True(txn.Status == 201, txn.Body);
-        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.ExpiresAt is not null);
+        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.ExpiresAt is not null
+            && r.ReturnUrl == ServiceFixture.DefaultReturnUrl);
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.payment_order WHERE id = @id AND expires_at > now()", ("id", orderId)));
     }

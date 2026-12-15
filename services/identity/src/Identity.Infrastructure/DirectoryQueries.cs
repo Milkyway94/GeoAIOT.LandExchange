@@ -114,6 +114,15 @@ public sealed class DirectoryQueries(IdentityDbContext db) : IDirectoryQueries
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<Officer>> CityWideOfficersByRoleAsync(string roleCode, DateOnly today, CancellationToken cancellationToken) =>
+        await db.Officers.AsNoTracking().Where(o => o.AccountStatus == AccountStatus.Active
+            && (o.AccountValidTo == null || o.AccountValidTo >= today)
+            && db.OfficerRoles.Any(r => r.OfficerId == o.Id && r.RoleCode == roleCode && r.ValidFrom <= today && (r.ValidTo == null || r.ValidTo > today))
+            && !db.OfficerRoles.Any(r => r.OfficerId == o.Id && r.RoleCode == RoleCodes.SystemAdmin && r.ValidFrom <= today && (r.ValidTo == null || r.ValidTo > today))
+            && db.DataScopes.Any(s => s.OfficerId == o.Id && s.ScopeKind == ScopeKinds.City && s.ValidFrom <= today && s.ValidTo == null))
+            .OrderBy(o => o.FullName).ThenBy(o => o.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<Officer>> OfficersByIdsAsync(IReadOnlyCollection<Guid> officerIds, CancellationToken cancellationToken)
     {
         var ids = officerIds.Distinct().ToList();

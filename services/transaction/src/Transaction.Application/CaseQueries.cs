@@ -835,6 +835,9 @@ public sealed class CaseQueries(
                 ["id"] = branch.Id.ToString("D"),
                 ["branch_code"] = branch.BranchCode,
                 ["name"] = branch.Name,
+                // RegistryBranchContact (task T4.C2): địa chỉ, số điện thoại công khai; null khi chưa nạp, không hiển thị số giả.
+                ["address"] = branch.Address,
+                ["phone"] = branch.Phone,
             },
         };
     }
