@@ -106,3 +106,58 @@ test("tài khoản: số định danh chỉ hiện dạng che, không có ô s�
   expect(screen.getByText(/sàn không sửa được/)).toBeTruthy();
   expect(screen.getByTestId("logout")).toBeTruthy();
 });
+
+test("hồ sơ: chi nhánh có số điện thoại công khai thì có nút Gọi (M-CitizenCaseDetail)", async () => {
+  setParams({ case_code: "GL-HS-0003" });
+  await renderSignedIn(<CaseDetailScreen />);
+  expect(await screen.findByTestId("agency-call")).toBeTruthy();
+  expect(screen.getByText("Địa chỉ giả lập, Phường Ninh Kiều")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("agency-ask"));
+  expect(pushed).toContain("/phan-anh?ho_so=GL-HS-0003");
+});
+
+test("hồ sơ: chi nhánh chưa có số điện thoại thì không có nút Gọi, không hiện số giả", async () => {
+  setParams({ case_code: "GL-HS-0004" });
+  await renderSignedIn(<CaseDetailScreen />);
+  expect(await screen.findByTestId("case-agency")).toBeTruthy();
+  expect(screen.queryByTestId("agency-call")).toBeNull();
+});
+
+test("nộp trực tuyến: gửi return_url của ứng dụng, giả lập chấp nhận tiền tố và đơn nộp chờ xác nhận", async () => {
+  setMockScenarioFromSearch("?msw_fees=notice");
+  setParams({ case_code: "GL-HS-0001" });
+  await renderSignedIn(<PaymentScreen />);
+  const submit = await screen.findByTestId("payment-submit");
+  await fireEvent.press(screen.getByTestId("channel-qr_code"));
+  await act(async () => {
+    await fireEvent.press(submit);
+    await flush(150);
+  });
+  expect(await screen.findByText("Đang chờ xác nhận")).toBeTruthy();
+  expect(screen.queryByText(/Cổng thanh toán đang không phản hồi/)).toBeNull();
+});
+
+test("quay về từ Cổng thanh toán (?don=): đọc trạng thái từ hệ thống, không từ địa chỉ quay về", async () => {
+  setMockScenarioFromSearch("?msw_fees=notice");
+  setParams({ case_code: "GL-HS-0001", don: "6f0e0000-0000-4000-8000-000000000999" });
+  await renderSignedIn(<PaymentScreen />);
+  expect(await screen.findByTestId("payment-returned")).toBeTruthy();
+});
+
+test("phản ánh: khiếu nại gửi quá thời hiệu vẫn được nhận, hiện ghi chú filed_after_deadline", async () => {
+  setParams({ loai: "appeal", ho_so: "GL-HS-0003" });
+  await renderSignedIn(<ComplaintsScreen />);
+  await screen.findByTestId("complaint-title");
+  await act(async () => {
+    await flush(100);
+  });
+  await fireEvent.changeText(screen.getByTestId("complaint-title"), "Khiếu nại quyết định từ chối");
+  await fireEvent.changeText(screen.getByTestId("complaint-content"), "Tôi không đồng ý với quyết định từ chối hồ sơ của cơ quan.");
+  await fireEvent.press(screen.getByTestId("complaint-declare"));
+  await act(async () => {
+    await fireEvent.press(screen.getByTestId("complaint-submit"));
+    await flush();
+  });
+  expect(await screen.findByTestId("complaint-receipt")).toBeTruthy();
+  expect(screen.getByTestId("complaint-receipt-late")).toBeTruthy();
+});

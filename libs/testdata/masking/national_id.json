@@ -1,0 +1,26 @@
+{
+  "$comment": "Bộ ví dụ che số định danh dùng chung (task T4.15, docs/09 mục 9.4 'Một mẫu che số định danh cho mọi nơi' và 'Hàm che dùng chung'): libs/go/masking và libs/dotnet/Gddd.DataMasking đọc cùng tệp, nên hai bản cho cùng kết quả. head, tail, mask_char là tham số dùng chung; hằng ở hai thư viện phải bằng giá trị ở đây. CẦN CHỐT: CC-222 (ký tự che trong nội dung chuyển khoản) và mục [CẦN CHỐT] mẫu che 4 đầu 3 cuối ở docs/09 mục 9.4. Dữ liệu giả lập, không phải số định danh thật.",
+  "head": 4,
+  "tail": 3,
+  "mask_char": "•",
+  "mask": [
+    { "name": "cccd_12_chu_so", "input": "092012345417", "expected": "0920•••••417" },
+    { "name": "bo_khoang_trang_hai_dau", "input": "  092012345417 ", "expected": "0920•••••417" },
+    { "name": "ma_so_thue_10_chu_so", "input": "0301234567", "expected": "0301•••567" },
+    { "name": "ma_so_thue_chi_nhanh_13_chu_so", "input": "0301234567001", "expected": "0301••••••001" },
+    { "name": "tam_chu_so_che_mot", "input": "12345678", "expected": "1234•678" },
+    { "name": "bay_chu_so_che_het", "input": "1234567", "expected": "•••••••" },
+    { "name": "ba_chu_so_che_het", "input": "123", "expected": "•••" }
+  ],
+  "normalize": [
+    { "name": "da_dung_mau", "input": "0920•••••417", "expected": "0920•••••417" },
+    { "name": "khoang_trang_chen_giua", "input": "0920 ••••• 417", "expected": "0920•••••417" },
+    { "name": "dau_sao_thanh_cham_tron", "input": "0920*****417", "expected": "0920•••••417" },
+    { "name": "chua_che_thi_che", "input": "092012345417", "expected": "0920•••••417" },
+    { "name": "mau_cu_ba_dau_khong_doc_duoc", "input": "999******001", "expected": null },
+    { "name": "giua_con_chu_so", "input": "0920•1•••417", "expected": null },
+    { "name": "qua_ngan", "input": "0920417", "expected": null },
+    { "name": "rong", "input": "", "expected": null },
+    { "name": "toan_khoang_trang", "input": "   ", "expected": null }
+  ]
+}

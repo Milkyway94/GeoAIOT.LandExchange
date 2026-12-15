@@ -130,3 +130,16 @@ export function visibleTimeline(timeline: readonly CaseTimelineEntry[]): CaseTim
     .filter((e) => !e.is_internal_note)
     .sort((a, b) => Date.parse(b.occurred_at ?? "") - Date.parse(a.occurred_at ?? ""));
 }
+
+/**
+ * Địa chỉ tel: cho nút "Gọi" của khối cơ quan đang xử lý (M-CitizenCaseDetail). Số lấy từ
+ * handling_agency.registry_branch.phone (RegistryBranchContact, T4.C2); vắng hoặc không đủ chữ số thì không có nút —
+ * không hiện số giả.
+ */
+export function agencyTelUrl(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/[\s.()-]/g, "");
+  if (!/^\+?[0-9]{3,15}$/.test(digits)) return null;
+  return `tel:${digits}`;
+}

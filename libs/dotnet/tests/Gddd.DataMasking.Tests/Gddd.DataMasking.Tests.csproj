@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../Gddd.DataMasking/Gddd.DataMasking.csproj" />
+  </ItemGroup>
+</Project>

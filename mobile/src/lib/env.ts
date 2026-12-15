@@ -19,8 +19,9 @@ export function isApiMocking(): boolean {
 export const WEB_PORTAL_URL: string = process.env.EXPO_PUBLIC_WEB_PORTAL_URL ?? "http://localhost:3000";
 
 /**
- * redirect_uri gửi cho GET /auth/vneid/authorize-url. Cổng web dùng `<origin>/dang-nhap/xu-ly`; ứng dụng di động cần
- * một giá trị riêng được khai trong CitizenLogin:AllowedRedirectUris và client Keycloak realm công dân.
- * CẦN CHỐT: MOB-01 — redirect_uri của ứng dụng di động (lược đồ riêng hay App Link/Universal Link).
+ * redirect_uri gửi cho GET /auth/vneid/authorize-url (docs/04 QT-VR7): ứng dụng là một cổng công dân riêng, giá trị
+ * `sangddcantho://dang-nhap/xu-ly` là một phần tử của danh sách CitizenLogin:AllowedRedirectUris và Valid Redirect URIs
+ * của client realm công dân trên Keycloak (so khớp tuyệt đối). Biến môi trường chỉ để trỏ máy chủ phát triển khác.
+ * CẦN CHỐT: CC-228 — lược đồ riêng hay App Link/Universal Link https:// hay lược đồ tên miền đảo.
  */
 export const MOBILE_REDIRECT_URI: string = process.env.EXPO_PUBLIC_VNEID_REDIRECT_URI ?? "sangddcantho://dang-nhap/xu-ly";

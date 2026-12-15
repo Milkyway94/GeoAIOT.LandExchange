@@ -3,6 +3,8 @@ package log
 import (
 	"regexp"
 	"strings"
+
+	"gddd-cantho/libs/go/masking"
 )
 
 // Bộ lọc che dữ liệu cá nhân trong nhật ký kỹ thuật. Nhật ký kỹ thuật không được chứa dữ liệu
@@ -80,10 +82,15 @@ func replaceGroup(re *regexp.Regexp, s string, mask func(string) string) string 
 	return s
 }
 
-// maskNationalID giữ 4 chữ số đầu và 3 chữ số cuối, cùng dạng national_id_masked ở docs/04
-// mục 3.1 ("0920•••••417").
+// MaskNationalID che số định danh theo mẫu duy nhất của docs/09 mục 9.4 ("0920•••••417"). Bí danh
+// của masking.MaskNationalID để service đã dùng gói log không phải nhập thêm gói.
+func MaskNationalID(id string) string {
+	return masking.MaskNationalID(id)
+}
+
+// maskNationalID dùng đúng mẫu chung cho số định danh gặp trong chuỗi nhật ký.
 func maskNationalID(id string) string {
-	return id[:4] + strings.Repeat(maskChar, len(id)-7) + id[len(id)-3:]
+	return masking.MaskNationalID(id)
 }
 
 // maskPhone giữ 3 ký tự đầu và 3 chữ số cuối.

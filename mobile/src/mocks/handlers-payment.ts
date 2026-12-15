@@ -6,6 +6,15 @@ import type { components as Tx } from "@/api/generated/transaction-service";
 import { CITIZEN_CASES, MOCK_FEES } from "./fixtures-citizen";
 import { BASE, envelope, isEmpty, json, scenarioResponse } from "./respond";
 import { isMockFeesNotice, isMockGatewayDown } from "./scenario";
+import { PAYMENT_RETURN_PREFIX } from "@/lib/deepLink";
+import { WEB_PORTAL_URL } from "@/lib/env";
+
+/** Payment:AllowedReturnUrlPrefixes giả lập (docs/04 QT-F28): cổng web <origin>/ho-so/ và ứng dụng sangddcantho://ho-so/. */
+const ALLOWED_RETURN_PREFIXES: readonly string[] = [`${WEB_PORTAL_URL}/ho-so/`, PAYMENT_RETURN_PREFIX];
+
+export function isAllowedReturnUrl(url: string): boolean {
+  return url.length <= 512 && !/[\u0000-\u001f\u007f]/.test(url) && ALLOWED_RETURN_PREFIXES.some((p) => url.startsWith(p));
+}
 
 type PaymentOrder = Tx["schemas"]["PaymentOrder"];
 type PaymentMethod = Tx["schemas"]["PaymentMethod"];
@@ -143,7 +152,11 @@ export const paymentHandlers = [
     const o = orders.get(String(params.id));
     if (!o) return envelope(404, "NOT_FOUND", "Không tìm thấy đơn nộp.");
     if (isMockGatewayDown()) return envelope(502, "INTEGRATION_UNAVAILABLE", "Cổng thanh toán đang không phản hồi.");
-    const body = (await request.json()) as { channel_name: string };
+    const body = (await request.json()) as { channel_name: string; return_url?: string };
+    // QT-F28: return_url phải bắt đầu bằng một tiền tố trong Payment:AllowedReturnUrlPrefixes (giả lập: cổng web và ứng dụng).
+    if (body.return_url !== undefined && !isAllowedReturnUrl(body.return_url)) {
+      return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", [{ field: "return_url", issue: "not_allowed" }]);
+    }
     const pending: PaymentOrder = { ...o, status: "pending" };
     orders.set(o.id as string, pending);
     // Giả lập không chuyển sang cổng thật: gateway_redirect_url null, lần nộp ở trạng thái chờ xác nhận.
