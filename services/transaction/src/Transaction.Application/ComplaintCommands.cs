@@ -299,10 +299,13 @@ public sealed class ComplaintCommands(
             throw Errors.Validation("responded_by_unit", string.IsNullOrEmpty(unit) ? "required" : "max_length");
         }
 
-        var now = time.GetUtcNow();
+        // Task T4.24: văn bản trả lời sắp theo responded_at; thời điểm ghi tăng ngặt theo khiếu nại dù đồng hồ treo tường lùi.
+        var lastResponse = await db.Context.Set<ComplaintResponse>().IgnoreQueryFilters().Where(r => r.ComplaintId == complaint.Id)
+            .MaxAsync(r => (DateTimeOffset?)r.RespondedAt, cancellationToken);
+        var now = WriteOrderClock.Next(time.GetUtcNow(), lastResponse);
         var response = new ComplaintResponse
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             ComplaintId = complaint.Id,
             ResponseNo = input.ResponseNo?.Trim() is { Length: > 0 } no ? no : null,
             Content = content,

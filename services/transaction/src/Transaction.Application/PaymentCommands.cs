@@ -125,10 +125,14 @@ public sealed class PaymentCommands(
         var lifetime = RequireOnlineLifetime(method);
         var year = Gddd.Time.VietnamTime.ToDisplay(workflow.Now()).Year;
         var sequence = await db.NextBusinessCodeAsync(PaymentCodes.OrderCodeKind, year, cancellationToken);
-        var now = workflow.Now();
+        // Task T4.24: đơn nộp đặt cọc đang mở "mới nhất" của hồ sơ chọn theo created_at, nên created_at tăng ngặt theo hồ sơ.
+        var lastOrder = WriteOrderClock.Max(
+            await db.PaymentOrders.IgnoreQueryFilters().Where(o => o.CaseId == c.Id).MaxAsync(o => (DateTimeOffset?)o.CreatedAt, cancellationToken),
+            WriteOrderClock.Max(db.PaymentOrders.Local.Where(o => o.CaseId == c.Id).Select(o => (DateTimeOffset?)o.CreatedAt)));
+        var now = WriteOrderClock.Next(workflow.Now(), lastOrder);
         var order = new PaymentOrder
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             OrderCode = PaymentCodes.OrderCode(year, sequence),
             CaseId = c.Id,
             PayerPartyId = payer.Id,
@@ -154,6 +158,18 @@ public sealed class PaymentCommands(
             ["transfer_memo"] = order.TransferMemo,
         });
         return order;
+    }
+
+    /// <summary>
+    /// initiated_at của lần nộp mới của đơn (task T4.24): lần nộp chờ "mới nhất" của đơn chọn theo initiated_at (kết quả cổng,
+    /// đối soát Kho bạc), nên initiated_at tăng ngặt theo đơn dù đồng hồ treo tường lùi.
+    /// </summary>
+    private async Task<DateTimeOffset> NextInitiatedAtAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var stored = await db.PaymentTransactions.IgnoreQueryFilters().Where(t => t.PaymentOrderId == orderId)
+            .MaxAsync(t => (DateTimeOffset?)t.InitiatedAt, cancellationToken);
+        var pending = WriteOrderClock.Max(db.PaymentTransactions.Local.Where(t => t.PaymentOrderId == orderId).Select(t => (DateTimeOffset?)t.InitiatedAt));
+        return WriteOrderClock.Next(now, WriteOrderClock.Max(stored, pending));
     }
 
     /// <summary>POST /payment-orders/{id}/transactions: khởi tạo một lần nộp; cổng trực tuyến trả đường chuyển sang cổng.</summary>
@@ -189,18 +205,19 @@ public sealed class PaymentCommands(
         }
 
         var c = await store.ForCitizenReadAsync(order.CaseId, cancellationToken);
+        var initiatedAt = await NextInitiatedAtAsync(order.Id, now, cancellationToken);
         var txn = new PaymentTransaction
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(initiatedAt),
             PaymentOrderId = order.Id,
             AmountVnd = order.TotalAmountVnd,
             Method = order.Method,
             ChannelName = channel,
             Status = PaymentTxnStatus.Pending,
             IdempotencyKey = ScopedKey(idempotencyKey),
-            InitiatedAt = now,
-            CreatedAt = now,
-            UpdatedAt = now,
+            InitiatedAt = initiatedAt,
+            CreatedAt = initiatedAt,
+            UpdatedAt = initiatedAt,
         };
         string? redirect = null;
         if (order.Method == PaymentMethod.OnlineGateway)
@@ -253,17 +270,18 @@ public sealed class PaymentCommands(
             .FirstOrDefaultAsync(cancellationToken);
         if (txn is null)
         {
+            var initiatedAt = await NextInitiatedAtAsync(order.Id, now, cancellationToken);
             txn = new PaymentTransaction
             {
-                Id = Guid.CreateVersion7(),
+                Id = Guid.CreateVersion7(initiatedAt),
                 PaymentOrderId = order.Id,
                 AmountVnd = result.AmountVnd > 0 ? result.AmountVnd : order.TotalAmountVnd,
                 Method = PaymentMethod.OnlineGateway,
                 Status = PaymentTxnStatus.Pending,
                 IdempotencyKey = "gateway:" + result.ProviderTxnRef,
-                InitiatedAt = now,
-                CreatedAt = now,
-                UpdatedAt = now,
+                InitiatedAt = initiatedAt,
+                CreatedAt = initiatedAt,
+                UpdatedAt = initiatedAt,
             };
             db.PaymentTransactions.Add(txn);
         }

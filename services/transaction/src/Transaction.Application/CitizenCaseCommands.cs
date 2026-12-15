@@ -208,7 +208,7 @@ public sealed partial class CitizenCaseCommands(
         {
             // V3 G-17 (task T3.14): current_certificate_id null theo QT-F15a; ghi chú nội bộ để cán bộ biết bước hoàn tất không
             // kiểm được same_as_current và tự đối chiếu Giấy chứng nhận với iLIS. Công dân không thấy.
-            workflow.AddHistory(c, "note", certificateNote, true, false);
+            await workflow.AddHistoryAsync(c, "note", certificateNote, true, false, cancellationToken);
         }
 
         workflow.Enqueue("case.created", c.Id, now, new JsonObject
