@@ -1,6 +1,7 @@
 // Đăng nhập cán bộ qua Keycloak realm cán bộ: Authorization Code + PKCE S256, client công khai
 // officer-portal (infra/keycloak/realms/officers-realm.json, docs/04 mục 2.2, D-08).
 // admin-web đổi code lấy token trực tiếp; sàn không có đường dẫn nào nhận mật khẩu cán bộ (QT-A2).
+import { getRuntimeConfig } from "@/lib/runtimeConfig";
 
 export interface OidcConfig {
   /** Ví dụ http://localhost:8180/realms/officers */
@@ -26,16 +27,17 @@ export interface PendingLogin {
 const DEFAULT_CLIENT_ID = "officer-portal";
 
 /**
- * Cấu hình đọc từ biến môi trường của bản triển khai.
+ * Cấu hình đọc từ biến môi trường của bản triển khai lúc chạy (OFFICER_OIDC_ISSUER, OFFICER_OIDC_CLIENT_ID; T4.20).
  * CẦN CHỐT: T2.1 — địa chỉ issuer realm cán bộ sau gateway cụm quản trị (D-08); không có thì
  * giao diện nói rõ chưa cấu hình, không tự đoán địa chỉ.
  */
 export function officerOidcConfig(origin: string): OidcConfig | null {
-  const issuer = (process.env.NEXT_PUBLIC_OFFICER_OIDC_ISSUER ?? "").replace(/\/+$/, "");
+  const runtime = getRuntimeConfig();
+  const issuer = runtime.officerOidcIssuer.replace(/\/+$/, "");
   if (!issuer) return null;
   return {
     issuer,
-    clientId: process.env.NEXT_PUBLIC_OFFICER_OIDC_CLIENT_ID || DEFAULT_CLIENT_ID,
+    clientId: runtime.officerOidcClientId || DEFAULT_CLIENT_ID,
     redirectUri: `${origin}/admin`,
   };
 }

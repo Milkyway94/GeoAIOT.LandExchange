@@ -20,7 +20,13 @@ import "@/features/public/land-price/land-price.css";
 import "@/features/public/news/content.css";
 import "@/features/cases/cases.css";
 import "@/features/login/login.css";
+import { readRuntimeConfig } from "@/lib/runtimeConfig";
 import { Providers } from "./providers";
+import { RuntimeConfigProvider } from "./RuntimeConfigProvider";
+
+// Dựng động mỗi request để cấu hình bản triển khai (src/lib/runtimeConfig.ts) đọc process.env lúc chạy, không nhúng
+// giá trị lúc build vào trang dựng sẵn (task T4.20: một ảnh web cho mọi bản triển khai).
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: {
@@ -39,7 +45,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="vi" data-theme="light">
       <body data-theme="light">
-        <Providers>{children}</Providers>
+        <RuntimeConfigProvider config={readRuntimeConfig(process.env)}>
+          <Providers>{children}</Providers>
+        </RuntimeConfigProvider>
       </body>
     </html>
   );

@@ -38,7 +38,7 @@ export interface TileConfig {
   isMock: boolean;
 }
 
-/** Nguồn tile: NEXT_PUBLIC_TILE_URL (pg_tileserv qua gateway); chưa đặt thì /tiles của API giả lập trả tile rỗng. */
+/** Nguồn tile: TILE_URL đọc lúc chạy (src/lib/runtimeConfig.ts) (pg_tileserv qua gateway); chưa đặt thì /tiles của API giả lập trả tile rỗng. */
 export function tileConfig(envUrl: string | undefined): TileConfig {
   const configured = envUrl?.trim();
   const base = (configured || `${API_BASE_URL}/tiles`).replace(/\/+$/, "");
