@@ -67,7 +67,7 @@ public sealed partial class IntegrationResultCommands(
             var reason = blocking is not null
                 ? $"Chưa gửi hồ sơ sang tổ chức công chứng: thửa đất có văn bản ngăn chặn {blocking.DocumentNo}."
                 : "Chưa gửi hồ sơ sang tổ chức công chứng: hồ sơ chưa đủ hai bên.";
-            workflow.AddHistory(c, "note", reason, true, false);
+            await workflow.AddHistoryAsync(c, "note", reason, true, false, cancellationToken);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return IntegrationOutcome.Blocked;
@@ -89,7 +89,7 @@ public sealed partial class IntegrationResultCommands(
             (text, outcome) = FailureNote("hồ sơ sang tổ chức công chứng", ex);
         }
 
-        workflow.AddHistory(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done);
+        await workflow.AddHistoryAsync(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done, cancellationToken);
         c.Version++;
         await db.SaveAsync(cancellationToken);
         return outcome;
@@ -119,7 +119,7 @@ public sealed partial class IntegrationResultCommands(
         var zeroPriceAllowed = c.CaseType is CaseType.Gift or CaseType.Inheritance;
         if ((declared <= 0 && !zeroPriceAllowed) || refs.Count == 0)
         {
-            workflow.AddHistory(c, "note", "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.", true, false);
+            await workflow.AddHistoryAsync(c, "note", "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.", true, false, cancellationToken);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return IntegrationOutcome.Blocked;
@@ -140,7 +140,7 @@ public sealed partial class IntegrationResultCommands(
             (text, outcome) = FailureNote("tờ khai thuế", ex);
         }
 
-        workflow.AddHistory(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done);
+        await workflow.AddHistoryAsync(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done, cancellationToken);
         c.Version++;
         await db.SaveAsync(cancellationToken);
         return outcome;
@@ -159,7 +159,7 @@ public sealed partial class IntegrationResultCommands(
     {
         var c = await store.ForOfficerAsync(caseId, cancellationToken);
         var text = "Cơ quan thuế trả lại tờ khai" + (string.IsNullOrWhiteSpace(reason) ? "." : ": " + reason.Trim());
-        workflow.AddHistory(c, "note", text, false, true);
+        await workflow.AddHistoryAsync(c, "note", text, false, true, cancellationToken);
         c.Version++;
         await db.SaveAsync(cancellationToken);
         LogTaxRejected(logger, c.Id);

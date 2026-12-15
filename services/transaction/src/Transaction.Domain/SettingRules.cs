@@ -27,22 +27,8 @@ public static class SettingRules
     /// </summary>
     /// <param name="now">Giờ hiện tại của TimeProvider.</param>
     /// <param name="latestOfKey">created_at của dòng mới nhất cùng khoá; null nếu khoá chưa có lịch sử.</param>
-    public static DateTimeOffset NextHistoryTime(DateTimeOffset now, DateTimeOffset? latestOfKey)
-    {
-        var at = TruncateToMicroseconds(now.ToUniversalTime());
-        if (latestOfKey is not { } latest)
-        {
-            return at;
-        }
-
-        var floor = TruncateToMicroseconds(latest.ToUniversalTime()).AddTicks(TicksPerMicrosecond);
-        return at >= floor ? at : floor;
-    }
-
-    private const long TicksPerMicrosecond = TimeSpan.TicksPerMillisecond / 1000;
-
-    private static DateTimeOffset TruncateToMicroseconds(DateTimeOffset value) =>
-        value.AddTicks(-(value.Ticks % TicksPerMicrosecond));
+    public static DateTimeOffset NextHistoryTime(DateTimeOffset now, DateTimeOffset? latestOfKey) =>
+        WriteOrderClock.Next(now, latestOfKey);
 
     /// <summary>Khoá chọn lớp sổ cái primary.</summary>
     public const string LedgerPrimaryKey = "ledger_primary_network";

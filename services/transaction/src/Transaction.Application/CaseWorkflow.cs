@@ -54,7 +54,7 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
             throw Errors.InvalidTransition(from, to);
         }
 
-        var now = Now();
+        var now = await NextHistoryTimeAsync(c.Id, cancellationToken);
         if (CaseStateMachine.PausesSla(from) && !CaseStateMachine.PausesSla(to))
         {
             await ResumeSlaAsync(c, from, now, cancellationToken);
@@ -67,7 +67,7 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
 
         var history = new CaseStateHistory
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             CaseId = c.Id,
             FromState = from,
             ToState = to,
@@ -101,12 +101,14 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
     }
 
     /// <summary>Ghi dòng lịch sử không đổi trạng thái (ghi chú, phân công, sửa dữ liệu).</summary>
-    public CaseStateHistory AddHistory(TransactionCase c, string action, string? reasonText, bool internalNote, bool visibleToCitizen, string? changedFields = null)
+    public async Task<CaseStateHistory> AddHistoryAsync(
+        TransactionCase c, string action, string? reasonText, bool internalNote, bool visibleToCitizen, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(c);
+        var at = await NextHistoryTimeAsync(c.Id, cancellationToken);
         var history = new CaseStateHistory
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(at),
             CaseId = c.Id,
             FromState = c.State,
             ToState = c.State,
@@ -116,14 +118,27 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
             ActorCitizenId = actor.Kind == ActorKind.Citizen ? actor.Id : null,
             ActorRoleCode = actor.ActorRoleCode,
             ReasonText = reasonText,
-            ChangedFields = changedFields,
             IsInternalNote = internalNote,
             VisibleToCitizen = visibleToCitizen,
             ClientIp = actor.ClientIp,
-            OccurredAt = Now(),
+            OccurredAt = at,
         };
         db.History.Add(history);
         return history;
+    }
+
+    /// <summary>
+    /// occurred_at của dòng case_state_history kế tiếp của hồ sơ (task T4.24). completed_at, decision_issued_at (QT-RT8), dòng
+    /// từ chối gần nhất (khiếu nại), lần chuyển gần nhất vào trạng thái hiện tại đều lấy "dòng mới nhất theo occurred_at", nên
+    /// occurred_at phải tăng ngặt theo thứ tự ghi của hồ sơ dù đồng hồ treo tường lùi (<see cref="WriteOrderClock.Next"/>).
+    /// Mốc so sánh là dòng mới nhất đã lưu (chính sách hàng theo hồ sơ vẫn áp) và các dòng mới thêm chưa lưu trong cùng lệnh.
+    /// </summary>
+    public async Task<DateTimeOffset> NextHistoryTimeAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        var stored = await db.History.IgnoreQueryFilters().Where(h => h.CaseId == caseId)
+            .MaxAsync(h => (DateTimeOffset?)h.OccurredAt, cancellationToken);
+        var pending = WriteOrderClock.Max(db.History.Local.Where(h => h.CaseId == caseId).Select(h => (DateTimeOffset?)h.OccurredAt));
+        return WriteOrderClock.Next(time.GetUtcNow(), WriteOrderClock.Max(stored, pending));
     }
 
     /// <summary>Thêm một sự kiện nghiệp vụ vào outbox (cùng giao dịch).</summary>

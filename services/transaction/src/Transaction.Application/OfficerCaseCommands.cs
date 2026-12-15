@@ -241,7 +241,7 @@ public sealed class OfficerCaseCommands(
         details["transaction_value_basis"] = EnumText.Of(value.Basis);
         if (value.Basis == TransactionValueBasis.None)
         {
-            workflow.AddHistory(c, "note", "Không xác định được giá trị giao dịch để so ngưỡng duyệt hai cấp; không coi là vượt ngưỡng.", true, false);
+            await workflow.AddHistoryAsync(c, "note", "Không xác định được giá trị giao dịch để so ngưỡng duyệt hai cấp; không coi là vượt ngưỡng.", true, false, cancellationToken);
         }
 
         if (value.Exceeds(settings.TwoLevelApprovalVnd))
@@ -456,8 +456,9 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.DataScopeDenied, details: [Errors.Detail("officer_id", "out_of_scope", officerId.ToString("D"))]);
         }
 
-        var assignment = await AssignAsync(c, officerId, roleCode, reason, note, workflow.Now(), cancellationToken);
-        workflow.AddHistory(c, "assign", note, internalNote: true, visibleToCitizen: false);
+        // Task T4.24: assigned_at lấy từ dòng lịch sử phân công (tăng ngặt theo hồ sơ), phân công mới nhất theo assigned_at.
+        var history = await workflow.AddHistoryAsync(c, "assign", note, internalNote: true, visibleToCitizen: false, cancellationToken: cancellationToken);
+        var assignment = await AssignAsync(c, officerId, roleCode, reason, note, history.OccurredAt, cancellationToken);
         workflow.RecordEdit(c, "case.assign", "Phân công cán bộ", new JsonObject { ["officer_id"] = officerId.ToString("D"), ["role_code"] = roleCode, ["assignment_reason"] = reason });
         await db.SaveAsync(cancellationToken);
         return assignment;
@@ -486,7 +487,7 @@ public sealed class OfficerCaseCommands(
                 throw new GdddException(ErrorCodes.PermissionDenied);
             }
         }
-        var history = workflow.AddHistory(c, "note", text, internalNote: !visibleToCitizen, visibleToCitizen: visibleToCitizen);
+        var history = await workflow.AddHistoryAsync(c, "note", text, internalNote: !visibleToCitizen, visibleToCitizen: visibleToCitizen, cancellationToken: cancellationToken);
         await db.SaveAsync(cancellationToken);
         return history;
     }
