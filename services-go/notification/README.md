@@ -58,7 +58,8 @@ Phiên bản rời trạng thái nháp không sửa được nội dung (trigger
 có câu lệnh sửa). Quản lý qua `/api/v1/admin/templates/**` (docs/04 mục 3.19): `template.read`,
 `template.draft` (tạo phần đầu mẫu `POST /admin/templates`, soạn, sửa với `If-Match`, xem thử),
 `template.publish` (phát hành, thu hồi); người
-phát hành khác người soạn (`PUBLISH_SELF_APPROVAL_FORBIDDEN`). Phát hành và thu hồi ghi
+phát hành khác người soạn (403 `PUBLISH_SELF_APPROVAL_FORBIDDEN`, `details`
+`[{"field":"drafted_by","issue":"same_as_drafter"}]`, QT-TP2, task T4.C3). Phát hành và thu hồi ghi
 `audit.entry_recorded` vào `notification.outbox_event` cùng giao dịch; job phát lên Kafka.
 `placeholders` do service tách từ `title`, `body`, `short_body`; `sample_data` nhận giá trị JSON chuỗi,
 số, đúng sai. Xem thử trả `channel`, `title`, `body` (sms, zalo dùng `short_body` nếu có); thiếu giá trị
@@ -104,15 +105,18 @@ mục 3.24). Tuyến:
   phát hành trên endpoint soạn (QT-NW1): trường lạ trả 400. Ghim theo phiên bản (QT-NW13, notification V006,
   task T4.17; CẦN CHỐT T4.11-NEWS-PIN): `is_pinned` của thân bản nháp ghi vào `news_article_version.is_pinned`
   (vắng thì lấy của phiên bản trước), không đổi trang công khai; phát hành chép giá trị của phiên bản vào
-  `news_article.is_pinned` trong cùng giao dịch; thu hồi đặt `false`. `is_pinned` trong phản hồi `/admin/news**`
-  là `news_article.is_pinned` (trang công khai) theo hợp đồng.
+  `news_article.is_pinned` trong cùng giao dịch; thu hồi đặt `false`. CSDL buộc quy tắc này (notification V007,
+  `trg_na_pin_follows_version_*`, `trg_nav_pin_frozen`). Phản hồi `/admin/news**` mang hai trường (T4.C3):
+  `is_pinned` là `news_article.is_pinned` (đang hiển thị công khai), `version_is_pinned` là
+  `news_article_version.is_pinned` của phiên bản trả về (bản nháp: giá trị sẽ có hiệu lực khi phát hành).
 - Phản hồi tạo, sửa, phát hành, thu hồi là `NewsItem`; ở `/admin/news**` có thêm `article_status`,
-  `published_version_no`, `is_pinned`, `attachment_keys`.
+  `published_version_no`, `is_pinned`, `version_is_pinned`, `attachment_keys`.
 - Dòng `audit_log` của phát hành, thu hồi dùng `category = config_change` (QT-NW12), mã `news.publish`,
   `news.withdraw`.
 - Người phát hành không được là người soạn **hoặc người đã sửa** bản nháp (đọc từ các dòng
   `draft_created`, `draft_updated` của `content_publication_log`), kể cả khi có cả hai quyền: 403
-  `PUBLISH_SELF_APPROVAL_FORBIDDEN` (QT-NW2, AC-006). `chk_nav_no_self_publish` chặn thêm ở CSDL.
+  `PUBLISH_SELF_APPROVAL_FORBIDDEN` kèm `details` `[{"field":"drafted_by","issue":"same_as_drafter"}]` (QT-NW2,
+  AC-006, task T4.C3). `chk_nav_no_self_publish` chặn thêm ở CSDL.
 - Tin đã phát hành không sửa trực tiếp: tạo bản nháp phiên bản mới rồi phát hành (QT-NW4). Đường dẫn
   không đổi sau khi tạo; loại tin chỉ đổi được khi tin chưa từng phát hành.
 - Phát hành, thu hồi ghi `content_publication_log` (cả người soạn và người phát hành) và

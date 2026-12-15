@@ -5,6 +5,7 @@ package itest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // publicList gọi GET /api/v1/news (không token), trả mã, header Cache-Control, data và meta.
@@ -104,25 +106,28 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	}
 	code, r = api(t, "PATCH", patch, both, edited, map[string]string{"If-Match": "1"})
 	if code != 200 || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["category"] != "policy" || r.Data["version"] != float64(2) ||
-		r.Data["is_pinned"] != false || toJSON(r.Data["attachment_keys"]) != `["gia-lap/phu-luc-1.pdf"]` {
+		r.Data["is_pinned"] != false || r.Data["version_is_pinned"] != true || toJSON(r.Data["attachment_keys"]) != `["gia-lap/phu-luc-1.pdf"]` {
 		t.Fatalf("sửa bản nháp (ghim của bản nháp chưa đổi trang công khai, QT-NW13): %d %+v", code, r)
 	}
 	if pinned := pinState(t, id); pinned != "article=false v1=true" {
 		t.Fatalf("PATCH is_pinned ghi vào phiên bản, không vào tin: %s", pinned)
 	}
-	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 403 || r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+	if code, r := api(t, "POST", pubPath, both, `{}`, nil); !selfApproval(code, r) {
 		t.Fatalf("người đã sửa tự phát hành: %d %+v", code, r)
 	}
 	code, r = api(t, "POST", pubPath, leader, `{"effective_from":null,"publish_note":"Đã rà soát nội dung"}`, nil)
 	if code != 200 || r.Data["status"] != "published" || r.Data["article_status"] != "published" || r.Data["published_version_no"] != float64(1) ||
 		toJSON(r.Data["published_by"]) !=
 			`{"full_name":"Trần Thị Lãnh Đạo","id":"`+officerLeader+`","unit_name":"Văn phòng Đăng ký đất đai"}` ||
-		r.Data["is_pinned"] != true {
+		r.Data["is_pinned"] != true || r.Data["version_is_pinned"] != true {
 		t.Fatalf("lãnh đạo phát hành (ghim có hiệu lực khi phát hành): %d %+v", code, r)
 	}
 	if code, r := api(t, "POST", pubPath, leader, `{}`, nil); code != 422 || r.Error.Code != "CASE_INVALID_TRANSITION" {
 		t.Fatalf("phát hành lại khi không còn bản nháp: %d %+v", code, r)
 	}
+	// notification V007: phiên bản đã rời nháp không đổi ghim; tin published không lệch ghim của phiên bản phát hành.
+	expectPinViolation(t, `UPDATE notification.news_article_version SET is_pinned = false WHERE article_id = $1::uuid AND version_no = 1`, id)
+	expectPinViolation(t, `UPDATE notification.news_article SET is_pinned = false WHERE id = $1::uuid`, id)
 	// Tin đã phát hành không đổi loại tin, không sửa trực tiếp (QT-NW4).
 	if code, r := api(t, "PATCH", patch, both, edited, map[string]string{"If-Match": "3"}); code != 422 {
 		t.Fatalf("sửa tin đã phát hành: %d %+v", code, r)
@@ -145,7 +150,7 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	// trang công khai vẫn ghim tới khi phát hành.
 	code, r = api(t, "POST", "/api/v1/admin/news/drafts", admin, v2+`,"is_pinned":false}`, nil)
 	if code != 201 || r.Data["version_no"] != float64(2) || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["article_status"] != "published" ||
-		r.Data["is_pinned"] != true || toJSON(r.Data["attachment_keys"]) != `[]` {
+		r.Data["is_pinned"] != true || r.Data["version_is_pinned"] != false || toJSON(r.Data["attachment_keys"]) != `[]` {
 		t.Fatalf("bản nháp phiên bản 2: %d %+v", code, r)
 	}
 	if pinned := pinState(t, id); pinned != "article=true v1=true v2=false" {
@@ -157,7 +162,8 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(1) || r.Data["title"] != title {
 		t.Fatalf("công khai vẫn phiên bản 1: %d %+v", code, r)
 	}
-	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 200 || r.Data["version_no"] != float64(2) || r.Data["is_pinned"] != false {
+	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 200 || r.Data["version_no"] != float64(2) || r.Data["is_pinned"] != false ||
+		r.Data["version_is_pinned"] != false {
 		t.Fatalf("kc-both phát hành phiên bản 2 do quản trị soạn (bỏ ghim có hiệu lực): %d %+v", code, r)
 	}
 	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(2) || len(r.Data["version_history"].([]any)) != 2 {
@@ -176,12 +182,15 @@ func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
 		t.Fatalf("reason_code có giá trị phải 400 tới khi chốt CC-224: %d %+v", code, r)
 	}
 	if code, r := api(t, "POST", wd, leader, `{"reason":"Văn bản đã được thay thế (giả lập)","reason_code":null}`, nil); code != 200 ||
-		r.Data["status"] != "withdrawn" || r.Data["article_status"] != "withdrawn" {
+		r.Data["status"] != "withdrawn" || r.Data["article_status"] != "withdrawn" || r.Data["is_pinned"] != false {
 		t.Fatalf("thu hồi: %d %+v", code, r)
 	}
 	if pinned := pinState(t, id); pinned != "article=false v1=true v2=false" {
 		t.Fatalf("thu hồi: tin không ghim: %s", pinned)
 	}
+	// Tin đã thu hồi không ghim; phiên bản đã phát hành rồi thu hồi vẫn không đổi được ghim (V007).
+	expectPinViolation(t, `UPDATE notification.news_article SET is_pinned = true WHERE id = $1::uuid`, id)
+	expectPinViolation(t, `UPDATE notification.news_article_version SET is_pinned = true WHERE article_id = $1::uuid AND version_no = 2`, id)
 	if code, r := api(t, "POST", wd, leader, `{"reason":"lần hai"}`, nil); code != 422 {
 		t.Fatalf("thu hồi tin đã thu hồi: %d %+v", code, r)
 	}
@@ -249,8 +258,7 @@ func TestNewsDrafterCannotSelfPublish(t *testing.T) {
 		t.Fatalf("tạo bản nháp: %d %+v", code, r)
 	}
 	id := r.Data["id"].(string)
-	if code, r := api(t, "POST", "/api/v1/admin/news/drafts/"+id+"/publish", both, `{"publish_note":null}`, nil); code != 403 ||
-		r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts/"+id+"/publish", both, `{"publish_note":null}`, nil); !selfApproval(code, r) {
 		t.Fatalf("người soạn tự phát hành: %d %+v", code, r)
 	}
 	if _, err := adminPool.Exec(ctx, `UPDATE notification.news_article_version
@@ -271,4 +279,15 @@ func pinState(t *testing.T, articleID string) string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// expectPinViolation chạy câu lệnh bằng tài khoản quản trị CSDL và đòi trigger của notification V007 chặn bằng
+// check_violation (QT-NW13).
+func expectPinViolation(t *testing.T, sql, articleID string) {
+	t.Helper()
+	_, err := adminPool.Exec(context.Background(), sql, articleID)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23514" || !strings.Contains(pgErr.Message, "QT-NW13") {
+		t.Fatalf("V007 phải chặn %q: %v", sql, err)
+	}
 }
