@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { CAN_THO_DEV_ENV } from "./tests/locality-env";
 
 // Chụp ảnh khung hai cổng để verifier so với artboard. Chạy với MSW (dữ liệu giả lập).
 const PORT = 3100;
@@ -21,6 +22,6 @@ export default defineConfig({
     url: `http://localhost:${PORT}/dang-nhap`,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { NEXT_PUBLIC_API_MOCKING: "enabled" },
+    env: { NEXT_PUBLIC_API_MOCKING: "enabled", ...CAN_THO_DEV_ENV },
   },
 });

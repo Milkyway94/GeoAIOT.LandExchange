@@ -10,6 +10,7 @@ import type { components } from "@/api/generated/transaction-service";
 import { Badge, Button } from "@/design";
 import { formatDate, unitName } from "@/lib/format";
 import { COMPLAINT_WINDOW_DAYS, canWithdraw, caseAnchorView } from "./caseDetailView";
+import { localityText } from "@/lib/locality";
 
 type CitizenCaseDetail = components["schemas"]["CitizenCaseDetail"];
 
@@ -36,7 +37,7 @@ export function CaseAgency({ c }: { c: CitizenCaseDetail }) {
         Cơ quan đang xử lý
       </h2>
       <p className="cc-h3">{a.registry_branch?.name ?? "Chưa xác định chi nhánh phụ trách"}</p>
-      <p className="cc-sub">Sở Nông nghiệp và Môi trường TP. Cần Thơ</p>
+      <p className="cc-sub">{localityText().agencyName}</p>
       {a.admin_unit ? <p className="cc-sub">Địa bàn hồ sơ: {unitName(a.admin_unit)}</p> : null}
       {!a.registry_branch ? (
         <p className="cc-sub">Phường, xã của hồ sơ chưa được gán chi nhánh. Liên hệ Văn phòng Đăng ký đất đai thành phố để được hướng dẫn.</p>
