@@ -92,6 +92,7 @@ public sealed class PaymentCommands(
         }
 
         var account = RequireAccount(finance.Value.RevenueAccount, "revenue_account");
+        RequireSetting(finance.Value.TreasuryName, "treasury_name");
         RequireOnlineLifetime(input.Method);
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
         var order = await NewOrderAsync(c, payer, items.Sum(f => f.AmountVnd), input.Method, account, input.IdempotencyKey, cancellationToken);
@@ -122,6 +123,7 @@ public sealed class PaymentCommands(
             throw new InvalidOperationException("Cấp mã đơn nộp phải nằm trong giao dịch tạo đơn (business_code_sequence).");
         }
 
+        var treasuryName = RequireSetting(finance.Value.TreasuryName, "treasury_name");
         var lifetime = RequireOnlineLifetime(method);
         var year = Gddd.Time.VietnamTime.ToDisplay(workflow.Now()).Year;
         var sequence = await db.NextBusinessCodeAsync(PaymentCodes.OrderCodeKind, year, cancellationToken);
@@ -141,7 +143,7 @@ public sealed class PaymentCommands(
             Method = method,
             Status = method == PaymentMethod.OnlineGateway ? PaymentOrderStatus.Created : PaymentOrderStatus.Pending,
             TransferMemo = PaymentCodes.TransferMemo(c.CaseCode, payer.NationalIdMasked),
-            BeneficiaryName = finance.Value.BeneficiaryName,
+            BeneficiaryName = treasuryName,
             BeneficiaryAccount = account,
             OrderKind = orderKind,
             IdempotencyKey = ScopedKey(idempotencyKey),
@@ -348,8 +350,11 @@ public sealed class PaymentCommands(
     }
 
     /// <summary>Thiếu số tài khoản Kho bạc trong cấu hình: chưa nối được, không tự đặt số (CC-15).</summary>
-    public static string RequireAccount(string? account, string field) =>
-        account is { Length: > 0 } a ? a : throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail(field, "not_configured")]);
+    public static string RequireAccount(string? account, string field) => RequireSetting(account, field);
+
+    /// <summary>Giá trị cấu hình Finance bắt buộc khi dùng; thiếu thì 503 INTEGRATION_NOT_CONNECTED (field, not_configured).</summary>
+    public static string RequireSetting(string? value, string field) =>
+        !string.IsNullOrWhiteSpace(value) ? value : throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail(field, "not_configured")]);
 
     /// <summary>
     /// Thời hạn đơn nộp trực tuyến (Finance:OnlineOrderLifetime). Cổng thanh toán bắt buộc expires_at (payment_gateway_service.proto),

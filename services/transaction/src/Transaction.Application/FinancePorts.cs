@@ -42,8 +42,12 @@ public sealed class FinanceOptions
     /// <summary>Lệ phí trước bạ, phần trăm (docs/01 mục 10.4, docs/05 mục 5.6).</summary>
     public decimal RegistrationFeePct { get; set; } = 0.5m;
 
-    /// <summary>Đơn vị thụ hưởng (docs/03 mục 8.2).</summary>
-    public string BeneficiaryName { get; set; } = "Kho bạc Nhà nước TP Cần Thơ";
+    /// <summary>
+    /// Tên Kho bạc thụ hưởng ghi trên đơn nộp (payment_order.beneficiary_name, docs/03 mục 8.2). Giá trị riêng của từng bản
+    /// triển khai (docs/10 mục 10.8.4 NB-04, V4 L4), không có mặc định trong mã; thiếu thì cảnh báo lúc khởi động và lệnh tạo
+    /// đơn nộp trả 503 INTEGRATION_NOT_CONNECTED (treasury_name, not_configured), như thiếu số tài khoản.
+    /// </summary>
+    public string? TreasuryName { get; set; }
 
     /// <summary>Số tài khoản thu ngân sách. CẦN CHỐT: CC-15 — Kho bạc cung cấp; thiếu thì không tạo được đơn nộp.</summary>
     public string? RevenueAccount { get; set; }
@@ -82,6 +86,11 @@ public sealed class FinanceOptions
         if (string.IsNullOrWhiteSpace(RevenueAccount))
         {
             missing.Add($"{SectionName}:{nameof(RevenueAccount)} (CẦN CHỐT: CC-15) — chưa tạo được đơn nộp thuế, phí: POST /payment-orders trả 503 INTEGRATION_NOT_CONNECTED");
+        }
+
+        if (string.IsNullOrWhiteSpace(TreasuryName))
+        {
+            missing.Add($"{SectionName}:{nameof(TreasuryName)} — chưa tạo được đơn nộp thuế, phí và đặt cọc: POST /payment-orders, POST /cases/{{id}}/escrow trả 503 INTEGRATION_NOT_CONNECTED");
         }
 
         if (string.IsNullOrWhiteSpace(HoldingAccount))

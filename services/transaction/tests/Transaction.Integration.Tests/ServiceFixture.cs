@@ -69,6 +69,9 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public const string HoldingAccount = "GL-3761-0000-4417";
 
+    /// <summary>Tên Kho bạc thụ hưởng giả lập (Finance:TreasuryName, DỮ LIỆU GIẢ LẬP, không phải đơn vị thật).</summary>
+    public const string TreasuryName = "Kho bạc Nhà nước Giả Lập";
+
     /// <summary>Muối băm số định danh chỉ dùng cho kiểm thử.</summary>
     public const string NationalIdPepper = "pepper-chi-dung-cho-kiem-thu";
 
@@ -105,6 +108,7 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
         builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
+        builder.UseSetting("Finance:TreasuryName", TreasuryName);
         builder.UseSetting("Finance:OnlineOrderLifetime", OnlineOrderLifetime);
         // QT-F28 (task T4.16): tiền tố return_url, DỮ LIỆU GIẢ LẬP.
         builder.UseSetting("Payment:AllowedReturnUrlPrefixes:0", "https://dichvucong.gia-lap.invalid/");
