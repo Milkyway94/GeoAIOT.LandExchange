@@ -16,7 +16,7 @@ jest.mock("@/lib/locality", () => {
     REGISTRY_OFFICE_NAME: "Văn phòng Đăng ký đất đai Tỉnh Giả Lập",
     SUPPORT_HOTLINE: "1900 0000 (giả lập)",
     SUPPORT_ADDRESS: "Số 01 Đường Giả Lập",
-    LEGACY_PROVINCE_CODES: "GL-A,GL-B",
+    LEGACY_PROVINCES: "GL-A:Tỉnh Giả Lập A,GL-B:Tỉnh Giả Lập B",
     APP_SCHEME: "sangddmau",
   });
   return {
