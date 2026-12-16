@@ -1,0 +1,68 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Quản lý tin tức và thông báo
+
+Tin của cơ quan là thông báo chính thức: người viết không tự phát hành.
+
+Lịch sử thu hồi
+Danh mục loại tin
+Chưa có endpoint danh mục loại tin (CẦN CHỐT, docs/07 mục 3 việc số 7).
+Viết tin mới
+TIN ĐÃ PHÁT HÀNH
+2
+BẢN NHÁP
+0
+CHỜ DUYỆT
+—
+Chưa có trạng thái chờ duyệt (CC-225)
+LƯỢT XEM 30 NGÀY
+—
+Chưa có nguồn số liệu
+Danh sách tin — 2 trên 2
+Tất cả loại tin
+Thông báo của cơ quan
+Văn bản mới
+Hướng dẫn
+Giá đất
+Tất cả trạng thái
+Nháp
+Đã phát hành
+Đã thu hồi
+Tất cả người viết
+Cán bộ sa-ul (giả lập V4)
+Cán bộ sa (giả lập V4)
+Danh sách tin
+Tiêu đề	Loại	Trạng thái	Người viết	Người duyệt	Ngày phát hành	Thao tác
+Chính sách giả lập V4	Văn bản mới	Đã phát hành	Cán bộ sa-ul (giả lập V4)	Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)	15/12/2026	Mở
+Thông báo giả lập V4	Thông báo của cơ quan	Đã phát hành	Cán bộ sa (giả lập V4)	Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)	15/12/2026	Mở
+Hiển thị 2 tin
+Quy trình phát hành tin
+Nháp. Người viết soạn nội dung, chọn loại tin.
+Duyệt và phát hành. Lãnh đạo đơn vị khác người viết phát hành; lần phát hành đó là bước duyệt. Tin lên cổng công dân ngay.
+Đã thu hồi. Tin không còn đúng thì thu hồi kèm lý do; đường dẫn cũ vẫn mở được.
+Trạng thái “Chờ duyệt” riêng chưa có trong hệ thống — CẦN CHỐT: CC-225.
+Tin đã phát hành thì không xoá
+
+Tin đã phát hành là thông báo chính thức của cơ quan nhà nước. Công dân có thể đã đọc, đã lưu, đã dẫn lại trong hồ sơ hoặc đơn khiếu nại. Chỉ có thu hồi, và thu hồi bắt buộc chọn lý do. Người đã đăng ký nhận thông báo được gửi tin thu hồi.
+
+Vai trò và quyền
+Lãnh đạo đơn vị: soạn, duyệt và phát hành, thu hồi tin.
+Quản trị hệ thống: soạn bản nháp, không phát hành.
+Người viết không phát hành được tin của chính mình; hệ thống chặn ở tầng quyền, không chỉ ẩn nút.
+Ghi nhật ký
+
+Tạo, sửa, phát hành và thu hồi đều ghi vào nhật ký kiểm toán kèm người soạn, người phát hành, thời điểm và nội dung trước sau.

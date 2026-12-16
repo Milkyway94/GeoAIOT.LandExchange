@@ -1,0 +1,45 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo
+
+Sàn tiếp nhận và lưu văn bản trả lời của cơ quan có thẩm quyền; sàn không phán quyết tranh chấp.
+
+PHẢN ÁNH, KIẾN NGHỊ
+1
+KHIẾU NẠI
+0
+TỐ CÁO
+1
+QUÁ HẠN TRẢ LỜI
+0
+Danh sách văn bản
+Mọi loại
+Phản ánh, kiến nghị
+Khiếu nại
+Tố cáo
+Mọi trạng thái
+Đã gửi
+Đang xử lý
+Đã trả lời
+Đã đóng
+Không thụ lý
+Chỉ quá hạn
+Danh sách văn bản
+Mã	Loại	Tiêu đề	Người gửi	Hồ sơ	Hạn trả lời	Trạng thái	Thao tác
+PA-2026-00002	Phản ánh	Phản ánh giả lập V4	Công dân đã xác thực VNeID	—	30/12/2026	Đã gửi	Mở
+TC-2026-00001	Tố cáo	Tố cáo giả lập V4	Danh tính được bảo vệ — bạn được xem (đã ghi nhật ký truy cập)	—	14/01/2027	Không thụ lý	Mở
+Hiển thị 2 / 2 văn bản

@@ -1,0 +1,71 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Chất lượng dữ liệu địa chính
+
+VNPT iLIS là nguồn dữ liệu gốc; sàn chỉ báo lệch và lập phiếu đề nghị hiệu chỉnh gửi chi nhánh phụ trách địa bàn.
+
+Chạy kiểm tra ngay
+Chưa có endpoint chạy tác vụ kiểm tra định kỳ.
+THỬA ĐỦ THÔNG TIN BẮT BUỘC
+—
+Chưa có nguồn số liệu
+BẢN GHI LỆCH ĐANG MỞ
+—
+LỖI CHẶN GIAO DỊCH
+—
+ĐỊA CHỈ CHƯA ÁNH XẠ ĐƯỢC
+0
+Địa chỉ cũ trên GCN trước 01/7/2025
+Loại lỗi dữ liệu địa chính
+
+Không tải được khối “Bản ghi lệch dữ liệu”
+
+Danh sách bản ghi lệch nằm ở land-parcel-service; kênh đọc chưa có.
+
+Thử lại
+
+Ba mức ảnh hưởng: chặn giao dịch — thửa đất bị tạm khoá, không nộp được hồ sơ mới trên thửa đó cho tới khi cán bộ xác minh; cảnh báo — vẫn nộp được, cán bộ thấy cảnh báo khi xác thực; chỉ ghi nhận — đưa vào báo cáo chất lượng dữ liệu, không hiển thị cho công dân.
+
+Tác vụ kiểm tra định kỳ
+
+Chưa có nguồn dữ liệu lần chạy tác vụ
+
+Lịch sử lần chạy và lệnh chạy ngay chưa có endpoint (docs/07 mục 3, việc số 6).
+
+Phạm vi trách nhiệm
+VNPT iLIS là nguồn dữ liệu gốc về hồ sơ địa chính. Sàn không ghi đè và không sửa.
+Sàn chỉ báo lệch và lập phiếu đề nghị hiệu chỉnh gửi chi nhánh phụ trách địa bàn.
+Cán bộ sửa dữ liệu trên iLIS; sàn đọc lại ở đợt đồng bộ tiếp theo và tự đóng lỗi.
+Trùng số thửa trong cùng tờ bản đồ thì khoá cả hai bản ghi cho tới khi chi nhánh kết luận.
+Lỗi đồng bộ theo dõi ở màn khác
+2
+
+Bốn mã lỗi đồng bộ nằm ở hàng đợi của màn Tích hợp hệ thống. Màn này không lặp lại việc xử lý đó.
+
+E-MISMATCH-OWNER Tên chủ sử dụng trên sàn khác với hồ sơ địa chính
+0
+E-AREA-DIFF Diện tích lệch quá 0,5% giữa trích lục bản đồ và Giấy chứng nhận
+0
+E-ADDR-UNRESOLVED Địa chỉ cũ tách vào nhiều đơn vị hành chính mới, không tự xác định được phường, xã
+2
+E-TREASURY-REF Giao dịch nộp tiền không khớp mã hồ sơ do người nộp ghi sai nội dung chuyển khoản
+0
+Mở hàng đợi lỗi đồng bộ →
+Địa chỉ cũ chưa ánh xạ xử lý ở Bản đồ chuyển đổi địa chỉ →
+Ngưỡng gắn cờ lệch dữ liệu
+Mức lệch diện tích giữa trích lục bản đồ và Giấy chứng nhận · hiệu lực 15/12/2026
+0,5%

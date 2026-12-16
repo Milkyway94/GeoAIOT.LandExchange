@@ -1,0 +1,104 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Phiên và thiết bị của cán bộ
+
+Phiên là phiên đăng nhập cổng quản trị của sàn, khoá theo phiên Keycloak; buộc đăng xuất thu hồi ở cả sàn và Keycloak.
+
+Buộc đăng xuất toàn hệ thống
+Chưa có endpoint đóng toàn bộ phiên (docs/07 mục 3, việc số 5).
+PHIÊN ĐANG HOẠT ĐỘNG
+—
+Chưa có nguồn số liệu toàn hệ thống
+PHIÊN CỦA BẠN
+13
+ĐĂNG NHẬP THẤT BẠI 24 GIỜ
+—
+Lấy từ sự kiện Keycloak, chưa có nguồn
+TÀI KHOẢN ĐANG BỊ KHOÁ
+0
+Cảnh báo đăng nhập cần xử lý
+0 cảnh báo
+
+Không có cảnh báo đăng nhập nào cần xử lý
+
+Việc không có cảnh báo cũng là thông tin: mọi lần đăng nhập gần đây đều bình thường.
+
+Xử lý cảnh báo ở Nhật ký kiểm toán →
+Phiên của bạn
+Phiên của bạn
+Thiết bị	Địa chỉ IP	Yếu tố thứ hai	Đăng nhập	Hoạt động cuối	Thao tác
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:32	16/12/2026 17:32	
+Phiên hiện tại
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:31	16/12/2026 17:31	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:29	16/12/2026 17:29	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:27	16/12/2026 17:27	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:27	16/12/2026 17:27	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:26	16/12/2026 17:26	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:26	16/12/2026 17:26	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	16/12/2026 17:26	16/12/2026 17:26	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	15/12/2026 21:58	15/12/2026 21:58	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	15/12/2026 21:58	15/12/2026 21:58	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	15/12/2026 21:57	15/12/2026 21:57	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	15/12/2026 21:57	15/12/2026 21:57	
+Buộc đăng xuất
+
+Python-urllib/3.12	172.22.0.•••	—	15/12/2026 21:57	15/12/2026 21:57	
+Cần xem xét
+Buộc đăng xuất
+Hiển thị 13 phiên
+Phiên của tài khoản cán bộ khác
+Chọn tài khoản cán bộ
+Cán bộ xác thực GH 03 (giả lập) — Chi nhánh giả lập (giả lập)
+Cán bộ tiếp nhận, xác thực GL 01 (giả lập) — Chi nhánh giả lập (giả lập)
+Lãnh đạo đơn vị GL 02 (giả lập) — Chi nhánh giả lập (giả lập)
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập) — Văn phòng giả lập (giả lập)
+Cán bộ sa (giả lập V4) — Đơn vị giả lập
+Cán bộ sa-ul (giả lập V4) — Đơn vị giả lập
+Cán bộ vo-city (giả lập V4) — Đơn vị giả lập
+
+Chọn một tài khoản để xem phiên đang hoạt động. Một tài khoản đăng nhập từ hai dải mạng thì hệ thống không tự đóng phiên; quản trị quyết định.
+
+Bảng phiên của toàn bộ tài khoản cán bộ chưa có nguồn dữ liệu (docs/07 mục 3, việc số 5).
+
+Rủi ro còn lại của đăng nhập cán bộ qua Keycloak
+P5-21
+Điểm phụ thuộc chung. Keycloak ngừng thì không cán bộ nào đăng nhập mới được.
+Thu hồi quyền không tự động. Khi cán bộ chuyển công tác hoặc nghỉ việc, việc thu hồi phụ thuộc quy trình hành chính, không theo dữ liệu nhân sự.
+Bắt buộc yếu tố thứ hai; mật khẩu không bao giờ là yếu tố duy nhất.
+
+Mở màn Người dùng và phân quyền →
