@@ -929,7 +929,12 @@ services:
       # CẦN CHỐT: T2.5-PRESIGN-HOST — địa chỉ trình duyệt dùng để tải tệp kết xuất (presigned URL).
       Storage__PublicEndpoint: http://localhost:${MINIO_HOST_PORT:-15400}
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Reporting=\"$$SVC_REPORTING_PG_CONNECTION\" ClickHouse__User=\"$$CLICKHOUSE_USER\" ClickHouse__Password=\"$$CLICKHOUSE_PASSWORD\" Storage__AccessKey=\"$$MINIO_ROOT_USER\" Storage__SecretKey=\"$$MINIO_ROOT_PASSWORD\"; exec dotnet Gddd.Reporting.Api.dll"]
-    healthcheck: *dotnet_hc
+    # T4.25 (V4 lần 1 L1): healthcheck gọi /readyz (PostgreSQL, ClickHouse database reporting, bucket kết xuất; cả ba
+    # trong cụm, không phụ thuộc service khác) để "up --wait" báo lỗi khi thiếu reporting-init, không chỉ /healthz.
+    healthcheck:
+      <<: *hc
+      start_period: 30s
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
 
   # ---------------------------------------------------------------------------------------------
   # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của web/ (docs/02 dòng 960, đề xuất của tài liệu),

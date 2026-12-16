@@ -36,6 +36,11 @@ công khai.
   không bao giờ khớp, yêu cầu rơi xuống tuyến bắt rộng `/api/v1/cases/*` tới `transaction-service` và nhận 404.
   `:ten` khớp đúng một đoạn đường dẫn, `*` khớp phần còn lại. Nhiều tuyến cùng khớp: `priority` cao hơn thắng,
   cùng `priority` thì tiền tố dài hơn thắng; tuyến cụ thể trùng tiền tố với tuyến bắt rộng đặt `priority: 10`.
+- Kiểm tuyến tĩnh (T4.25, V4 lần 1 L2): `make gateway-route-check`, nằm trong `make check`, không cần cụm
+  (`tests/kiem-tra-tuyen-tinh.py`). Mô phỏng bộ định tuyến trên `apisix-*.yaml` và kiểm: mọi đường dẫn + phương
+  thức của `contracts/openapi` khớp tuyến ở đúng cụm, tới đúng service; mỗi mẫu của bảng định tuyến docs/04
+  mục 1.9 có tuyến ở đúng cụm; GET gốc của mẫu không bị chuyển sang service khác; cụm công khai không khai
+  `/api/v1/admin/**`. Hai thứ tự (priority trước hay tiền tố dài trước) phải ra cùng tuyến.
 - Kiểm tuyến tự động: `make gateway-route-test` (sau `make up-v2`; `tests/kiem-thu-tuyen.py`). Gửi yêu cầu thật
   tới hai gateway cho mọi đường dẫn + phương thức của `contracts/openapi/*.openapi.yaml`, mỗi yêu cầu một
   `X-Request-Id`, rồi đọc nhật ký truy cập: `route_id` (`-` là 404 do gateway sinh, không tuyến nào khớp),

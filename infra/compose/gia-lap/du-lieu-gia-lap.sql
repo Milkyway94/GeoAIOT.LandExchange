@@ -321,4 +321,16 @@ VALUES
    1000000, 10000, 'published', 4, now())
 ON CONFLICT (id) DO NOTHING;
 
+-- T4.25 (V4 lần 1 G-03): một lịch báo cáo định kỳ GIẢ LẬP cấp thành phố để màn A-20 và tác vụ nền mở kỳ của
+-- reporting-service kiểm được trên cụm dev. Hợp đồng chưa có đường tạo lịch (PUT /admin/periodic-report-schedules/{code}
+-- chỉ sửa lịch đã có) và danh sách báo cáo thật chưa chốt: CẦN CHỐT: docs/03 mục 10.21. Tên, tần suất, hạn nộp dưới
+-- đây là giá trị giả lập, không phải báo cáo thật nào; không có biểu mẫu (template_code NULL), không ghi căn cứ.
+INSERT INTO reporting.periodic_report_schedule
+  (code, name, frequency, due_offset_days, reminder_before_days, recipient_label, template_code, scope_kind,
+   requires_signature, is_active, legal_basis)
+VALUES
+  ('gia_lap_bao_cao_thang', 'Báo cáo tháng giả lập (giả lập)', 'monthly', 10, 3, 'Đơn vị nhận giả lập (giả lập)',
+   NULL, 'city', true, true, NULL)
+ON CONFLICT (code) DO NOTHING;
+
 COMMIT;
