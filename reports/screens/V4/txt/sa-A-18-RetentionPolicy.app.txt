@@ -1,0 +1,78 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+Cài đặt
+CV
+Cán bộ sa (giả lập V4)
+Quản trị hệ thống
+Thời hạn lưu trữ dữ liệu
+
+Đề nghị tiêu huỷ là việc của tác vụ nền; duyệt là việc của lãnh đạo đơn vị.
+
+Mẫu biên bản huỷ
+NHÓM DỮ LIỆU ĐÃ KHAI BÁO
+1
+NHÓM ĐÃ CÓ THỜI HẠN LƯU
+1 / 1
+BẢN GHI ĐANG GIỮ
+—
+Chưa có nguồn số liệu
+HỒ SƠ BỊ KHOÁ KHÔNG HUỶ
+—
+Nhóm dữ liệu và thời hạn lưu
+Nhóm dữ liệu và thời hạn lưu
+Nhóm dữ liệu	Thời hạn lưu	Căn cứ	Khi hết thời hạn	Thao tác
+
+Giấy tờ hồ sơ giả lập V4
+case_document · Từ khi hồ sơ hoàn tất
+	
+1 tháng
+	Danh mục giả lập V4 (không phải danh mục thật)	Huỷ có biên bản	
+Sửa
+Lịch sử
+Hiển thị 1 nhóm
+
+Hành động khi hết thời hạn: chuyển lưu trữ — đưa sang kho lưu trữ, không còn tra cứu thường ngày; huỷ có biên bản; rà soát — cán bộ xem lại trước khi quyết định.
+
+Tài liệu đã đến hạn, chờ lãnh đạo duyệt
+
+Chưa có tài liệu nào đến hạn
+
+Danh sách đề nghị huỷ trống vì chưa có nhóm nào có thời hạn để so sánh.
+
+Tác vụ định kỳ
+Chế độ chỉ rà soát
+
+Chưa có nguồn dữ liệu lần chạy tác vụ
+
+Lịch sử lần chạy và lệnh chạy ngay chưa có endpoint (docs/07 mục 3, việc số 6).
+
+Chạy rà soát ngay
+Chưa có endpoint chạy tác vụ rà soát.
+Hồ sơ không được huỷ
+
+Không tải được khối “Cờ giữ lại pháp lý”
+
+Không tìm thấy đường dẫn.
+
+Thử lại
+
+Cờ khoá huỷ đặt ở mức hồ sơ và lan sang toàn bộ giấy tờ đính kèm, thông báo đã gửi và nhật ký của hồ sơ đó.
+
+Nguyên tắc huỷ dữ liệu
+Huỷ phải có biên bản: nhóm dữ liệu, số bản ghi, khoảng thời gian, căn cứ, người đề nghị và người duyệt.
+Mọi lần huỷ vào nhật ký kiểm toán. Nhật ký của việc huỷ không bị huỷ theo.
+Không tác vụ nào được huỷ dữ liệu mà không có người duyệt. Tác vụ chỉ lập danh sách đề nghị.
+Huỷ là huỷ không hồi phục, kể cả bản sao lưu. Bản sao lưu đang giữ phải được ghi rõ trong biên bản.
+Câu hỏi đang chờ trả lời
+Sở Nông nghiệp và Môi trường: thời hạn lưu của từng nhóm theo danh mục hồ sơ lưu trữ nào?
+Sở Nông nghiệp và Môi trường: hồ sơ hết thời hạn chuyển sang kho lưu trữ nào, ai nhận và theo định dạng gì?
+Bộ phận pháp chế: biên bản huỷ dữ liệu cần cấp nào duyệt và lưu ở đâu?
+Trỏ sang màn khác
+Nhật ký gọi kết nối →
+Biểu mẫu và mẫu thông báo →

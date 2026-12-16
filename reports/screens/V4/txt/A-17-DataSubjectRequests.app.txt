@@ -1,0 +1,79 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Yêu cầu của chủ thể dữ liệu
+
+Bốn quyền theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
+
+XEM DỮ LIỆU
+1
+0 yêu cầu quá hạn
+KẾT XUẤT BẢN SAO
+0
+0 yêu cầu quá hạn
+RÚT LẠI ĐỒNG Ý
+0
+0 yêu cầu quá hạn
+YÊU CẦU XOÁ
+0
+0 yêu cầu quá hạn
+Danh sách yêu cầu
+Mọi loại yêu cầu
+Xem dữ liệu
+Kết xuất bản sao
+Rút lại đồng ý
+Yêu cầu xoá
+Chỉnh sửa dữ liệu
+Hạn chế xử lý
+Phản đối xử lý
+Mọi trạng thái
+Mới nhận
+Đã phân công
+Đang xử lý
+Đã trả lời
+Từ chối có căn cứ
+Quá hạn
+Danh sách yêu cầu
+Mã yêu cầu	Công dân	Loại yêu cầu	Ngày nhận	Hạn trả lời	Trạng thái	Cán bộ xử lý	Thao tác
+YC-CTDL-2026-00001	
+Nguyễn Văn A (giả lập)
+Định danh 9990•••••001
+	Xem dữ liệu	15/12/2026 21:58	18/12/2026 21:58	Đã trả lời	Cán bộ vo-city (giả lập V4)	Mở
+Hiển thị 1 / 1 yêu cầu
+Thời hạn trả lời
+Theo NĐ 13/2023
+
+Hạn trả lời là 72 giờ liên tục kể từ thời điểm nhận yêu cầu. Mốc này là thời hạn luật định, không phải tham số do Sở đặt; cấu hình chỉ đặt được mốc nhắc trước hạn.
+
+Thời hạn luật định
+72 giờ
+Nhắc cán bộ trước hạn
+12 giờ
+Yêu cầu đang quá hạn
+0
+Rút lại đồng ý
+Rút lại đồng ý không làm mất hiệu lực việc xử lý dữ liệu đã thực hiện trước đó.
+Sàn chỉ dừng xử lý từ thời điểm rút lại và ghi mốc thời gian vào nhật ký.
+Việc xử lý dữ liệu để giải quyết hồ sơ đã nộp dựa trên thủ tục hành chính, không dựa trên sự đồng ý, nên không dừng được bằng cách rút lại đồng ý.
+Trỏ sang màn khác
+Thời hạn lưu trữ →
+
+Phần nào xoá được phụ thuộc thời hạn lưu của từng nhóm dữ liệu.
+
+Biểu mẫu và mẫu thông báo →
+Nhật ký kiểm toán →
+
+Mọi lần xem và kết xuất dữ liệu công dân đều được ghi lại.
