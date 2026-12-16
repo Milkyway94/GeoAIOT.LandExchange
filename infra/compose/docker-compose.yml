@@ -941,7 +941,20 @@ services:
   # biến lúc chạy (task T4.20, web/src/lib/runtimeConfig.ts), không phải build arg: cùng một ảnh cho mọi bản triển khai.
   # NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
   # ---------------------------------------------------------------------------------------------
+  # Giá trị hiển thị riêng địa phương (task T4.27, M-22; web/src/lib/locality.ts): bản triển khai can-tho, môi trường dev.
+  # Đặt lúc chạy, cùng ảnh web dùng cho bản triển khai khác. Ghi đè bằng biến môi trường cùng tên khi chạy compose.
   citizen-web:
+    x-web-locality: &web_locality
+      LOCALITY_NAME: "${LOCALITY_NAME-TP. Cần Thơ}"
+      REGISTRY_OFFICE_NAME: "${REGISTRY_OFFICE_NAME-Văn phòng Đăng ký đất đai TP. Cần Thơ}"
+      # CẦN CHỐT: CC-111 — tổng đài chưa xác nhận; trống thì web không hiển thị.
+      SUPPORT_HOTLINE: "${SUPPORT_HOTLINE-}"
+      # CẦN CHỐT: FOOTER-ADDR — địa chỉ cơ quan chủ quản chưa xác nhận; trống thì không hiển thị.
+      SUPPORT_ADDRESS: "${SUPPORT_ADDRESS-}"
+      # CẦN CHỐT: T4.7-LEGACY-PROVINCE-CODE — mã chính thức ba địa bàn trước sắp xếp.
+      LEGACY_PROVINCES: "${LEGACY_PROVINCES-92:TP Cần Thơ,93:Tỉnh Hậu Giang,94:Tỉnh Sóc Trăng}"
+      MAP_INITIAL_VIEW: "${MAP_INITIAL_VIEW-105.78,10.03,11}"
+      MAP_INITIAL_BOUNDS: "${MAP_INITIAL_BOUNDS-105.3,9.5,106.2,10.35}"
     profiles: [v2]
     build:
       context: ../../web
@@ -958,6 +971,7 @@ services:
       # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
       # địa chỉ trình duyệt thấy (localhost của máy chủ không tới được từ container). Đúng cụm: công khai.
       API_INTERNAL_URL: http://gateway-public:9080/api/v1
+      <<: *web_locality
     healthcheck: &web_hc
       <<: *hc
       # Ảnh node alpine có wget của busybox.
@@ -976,6 +990,7 @@ services:
       OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
       # Gọi API phía máy chủ web đi qua gateway đúng cụm (quản trị), trong mạng Compose (xem citizen-web).
       API_INTERNAL_URL: http://gateway-admin:9080/api/v1
+      <<: *web_locality
     healthcheck:
       <<: *web_hc
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/admin"]

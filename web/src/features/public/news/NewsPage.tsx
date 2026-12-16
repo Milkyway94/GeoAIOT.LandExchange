@@ -10,6 +10,7 @@ import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Pagination, Tabs } from "@/design";
 import { datePartsVn, formatDate } from "@/lib/format";
+import { localityText } from "@/lib/locality";
 import { NEWS_CATEGORIES, categoryView, type NewsCategory, type NewsItem } from "./newsView";
 
 const PAGE_SIZE = 10;
@@ -226,7 +227,7 @@ export function NewsPage() {
             <h2 id="nw-contact-title" className="sec">
               Liên hệ
             </h2>
-            <p className="p-side__note">Văn phòng Đăng ký đất đai TP. Cần Thơ và 28 chi nhánh.</p>
+            <p className="p-side__note">{localityText().registryOffice} và các chi nhánh.</p>
             <Link href="/phan-anh" className="h-more">
               Gửi phản ánh, kiến nghị →
             </Link>

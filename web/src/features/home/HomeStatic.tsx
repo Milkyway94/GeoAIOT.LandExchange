@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { STEP_LABELS, WipBlock } from "@/design";
+import { legacyProvinces, localityText } from "@/lib/locality";
 
 const QUICK: readonly { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/tra-cuu", label: "Tra cứu thửa đất", icon: Search },
@@ -135,11 +136,18 @@ export function HomeProcess() {
   );
 }
 
-const LEGAL: readonly { title: string; note: string }[] = [
+/** Ghi chú Nghị quyết 202/2025/QH15 theo địa bàn trước sắp xếp và tên địa phương của bản triển khai (task T4.27). */
+function mergerNote(): string {
+  const names = legacyProvinces().map((p) => p.name);
+  const { locality } = localityText();
+  if (names.length > 0 && locality) return `Sắp xếp ${names.join(", ")} thành ${locality}`;
+  return "Sắp xếp đơn vị hành chính cấp tỉnh";
+}
+
+const LEGAL_STATIC: readonly { title: string; note: string }[] = [
   { title: "Luật Đất đai 2024", note: "Số 31/2024/QH15 — Quy định về quản lý, sử dụng đất đai" },
   { title: "Luật Kinh doanh bất động sản 2023", note: "Số 29/2023/QH15 — Điều kiện giao dịch qua sàn điện tử" },
   { title: "Nghị định 101/2024/NĐ-CP", note: "Quy định về sàn giao dịch bất động sản điện tử" },
-  { title: "Nghị quyết 202/2025/QH15", note: "Sáp nhập Hậu Giang, Sóc Trăng vào TP. Cần Thơ" },
 ];
 
 export function HomeLegal() {
@@ -149,7 +157,7 @@ export function HomeLegal() {
         Căn cứ pháp lý
       </h2>
       <ul className="h-legal">
-        {LEGAL.map((l) => (
+        {[...LEGAL_STATIC, { title: "Nghị quyết 202/2025/QH15", note: mergerNote() }].map((l) => (
           <li key={l.title} className="cd h-legal__item">
             <span className="h-legal__title">{l.title}</span>
             <span className="h-legal__note">{l.note}</span>

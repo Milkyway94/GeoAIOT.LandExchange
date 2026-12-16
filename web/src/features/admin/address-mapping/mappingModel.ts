@@ -1,6 +1,7 @@
 // Mô hình màn A-13 Bản đồ chuyển đổi địa chỉ hành chính (AddressMapping.dc.html), task T4.7.
 import type { components as Lp } from "@/api/generated/land-parcel-service";
 import type { BadgeTone } from "@/design";
+import { legacyProvinces } from "@/lib/locality";
 
 export type Mapping = Lp["schemas"]["AdminUnitMapping"];
 export type Confidence = NonNullable<Mapping["confidence"]>;
@@ -18,16 +19,17 @@ export const KIND_LABEL: Readonly<Record<MappingKind, string>> = {
   one_many: "một–nhiều",
 };
 
-/** Ba địa bàn hợp nhất từ 01/7/2025 (Nghị quyết 1668/NQ-UBTVQH15). CẦN CHỐT: T4.7-LEGACY-PROVINCE-CODE. */
-export const LEGACY_PROVINCES: readonly { code: string; name: string }[] = [
-  { code: "92", name: "TP Cần Thơ (cũ)" },
-  { code: "93", name: "Tỉnh Hậu Giang (cũ)" },
-  { code: "94", name: "Tỉnh Sóc Trăng (cũ)" },
-];
+/**
+ * Địa bàn trước sắp xếp 01/7/2025 của bản triển khai: cấu hình lúc chạy LEGACY_PROVINCES (task T4.27, src/lib/locality.ts),
+ * không viết cứng mã tỉnh. Tên hiển thị kèm "(cũ)". CẦN CHỐT: T4.7-LEGACY-PROVINCE-CODE.
+ */
+export function legacyProvinceOptions(): { code: string; name: string }[] {
+  return legacyProvinces().map((p) => ({ code: p.code, name: `${p.name} (cũ)` }));
+}
 
 export function legacyProvinceName(code: string | null | undefined): string {
   if (!code) return "—";
-  return LEGACY_PROVINCES.find((p) => p.code === code)?.name ?? code;
+  return legacyProvinceOptions().find((p) => p.code === code)?.name ?? code;
 }
 
 /**

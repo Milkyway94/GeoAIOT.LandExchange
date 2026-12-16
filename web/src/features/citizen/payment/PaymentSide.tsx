@@ -6,6 +6,7 @@ import { errorMessage } from "@/api/errors";
 import { Badge, ButtonLink } from "@/design";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { formatDate, formatVnd } from "@/lib/format";
+import { localityText } from "@/lib/locality";
 import {
   ESCROW_STATUS_VIEW,
   FEE_STATUS_VIEW,
@@ -148,6 +149,16 @@ export function EscrowStatusBlock({ caseId }: { caseId: string }) {
   );
 }
 
+function SupportHotline() {
+  const { hotline } = localityText();
+  if (!hotline) return null;
+  return (
+    <p className="cc-sub">
+      Tổng đài: <span className="tn">{hotline}</span>
+    </p>
+  );
+}
+
 export function AmountHelp({ caseCode }: { caseCode: string }) {
   return (
     <section className="cd py-side" aria-labelledby="py-help">
@@ -157,7 +168,8 @@ export function AmountHelp({ caseCode }: { caseCode: string }) {
       <p className="cc-sub">
         Số tiền do cơ quan thuế xác định. Nếu bạn cho rằng có sai sót, có thể gửi kiến nghị trước khi nộp; thời hạn trả lời 15 ngày.
       </p>
-      {/* CẦN CHỐT: CC-111 — số tổng đài trên artboard chưa xác nhận, không hiển thị. */}
+      {/* Tổng đài là cấu hình lúc chạy SUPPORT_HOTLINE (task T4.27); chưa đặt thì không hiển thị. CẦN CHỐT: CC-111. */}
+      <SupportHotline />
       <ButtonLink variant="secondary" size="sm" href={`/phan-anh?ho_so=${encodeURIComponent(caseCode)}`}>
         Gửi kiến nghị về số tiền
       </ButtonLink>

@@ -8,7 +8,7 @@
  *
  * Tên biến KHÔNG có tiền tố NEXT_PUBLIC_: Next.js thay nguyên văn process.env.NEXT_PUBLIC_* bằng giá trị lúc build, kể
  * cả trong mã máy chủ, nên tiền tố đó làm mất tính đọc lúc chạy. Chỉ đặt ở đây giá trị công khai (URL, client id công
- * khai); không bao giờ đưa bí mật vào danh sách này vì toàn bộ được gửi xuống trình duyệt.
+ * khai, tên địa phương); không bao giờ đưa bí mật vào danh sách này vì toàn bộ được gửi xuống trình duyệt.
  */
 export interface RuntimeConfig {
   /** Mẫu URL gốc tile vector (pg_tileserv qua gateway công khai); rỗng thì dùng tile giả lập rỗng. */
@@ -21,6 +21,21 @@ export interface RuntimeConfig {
   officerOidcClientId: string;
   /** URL style lớp nền bản đồ; rỗng thì nền xám trơn, không gọi dịch vụ bản đồ ngoài. */
   mapStyleUrl: string;
+  // Giá trị riêng địa phương (task T4.27, M-22, docs/11 mục 11.6 F.5): không viết cứng trong mã, đọc qua src/lib/locality.ts.
+  /** Tên địa phương của bản triển khai, ví dụ "TP. <tên>" hoặc "Tỉnh <tên>"; rỗng thì chuỗi hiển thị bỏ phần tên địa phương. */
+  localityName: string;
+  /** Tên Văn phòng Đăng ký đất đai; rỗng thì "Văn phòng Đăng ký đất đai" kèm tên địa phương (nếu có). */
+  registryOfficeName: string;
+  /** Số tổng đài hỗ trợ; rỗng thì không hiển thị dòng tổng đài. */
+  supportHotline: string;
+  /** Địa chỉ cơ quan chủ quản ở chân trang; rỗng thì không hiển thị. */
+  supportAddress: string;
+  /** Địa bàn cấp tỉnh trước sắp xếp 01/7/2025, dạng "mã:tên,mã:tên"; rỗng thì danh sách rỗng. Xem parseLegacyProvinces. */
+  legacyProvinces: string;
+  /** Khung nhìn ban đầu bản đồ "kinh độ,vĩ độ,mức thu phóng"; rỗng thì toàn quốc. Xem src/lib/locality.ts. */
+  mapInitialView: string;
+  /** Khung tải danh sách trước khi bản đồ dựng xong "tây,nam,đông,bắc"; rỗng thì suy từ mapInitialView. */
+  mapInitialBounds: string;
 }
 
 /** Tên biến môi trường lúc chạy của từng khoá. */
@@ -30,6 +45,13 @@ export const RUNTIME_ENV_NAMES: Readonly<Record<keyof RuntimeConfig, string>> = 
   officerOidcIssuer: "OFFICER_OIDC_ISSUER",
   officerOidcClientId: "OFFICER_OIDC_CLIENT_ID",
   mapStyleUrl: "MAP_STYLE_URL",
+  localityName: "LOCALITY_NAME",
+  registryOfficeName: "REGISTRY_OFFICE_NAME",
+  supportHotline: "SUPPORT_HOTLINE",
+  supportAddress: "SUPPORT_ADDRESS",
+  legacyProvinces: "LEGACY_PROVINCES",
+  mapInitialView: "MAP_INITIAL_VIEW",
+  mapInitialBounds: "MAP_INITIAL_BOUNDS",
 };
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -37,13 +59,8 @@ type Env = Readonly<Record<string, string | undefined>>;
 /** Dựng cấu hình từ một bộ biến môi trường; chỉ lấy đúng các khoá công khai đã khai, cắt khoảng trắng. */
 export function readRuntimeConfig(env: Env): RuntimeConfig {
   const pick = (key: keyof RuntimeConfig): string => (env[RUNTIME_ENV_NAMES[key]] ?? "").trim();
-  return {
-    tileUrl: pick("tileUrl"),
-    adminPortalUrl: pick("adminPortalUrl"),
-    officerOidcIssuer: pick("officerOidcIssuer"),
-    officerOidcClientId: pick("officerOidcClientId"),
-    mapStyleUrl: pick("mapStyleUrl"),
-  };
+  const keys = Object.keys(RUNTIME_ENV_NAMES) as (keyof RuntimeConfig)[];
+  return Object.fromEntries(keys.map((k) => [k, pick(k)])) as unknown as RuntimeConfig;
 }
 
 let current: RuntimeConfig | null = null;
