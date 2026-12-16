@@ -1,10 +1,13 @@
-// Liên kết sâu của ứng dụng (lược đồ riêng khai ở app.json "scheme"). Hai đường vào từ bên ngoài:
-// - quay về sau đăng nhập VNeID: sangddcantho://dang-nhap/xu-ly (docs/04 QT-VR7);
-// - quay về sau Cổng thanh toán: tiền tố sangddcantho://ho-so/ (docs/04 QT-F28, docs/05 mục 5.4).
+// Liên kết sâu của ứng dụng (lược đồ riêng của bản triển khai: EXPO_PUBLIC_APP_SCHEME, khai cùng giá trị ở app.config.ts
+// "scheme"). Hai đường vào từ bên ngoài:
+// - quay về sau đăng nhập VNeID: <lược đồ>://dang-nhap/xu-ly (docs/04 QT-VR7);
+// - quay về sau Cổng thanh toán: tiền tố <lược đồ>://ho-so/ (docs/04 QT-F28, docs/05 mục 5.4).
 // Tham số trên địa chỉ quay về không bao giờ là căn cứ đã thu tiền: màn thanh toán đọc lại GET /payment-orders/{id}.
 
-/** Lược đồ riêng của ứng dụng, trùng app.json "scheme". */
-export const APP_SCHEME = "sangddcantho";
+import { LOCALITY } from "./locality";
+
+/** Lược đồ riêng của ứng dụng, trùng app.config.ts "scheme" (cùng biến EXPO_PUBLIC_APP_SCHEME). CẦN CHỐT: CC-228. */
+export const APP_SCHEME: string = LOCALITY.appScheme;
 
 /**
  * Tiền tố return_url gửi cho POST /payment-orders/{id}/transactions; phải là một phần tử của

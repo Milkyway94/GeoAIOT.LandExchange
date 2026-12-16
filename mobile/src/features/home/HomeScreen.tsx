@@ -16,6 +16,7 @@ import { SectionHead } from "@/features/shared/SectionHead";
 import { ROUTES } from "@/layout/routes";
 import { Screen } from "@/layout/Screen";
 import { formatInt, formatPercent } from "@/lib/format";
+import { contactLine, operatorName, platformName } from "@/lib/locality";
 
 const NEW_LISTINGS = 3;
 
@@ -82,10 +83,11 @@ export function HomeScreen() {
     queryFn: () => unwrap(api.transaction.GET("/listings", { params: { query: { sort: "-published_at", status: ["published"], page_size: NEW_LISTINGS } } })),
   });
   const total = listings.data?.meta?.total_items;
+  const contact = contactLine();
   const search = () => router.push(q.trim() ? `${ROUTES.search}?q=${encodeURIComponent(q.trim())}` : ROUTES.search);
 
   return (
-    <Screen title="Sàn giao dịch đất đai Cần Thơ" subtitle="Sở Nông nghiệp và Môi trường" tab="home" testID="screen-home">
+    <Screen title={platformName()} subtitle="Sở Nông nghiệp và Môi trường" tab="home" testID="screen-home">
       <Stack gap={12}>
         <Txt v="hero" accessibilityRole="header">
           Giao dịch đất đai minh bạch, đúng pháp luật
@@ -169,8 +171,8 @@ export function HomeScreen() {
       </Stack>
 
       <View style={[styles.footer, { borderTopColor: c.bd }]}>
-        <Txt v="field">Sở Nông nghiệp và Môi trường TP. Cần Thơ</Txt>
-        <Txt v="cap">Số 02 Lý Tự Trọng, Phường Ninh Kiều · Tổng đài 1022 (nhánh 4)</Txt>
+        <Txt v="field">{operatorName()}</Txt>
+        {contact ? <Txt v="cap">{contact}</Txt> : null}
         <Row gap={20} style={{ flexWrap: "wrap", marginTop: SPACE.s8 }}>
           {[
             { label: "Điều khoản", href: ROUTES.legal },

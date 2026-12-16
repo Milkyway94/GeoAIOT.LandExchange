@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
-import { Button, TextLink } from "@/design/components/Button";
+import { Button } from "@/design/components/Button";
 import { Chip } from "@/design/components/Chip";
 import { MockNote } from "@/design/components/MockNote";
 import { EmptyState, QueryBlock } from "@/design/components/States";
@@ -14,6 +14,7 @@ import { Txt } from "@/design/components/Txt";
 import type { CaseType } from "@/design/status";
 import { documentTypesFor } from "@/features/submit/documents";
 import { SUBMIT_CASE_TYPE_LABEL_ALL } from "@/features/submit/caseTypes";
+import { HotlineLink } from "@/features/shared/HotlineLink";
 import { ROUTES } from "@/layout/routes";
 import { Screen } from "@/layout/Screen";
 import { formatDate } from "@/lib/format";
@@ -182,7 +183,7 @@ export function GuideScreen() {
       <Card>
         <Stack gap={8}>
           <Txt v="sec">Cần hỗ trợ trực tiếp</Txt>
-          <TextLink label="Tổng đài 1022 nhánh 4" onPress={() => void Linking.openURL("tel:1022")} />
+          <HotlineLink />
           <Txt v="cap">Giờ làm việc 7:30 – 17:00 các ngày trong tuần</Txt>
           <Button label="Gửi câu hỏi cho cơ quan" variant="secondary" compact onPress={() => router.push(ROUTES.complaints)} />
         </Stack>

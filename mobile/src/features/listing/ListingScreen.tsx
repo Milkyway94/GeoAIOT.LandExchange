@@ -21,6 +21,7 @@ import { Screen } from "@/layout/Screen";
 import { WEB_PORTAL_URL } from "@/lib/env";
 import { formatArea, formatPricePerM2, formatPriceShort, unitName } from "@/lib/format";
 import { TERM_LABEL, anchorView, isListingInactive, viewSource } from "./listingView";
+import { operatorName } from "@/lib/locality";
 
 const ANCHOR_INTRO =
   "Mọi mốc xử lý được ghi lên sổ cái điện tử do nhiều cơ quan cùng vận hành và xác nhận, không cơ quan nào sửa hay xoá được về sau.";
@@ -130,7 +131,7 @@ export function ListingScreen() {
                 <Stack gap={4}>
                   <Txt v="lb">Cơ quan quản lý hồ sơ</Txt>
                   <Txt v="vl">{x.verified_by_agency ?? "Chưa có đơn vị xác thực"}</Txt>
-                  <Txt v="cap">Sở Nông nghiệp và Môi trường TP. Cần Thơ</Txt>
+                  <Txt v="cap">{operatorName()}</Txt>
                   {x.contact_phone_masked ? (
                     <Txt v="cap" tn>
                       Liên hệ người đăng: {x.contact_phone_masked}
