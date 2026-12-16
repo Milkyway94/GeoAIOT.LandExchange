@@ -53,7 +53,7 @@ export interface LegacyProvince {
 }
 
 /**
- * Đọc LEGACY_PROVINCES dạng "mã:tên,mã:tên" (ví dụ "92:TP Cần Thơ,93:Tỉnh Hậu Giang"). Mục chỉ có mã thì tên là
+ * Đọc LEGACY_PROVINCES dạng "mã:tên,mã:tên" (ví dụ "M1:Tỉnh Mẫu Một,M2:Tỉnh Mẫu Hai"). Mục chỉ có mã thì tên là
  * "Mã <mã>" (không tự suy tên); mục rỗng hoặc trùng mã bị bỏ.
  */
 export function parseLegacyProvinces(raw: string): LegacyProvince[] {
