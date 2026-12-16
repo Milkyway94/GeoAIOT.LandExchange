@@ -1,13 +1,14 @@
 // T4.28 (V4 lần 1, L4, M-22): giá trị riêng địa phương đọc từ cấu hình bản build, chưa đặt thì hiển thị trung tính.
 import { screen } from "@testing-library/react-native";
 import appConfig, { DEFAULT_APP_SCHEME as CONFIG_DEFAULT_SCHEME, parseScheme as configParseScheme } from "../app.config";
+import { ComplaintsScreen } from "@/features/complaints/ComplaintsScreen";
 import { HomeScreen } from "@/features/home/HomeScreen";
-import { parseBbox } from "@/features/map/mapView";
+import { NEUTRAL_BBOX, parseMapBounds, parseMapView } from "@/features/map/mapView";
 import {
   contactLine,
   DEFAULT_APP_SCHEME,
   operatorName,
-  parseLegacyCodes,
+  parseLegacyProvinces,
   parseScheme,
   platformName,
   readLocality,
@@ -15,6 +16,7 @@ import {
   telHref,
 } from "@/lib/locality";
 import { renderScreen } from "./render";
+import { renderSignedIn } from "./signed-in";
 
 jest.mock("expo-router", () => require("./router-mock"));
 
@@ -23,7 +25,7 @@ const SAMPLE = {
   REGISTRY_OFFICE_NAME: "Văn phòng Đăng ký đất đai Tỉnh Giả Lập",
   SUPPORT_HOTLINE: "1900 0000 (giả lập)",
   SUPPORT_ADDRESS: "Số 01 Đường Giả Lập",
-  LEGACY_PROVINCE_CODES: "GL-A, GL-B,,GL-A, sai mẫu!",
+  LEGACY_PROVINCES: "GL-A:Tỉnh Giả Lập A, GL-B ,,GL-A:Trùng",
   APP_SCHEME: "SangddMau",
 };
 
@@ -32,17 +34,23 @@ const LOCALITY_KEYS = [
   "EXPO_PUBLIC_REGISTRY_OFFICE_NAME",
   "EXPO_PUBLIC_SUPPORT_HOTLINE",
   "EXPO_PUBLIC_SUPPORT_ADDRESS",
+  "EXPO_PUBLIC_LEGACY_PROVINCES",
+  "EXPO_PUBLIC_MAP_INITIAL_VIEW",
+  "EXPO_PUBLIC_MAP_INITIAL_BOUNDS",
   "EXPO_PUBLIC_APP_SCHEME",
 ] as const;
 
 describe("đọc cấu hình địa phương", () => {
-  test("bộ biến mẫu: tên ghép theo địa phương, mã tỉnh cũ lọc trùng và sai mẫu, lược đồ chữ thường", () => {
+  test("bộ biến mẫu: tên ghép theo địa phương, tỉnh cũ dạng mã:tên bỏ rỗng và trùng, lược đồ chữ thường", () => {
     const cfg = readLocality(SAMPLE);
     expect(platformName(cfg)).toBe("Sàn giao dịch đất đai Tỉnh Giả Lập");
     expect(operatorName(cfg)).toBe("Sở Nông nghiệp và Môi trường Tỉnh Giả Lập");
     expect(registryOfficeName(cfg)).toBe("Văn phòng Đăng ký đất đai Tỉnh Giả Lập");
     expect(contactLine(cfg)).toBe("Số 01 Đường Giả Lập · Tổng đài 1900 0000 (giả lập)");
-    expect(cfg.legacyProvinceCodes).toEqual(["GL-A", "GL-B"]);
+    expect(cfg.legacyProvinces).toEqual([
+      { code: "GL-A", name: "Tỉnh Giả Lập A" },
+      { code: "GL-B", name: "Mã GL-B" },
+    ]);
     expect(cfg.appScheme).toBe("sangddmau");
   });
 
@@ -52,7 +60,7 @@ describe("đọc cấu hình địa phương", () => {
     expect(operatorName(cfg)).toBe("Sở Nông nghiệp và Môi trường");
     expect(registryOfficeName(cfg)).toBe("Văn phòng Đăng ký đất đai");
     expect(contactLine(cfg)).toBeNull();
-    expect(cfg.legacyProvinceCodes).toEqual([]);
+    expect(cfg.legacyProvinces).toEqual([]);
     expect(cfg.appScheme).toBe(DEFAULT_APP_SCHEME);
   });
 
@@ -70,15 +78,31 @@ describe("đọc cấu hình địa phương", () => {
     expect(telHref(null)).toBeNull();
   });
 
-  test("mã tỉnh cũ rỗng khi chưa đặt", () => {
-    expect(parseLegacyCodes(undefined)).toEqual([]);
+  test("có tên địa phương mà chưa đặt tên Văn phòng: ghép tên địa phương như web", () => {
+    expect(registryOfficeName(readLocality({ LOCALITY_NAME: "Tỉnh Giả Lập" }))).toBe("Văn phòng Đăng ký đất đai Tỉnh Giả Lập");
   });
 
-  test("khung bản đồ: đọc đúng mẫu, bỏ giá trị sai", () => {
-    expect(parseBbox("105.1, 9.2, 106, 10")).toEqual({ w: 105.1, s: 9.2, e: 106, n: 10 });
-    expect(parseBbox("106,9,105,10")).toBeNull();
-    expect(parseBbox("a,b,c,d")).toBeNull();
-    expect(parseBbox(undefined)).toBeNull();
+  test("tỉnh cũ: rỗng khi chưa đặt, tên có dấu hai chấm giữ nguyên", () => {
+    expect(parseLegacyProvinces(undefined)).toEqual([]);
+    expect(parseLegacyProvinces("M1:Tỉnh: Mẫu")).toEqual([{ code: "M1", name: "Tỉnh: Mẫu" }]);
+  });
+
+  test("khung nhìn bản đồ: MAP_INITIAL_VIEW kinh độ,vĩ độ,mức thu phóng; sai thì toàn quốc", () => {
+    expect(parseMapView("105.78, 10.03, 11")).toEqual({ center: [105.78, 10.03], zoom: 11 });
+    expect(parseMapView("200,10,11")).toEqual({ center: [106.0, 16.0], zoom: 5 });
+    expect(parseMapView(undefined)).toEqual({ center: [106.0, 16.0], zoom: 5 });
+  });
+
+  test("khung tải ban đầu: MAP_INITIAL_BOUNDS tây,nam,đông,bắc; chưa đặt thì suy từ khung nhìn; không có cả hai thì toàn quốc", () => {
+    expect(parseMapBounds("105.1, 9.2, 106, 10", undefined)).toEqual({ w: 105.1, s: 9.2, e: 106, n: 10 });
+    expect(parseMapBounds("106,9,105,10", undefined)).toEqual(NEUTRAL_BBOX);
+    expect(parseMapBounds("a,b,c,d", "")).toEqual(NEUTRAL_BBOX);
+    expect(parseMapBounds(undefined, undefined)).toEqual(NEUTRAL_BBOX);
+    const derived = parseMapBounds("", "100,10,8");
+    expect(derived.w).toBeCloseTo(100 - 180 / 256);
+    expect(derived.e).toBeCloseTo(100 + 180 / 256);
+    expect(derived.s).toBeCloseTo(10 - 90 / 256);
+    expect(derived.n).toBeCloseTo(10 + 90 / 256);
   });
 });
 
@@ -120,4 +144,10 @@ test("chưa đặt biến: trang chủ không có tên địa phương, địa c
   expect((await screen.findAllByText("Sở Nông nghiệp và Môi trường")).length).toBe(2);
   expect(screen.getByText("Sàn giao dịch đất đai")).toBeTruthy();
   expect(screen.queryByText(/Cần Thơ|Tổng đài|Lý Tự Trọng/)).toBeNull();
+});
+
+test("chưa đặt tổng đài: màn phản ánh không hiện dòng tổng đài (như web)", async () => {
+  await renderSignedIn(<ComplaintsScreen />);
+  expect(await screen.findByText("Kênh khác")).toBeTruthy();
+  expect(screen.queryByText(/Tổng đài/)).toBeNull();
 });

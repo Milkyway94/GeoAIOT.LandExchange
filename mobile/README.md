@@ -28,19 +28,22 @@ npm run gen:api         # sinh lại src/api/generated/ sau khi contracts/openap
 
 ### Giá trị riêng của bản triển khai (T4.28, docs/10 mục 10.8, NB-04)
 
-Không viết cứng trong mã (`src/lib/locality.ts`, `app.config.ts`). Tên khoá tương ứng web, thêm tiền tố `EXPO_PUBLIC_`.
-Chưa đặt thì hiển thị trung tính (tên chung không kèm địa phương, không hiện địa chỉ, tổng đài "chưa công bố").
+Không viết cứng trong mã (`src/lib/locality.ts`, `src/features/map/mapView.ts`, `app.config.ts`). Tên khoá và định dạng
+trùng web (`web/src/lib/runtimeConfig.ts`, T4.27), thêm tiền tố `EXPO_PUBLIC_`; `APP_SCHEME`, `APP_SLUG`, `APP_BUNDLE_ID` chỉ có ở mobile.
+Chưa đặt thì hiển thị trung tính như web (tên chung không kèm địa phương, không hiện địa chỉ, không hiện tổng đài, bản đồ
+mở ở khung toàn quốc).
 Mẫu bộ biến: `env/can-tho.env`, `env/trien-khai-mau.env` (DỮ LIỆU GIẢ LẬP). Nạp: `set -a; . env/<bản>.env; set +a` rồi build.
 
 | Biến | Mặc định | Dùng ở |
 |---|---|---|
 | `EXPO_PUBLIC_LOCALITY_NAME` | chưa đặt | Tên sàn, tên Sở, tên ứng dụng (`app.config.ts` "name") |
-| `EXPO_PUBLIC_REGISTRY_OFFICE_NAME` | chưa đặt ("Văn phòng Đăng ký đất đai") | Lời hướng dẫn liên hệ chi nhánh |
-| `EXPO_PUBLIC_SUPPORT_HOTLINE` | chưa đặt | Chân trang, nút gọi ở màn phản ánh (`tel:` lấy phần số đầu chuỗi) |
-| `EXPO_PUBLIC_SUPPORT_ADDRESS` | chưa đặt | Chân trang, nơi tiếp công dân |
-| `EXPO_PUBLIC_LEGACY_PROVINCE_CODES` | rỗng | Mã tỉnh cũ, phân tách dấu phẩy (màn hiện tại lấy tên địa bàn cũ từ API) |
+| `EXPO_PUBLIC_REGISTRY_OFFICE_NAME` | chưa đặt ("Văn phòng Đăng ký đất đai" kèm tên địa phương nếu có) | Lời hướng dẫn liên hệ chi nhánh |
+| `EXPO_PUBLIC_SUPPORT_HOTLINE` | chưa đặt (không hiển thị) | Chân trang, nút gọi ở màn phản ánh, hướng dẫn (`tel:` lấy phần số đầu chuỗi) |
+| `EXPO_PUBLIC_SUPPORT_ADDRESS` | chưa đặt (không hiển thị) | Chân trang, nơi tiếp công dân |
+| `EXPO_PUBLIC_LEGACY_PROVINCES` | rỗng | Địa bàn cấp tỉnh trước 01/7/2025, dạng `mã:tên,mã:tên`; mục chỉ có mã thì tên "Mã <mã>" (màn hiện tại lấy tên địa bàn cũ từ API) |
 | `EXPO_PUBLIC_APP_SCHEME` | `sangddcantho` | Lược đồ liên kết sâu, `app.config.ts` "scheme" (CẦN CHỐT: CC-228) |
-| `EXPO_PUBLIC_MAP_DEFAULT_BBOX` | khung của dữ liệu giả lập | Khung nhìn bản đồ ban đầu, "tây,nam,đông,bắc" |
+| `EXPO_PUBLIC_MAP_INITIAL_VIEW` | chưa đặt (toàn quốc) | Khung nhìn bản đồ ban đầu, `kinh độ,vĩ độ,mức thu phóng` |
+| `EXPO_PUBLIC_MAP_INITIAL_BOUNDS` | suy từ `MAP_INITIAL_VIEW`; không có cả hai thì toàn quốc | Khung tải danh sách ban đầu, `tây,nam,đông,bắc` |
 | `APP_SLUG`, `APP_BUNDLE_ID` | `san-gddd`, `vn.gov.sangddd` | Chỉ lúc build: slug Expo, định danh gói iOS/Android (CẦN CHỐT: CC-231) |
 
 Liên kết sâu quay về (`src/lib/deepLink.ts`, `src/app/+native-intent.tsx`): `<APP_SCHEME>://dang-nhap/xu-ly` (VNeID, không mở route mang `code`) và `<APP_SCHEME>://ho-so/<mã hồ sơ>/thanh-toan?don=<mã đơn nộp>` (`return_url` của `POST /payment-orders/{id}/transactions`, docs/04 QT-F28; CẦN CHỐT: CC-229). Kết quả thanh toán luôn đọc lại qua `GET /payment-orders/{id}`, không đọc từ địa chỉ quay về.
