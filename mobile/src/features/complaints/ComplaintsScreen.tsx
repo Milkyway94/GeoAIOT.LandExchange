@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { Badge } from "@/design/components/Badge";
-import { Button, TextLink } from "@/design/components/Button";
+import { Button } from "@/design/components/Button";
 import { ChoiceCard } from "@/design/components/Choice";
 import { CheckBox, SelectField, TextField } from "@/design/components/Field";
 import { MockNote } from "@/design/components/MockNote";
@@ -20,6 +20,8 @@ import { RequireLogin } from "@/layout/RequireLogin";
 import { Screen } from "@/layout/Screen";
 import { formatDate } from "@/lib/format";
 import { COMPLAINT_STATUS_VIEW, COMPLAINT_TYPES, COMPLAINT_TYPE_SHORT, lateFilingNote, parseComplaintType, validateComplaint, type ComplaintErrors, type ComplaintType } from "./complaintView";
+import { HotlineLink } from "@/features/shared/HotlineLink";
+import { LOCALITY, operatorName } from "@/lib/locality";
 
 type Complaint = components["schemas"]["Complaint"];
 const NO_CASE = "__khong";
@@ -210,8 +212,11 @@ export function ComplaintsScreen() {
         <Card>
           <Stack gap={6}>
             <Txt v="sec">Kênh khác</Txt>
-            <TextLink label="Tổng đài 1022 nhánh 4" onPress={() => void Linking.openURL("tel:1022")} />
-            <Txt v="cap">Tiếp công dân trực tiếp tại Sở Nông nghiệp và Môi trường, số 02 Lý Tự Trọng, Phường Ninh Kiều — sáng thứ Ba và thứ Năm hằng tuần.</Txt>
+            <HotlineLink />
+            <Txt v="cap">
+              Tiếp công dân trực tiếp tại {operatorName()}
+              {LOCALITY.supportAddress ? `, ${LOCALITY.supportAddress}` : ""}.
+            </Txt>
           </Stack>
         </Card>
       </RequireLogin>

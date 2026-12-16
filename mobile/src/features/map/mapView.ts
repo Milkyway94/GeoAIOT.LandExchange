@@ -9,10 +9,23 @@ export interface Bbox {
 }
 
 /**
- * Khung nhìn mặc định phủ địa bàn TP Cần Thơ sau sắp xếp (gồm Cần Thơ, Hậu Giang, Sóc Trăng cũ).
+ * Khung nhìn mặc định của bản đồ (độ kinh, vĩ). Đặt theo địa bàn bản triển khai qua EXPO_PUBLIC_MAP_DEFAULT_BBOX
+ * ("tây,nam,đông,bắc"); chưa đặt hoặc sai mẫu thì dùng FALLBACK_BBOX.
  * CẦN CHỐT: MOB-04 — thư viện nền bản đồ trên ứng dụng (MapLibre Native với tile của sàn); tới khi chốt chỉ vẽ ghim.
  */
-export const DEFAULT_BBOX: Bbox = { w: 105.35, s: 9.55, e: 106.05, n: 10.15 };
+// Khung dự phòng khi bản triển khai chưa đặt EXPO_PUBLIC_MAP_DEFAULT_BBOX (khớp toạ độ dữ liệu giả lập src/mocks).
+export const FALLBACK_BBOX: Bbox = { w: 105.35, s: 9.55, e: 106.05, n: 10.15 };
+
+/** Đọc "tây,nam,đông,bắc"; sai mẫu, ngoài phạm vi toạ độ hoặc tây ≥ đông, nam ≥ bắc thì trả null. */
+export function parseBbox(value: string | undefined): Bbox | null {
+  const n = (value ?? "").split(",").map((x) => Number(x.trim()));
+  if (n.length !== 4 || n.some((x) => !Number.isFinite(x))) return null;
+  const [w, s, e, nn] = n as [number, number, number, number];
+  if (w < -180 || e > 180 || s < -90 || nn > 90 || w >= e || s >= nn) return null;
+  return { w, s, e, n: nn };
+}
+
+export const DEFAULT_BBOX: Bbox = parseBbox(process.env.EXPO_PUBLIC_MAP_DEFAULT_BBOX) ?? FALLBACK_BBOX;
 
 export const MIN_SPAN_DEG = 0.02;
 export const MAX_SPAN_DEG = 1.4;

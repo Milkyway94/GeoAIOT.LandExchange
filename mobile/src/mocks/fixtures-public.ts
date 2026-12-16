@@ -361,11 +361,11 @@ export const MOCK_CASES: readonly CitizenCaseSummary[] = [
 const NO_RATE = { total_parcel_count: null, digitized_rate_pct: null };
 
 export const MOCK_COVERAGE: DigitizationCoverage = {
-  totals: { digitized_parcel_count: 1000, ...NO_RATE, admin_unit_count: 103, ward_count: 31, commune_count: 72 },
+  totals: { digitized_parcel_count: 1000, ...NO_RATE, admin_unit_count: 6, ward_count: 3, commune_count: 3 },
   by_legacy_province: [
-    { legacy_province_code: "GL-CT", legacy_province_name: "Cần Thơ (cũ)", ward_count: 1, commune_count: 1, digitized_parcel_count: 500, ...NO_RATE },
-    { legacy_province_code: "GL-ST", legacy_province_name: "Sóc Trăng (cũ)", ward_count: 1, commune_count: 1, digitized_parcel_count: 300, ...NO_RATE },
-    { legacy_province_code: "GL-HG", legacy_province_name: "Hậu Giang (cũ)", ward_count: 1, commune_count: 1, digitized_parcel_count: 200, ...NO_RATE },
+    { legacy_province_code: "GL-CT", legacy_province_name: "Địa bàn giả lập A (cũ)", ward_count: 1, commune_count: 1, digitized_parcel_count: 500, ...NO_RATE },
+    { legacy_province_code: "GL-ST", legacy_province_name: "Địa bàn giả lập B (cũ)", ward_count: 1, commune_count: 1, digitized_parcel_count: 300, ...NO_RATE },
+    { legacy_province_code: "GL-HG", legacy_province_name: "Địa bàn giả lập C (cũ)", ward_count: 1, commune_count: 1, digitized_parcel_count: 200, ...NO_RATE },
   ],
   by_admin_unit: [
     { admin_unit: NINH_KIEU, registry_branch: { branch_code: "GL-KV", name: "Chi nhánh giả lập" }, digitized_parcel_count: 120, ...NO_RATE },
@@ -453,9 +453,9 @@ export const MOCK_DASHBOARD: AdminDashboard = {
 };
 
 export const MOCK_BY_LEGACY: readonly AdminUnitReportRow[] = [
-  { legacy_province_code: "GL-CT", legacy_province_name: "Cần Thơ (cũ)", ward_count: 1, commune_count: 1, case_count: 20, total_value_vnd: 50_000_000_000 },
-  { legacy_province_code: "GL-ST", legacy_province_name: "Sóc Trăng (cũ)", ward_count: 1, commune_count: 1, case_count: 12, total_value_vnd: 26_000_000_000 },
-  { legacy_province_code: "GL-HG", legacy_province_name: "Hậu Giang (cũ)", ward_count: 1, commune_count: 1, case_count: 8, total_value_vnd: 20_000_000_000 },
+  { legacy_province_code: "GL-CT", legacy_province_name: "Địa bàn giả lập A (cũ)", ward_count: 1, commune_count: 1, case_count: 20, total_value_vnd: 50_000_000_000 },
+  { legacy_province_code: "GL-ST", legacy_province_name: "Địa bàn giả lập B (cũ)", ward_count: 1, commune_count: 1, case_count: 12, total_value_vnd: 26_000_000_000 },
+  { legacy_province_code: "GL-HG", legacy_province_name: "Địa bàn giả lập C (cũ)", ward_count: 1, commune_count: 1, case_count: 8, total_value_vnd: 20_000_000_000 },
 ];
 
 export const MOCK_BY_UNIT: readonly AdminUnitReportRow[] = [
