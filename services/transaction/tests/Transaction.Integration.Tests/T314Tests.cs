@@ -191,12 +191,20 @@ public sealed class T314Tests(ServiceFixture fixture)
         {
             scope.ServiceProvider.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(p.Transferee));
             scope.ServiceProvider.GetRequiredService<ActorContext>().SetCitizen(p.Transferee);
-            var noLifetime = Options.Create(new FinanceOptions { RevenueAccount = ServiceFixture.RevenueAccount, HoldingAccount = ServiceFixture.HoldingAccount });
+            var noLifetime = Options.Create(new FinanceOptions { RevenueAccount = ServiceFixture.RevenueAccount, HoldingAccount = ServiceFixture.HoldingAccount, TreasuryName = ServiceFixture.TreasuryName });
             var commands = ActivatorUtilities.CreateInstance<PaymentCommands>(scope.ServiceProvider, noLifetime);
             var ex = await Assert.ThrowsAsync<GdddException>(() => commands.CreateOrderAsync(
                 new CreateOrderInput(Guid.Parse(p.Id), [Guid.Parse(registrationFee)], PaymentMethod.OnlineGateway, "t314-" + Guid.NewGuid().ToString("N")), CancellationToken.None));
             Assert.Equal(ErrorCodes.IntegrationNotConnected, ex.Code);
             Assert.Contains(ex.Details ?? [], d => d.Field == "online_order_lifetime" && d.Issue == "not_configured");
+
+            // T4.26 (V4 L4): thiếu Finance:TreasuryName (tên Kho bạc riêng của bản triển khai) cũng không tạo đơn.
+            var noTreasury = Options.Create(new FinanceOptions { RevenueAccount = ServiceFixture.RevenueAccount, HoldingAccount = ServiceFixture.HoldingAccount, OnlineOrderLifetime = TimeSpan.FromDays(1) });
+            var withoutTreasury = ActivatorUtilities.CreateInstance<PaymentCommands>(scope.ServiceProvider, noTreasury);
+            var missingTreasury = await Assert.ThrowsAsync<GdddException>(() => withoutTreasury.CreateOrderAsync(
+                new CreateOrderInput(Guid.Parse(p.Id), [Guid.Parse(registrationFee)], PaymentMethod.BankTransfer, "t426-" + Guid.NewGuid().ToString("N")), CancellationToken.None));
+            Assert.Equal(ErrorCodes.IntegrationNotConnected, missingTreasury.Code);
+            Assert.Contains(missingTreasury.Details ?? [], d => d.Field == "treasury_name" && d.Issue == "not_configured");
             // Chuyển khoản không cần thời hạn đơn.
             Assert.Null(commands.RequireOnlineLifetime(PaymentMethod.BankTransfer));
         }

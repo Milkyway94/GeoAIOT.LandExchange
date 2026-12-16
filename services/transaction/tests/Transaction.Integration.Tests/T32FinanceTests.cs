@@ -448,6 +448,7 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Matches("^DN-[0-9]{4}-[0-9]{6}$", order.Data["order_code"]!.GetValue<string>());
         Assert.Equal("pending", order.Data["status"]!.GetValue<string>());
         Assert.Equal(ServiceFixture.RevenueAccount, order.Data["beneficiary_account"]!.GetValue<string>());
+        Assert.Equal(ServiceFixture.TreasuryName, order.Data["beneficiary_name"]!.GetValue<string>());
         Assert.Equal("fee", order.Data["order_kind"]!.GetValue<string>());
         var orderId = order.Data["id"]!.GetValue<string>();
         var get = await Api.GetAsync(fixture.Citizen(p.Transferor), "/api/v1/payment-orders/" + orderId);
@@ -796,6 +797,71 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.DoesNotContain(fixture.Treasury.Dossiers.Values, d => d.CaseCode == p.CaseCode);
         Assert.Equal("published", await StateAsync(p.Id));
     }
+
+    /// <summary>
+    /// V4 L5 (T4.26): hồ sơ đã có kết luận chính thức (đã công bố) không nhận tiền kiểm của công dân; dòng kiểm hiện hành
+    /// không đổi. CẦN CHỐT: T4.26-PRECHECK-STATES.
+    /// </summary>
+    [Fact]
+    public async Task Precheck_AfterOfficialConclusion_IsRejected_AndChecksUnchanged()
+    {
+        var p = await PublishedAsync();
+        const string Snapshot = "SELECT string_agg(id::text || result::text || coalesce(checked_at::text, ''), ',' ORDER BY id) FROM transaction.verification_check WHERE case_id = @id AND superseded_at IS NULL";
+        var before = await fixture.ScalarAsync<string>(Snapshot, ("id", Guid.Parse(p.Id)));
+
+        var precheck = await Api.SendAsync(fixture.Citizen(p.Transferor), HttpMethod.Post, $"/api/v1/cases/{p.Id}/precheck", new JsonObject());
+
+        Assert.Equal(422, precheck.Status);
+        OpenApiContract.AssertError(precheck.Body, "CASE_INVALID_TRANSITION");
+        Assert.Equal(before, await fixture.ScalarAsync<string>(Snapshot, ("id", Guid.Parse(p.Id))));
+        Assert.Equal("published", await StateAsync(p.Id));
+    }
+
+    /// <summary>
+    /// V4 L5 (T4.26): kết quả Điều 55 gửi tổ chức công chứng là kết luận chính thức (Article55Service.Effective), kể cả khi
+    /// dòng tự kiểm hiện hành mới hơn (dữ liệu tồn trước khi precheck bị chặn theo trạng thái).
+    /// </summary>
+    [Fact]
+    public async Task NotaryDossier_UsesOfficialConclusion_EvenWhenPreliminaryIsNewer()
+    {
+        var p = await PublishedAsync(paymentMode: "direct_transfer");
+        var caseId = Guid.Parse(p.Id);
+        Assert.Equal(4L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.verification_check WHERE case_id = @id AND superseded_at IS NULL AND NOT is_preliminary AND result = 'pass'", ("id", caseId)));
+        // Bản tự kiểm hiện hành mới hơn kết luận chính thức và cho kết quả khác (manual_check, fail). Bảng kiểm chỉ thêm dòng
+        // (BR-015): dòng tự kiểm cũ được thay bằng dòng mới, như một lần tiền kiểm.
+        await fixture.ExecuteAsync(NewerPreliminarySql("verification_check", "condition_code", "manual_check", caseId));
+        await fixture.ExecuteAsync(NewerPreliminarySql("supplementary_check", "check_code", "fail", caseId));
+        Assert.True(await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.verification_check WHERE case_id = @id AND superseded_at IS NULL AND is_preliminary AND result = 'manual_check'", ("id", caseId)) > 0);
+
+        Assert.True(await ProcessAsync("case.state_changed", new JsonObject
+        {
+            ["case_id"] = p.Id,
+            ["case_code"] = p.CaseCode,
+            ["from_state"] = "pending_leader_approval",
+            ["to_state"] = "published",
+        }));
+
+        var dossier = Assert.Single(fixture.Treasury.Dossiers.Values, d => d.CaseCode == p.CaseCode);
+        Assert.Equal(
+            new[] { "pass", "pass", "pass", "pass", "pass" },
+            new[] { dossier.Article55.Clause1, dossier.Article55.Clause2, dossier.Article55.Clause3, dossier.Article55.Clause4, dossier.Article55.NotRestricted });
+    }
+
+    /// <summary>Thay dòng tự kiểm hiện hành của hồ sơ bằng dòng mới (checked_at sau một giờ) mang kết quả <paramref name="result"/>.</summary>
+    private static string NewerPreliminarySql(string table, string codeColumn, string result, Guid caseId) => $"""
+        DO $$
+        DECLARE r record; nid uuid;
+        BEGIN
+          FOR r IN SELECT * FROM transaction.{table} WHERE case_id = '{caseId:D}' AND superseded_at IS NULL AND is_preliminary LOOP
+            nid := gen_random_uuid();
+            UPDATE transaction.{table} SET superseded_at = now(), superseded_by = nid WHERE id = r.id;
+            INSERT INTO transaction.{table} (id, case_id, {codeColumn}, legal_clause, result, is_preliminary, data_source, checked_at)
+            VALUES (nid, r.case_id, r.{codeColumn}, r.legal_clause, '{result}', true, r.data_source, now() + interval '1 hour');
+          END LOOP;
+        END $$;
+        """;
 
     private async Task<bool> ProcessAsync(string eventName, JsonObject payload, Guid? eventId = null)
     {
