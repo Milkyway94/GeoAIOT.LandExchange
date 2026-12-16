@@ -509,7 +509,7 @@ func (h *Handler) previewDraft(w http.ResponseWriter, r *http.Request, _ caller)
 		h.templateError(w, r, err)
 		return
 	}
-	title, full, missing := v.ToTemplate(t).PreviewChannel(ch, vars)
+	title, full, missing := v.ToTemplate(t).PreviewChannel(ch, vars, h.Deployment)
 	if len(missing) > 0 {
 		details := make([]apperr.FieldDetail, 0, len(missing))
 		for _, m := range missing {

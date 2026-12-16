@@ -272,7 +272,7 @@ func TestSessionRevokedNotifiesOwner(t *testing.T) {
 	}
 	v := template.Version{Code: SessionRevokedTemplate, VersionNo: 1, Channels: []string{"in_app"},
 		Placeholders: []string{"actor_label", "revoked_at", "reason"}, Title: "x", Body: "{{actor_label}} {{revoked_at}} {{reason}}"}
-	if _, err := v.Render("in_app", tk.Variables); err != nil {
+	if _, err := v.Render("in_app", tk.Variables, template.Deployment{}); err != nil {
 		t.Fatalf("biến phải qua được kiểm mẫu (không dữ liệu cá nhân): %v", err)
 	}
 	p.tasks, p.keys = nil, nil

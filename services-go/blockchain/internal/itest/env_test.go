@@ -72,9 +72,11 @@ func setup(m *testing.M) (int, error) {
 	pg, err := testcontainers.Run(ctx, pgImage,
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "dev", "POSTGRES_DB": "sandat"}),
 		testcontainers.WithExposedPorts("5432/tcp"),
-		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-			wait.ForListeningPort("5432/tcp")))
+		// Mỗi chiến lược chờ có hạn riêng mặc định 60 giây, ngắn hơn hạn chung: máy tải nặng thì PostGIS khởi tạo quá
+		// 60 giây. Đặt hạn riêng bằng hạn chung như notification, integration-gateway.
+		testcontainers.WithWaitStrategyAndDeadline(5*time.Minute,
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(5*time.Minute),
+			wait.ForListeningPort("5432/tcp").WithStartupTimeout(5*time.Minute)))
 	if pg != nil {
 		defer func() { _ = testcontainers.TerminateContainer(pg) }()
 	}

@@ -140,7 +140,10 @@ func setup(m *testing.M) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	rc, err := tcrabbit.Run(ctx, rabbitImage)
+	// Mô-đun rabbitmq chờ "Server startup complete" tối đa 60 giây; máy tải nặng không đủ (T4.29). Thay bằng hạn như
+	// PostgreSQL.
+	rc, err := tcrabbit.Run(ctx, rabbitImage, testcontainers.WithWaitStrategyAndDeadline(5*time.Minute,
+		wait.ForLog(".*Server startup complete.*").AsRegexp().WithStartupTimeout(5*time.Minute)))
 	if rc != nil {
 		cl.add(func() { _ = testcontainers.TerminateContainer(rc) })
 	}
@@ -215,6 +218,8 @@ func setup(m *testing.M) (int, error) {
 		"GDDD_SMS_BASE_URL": smsURL, "GDDD_SMS_TOKEN": smsToken, "GDDD_SMS_BRANDNAME": brandname, "GDDD_SMS_TIMEOUT": "3s",
 		"GDDD_EMAIL_SMTP_ADDR": smtpAddr, "GDDD_EMAIL_FROM": "khong-tra-loi@sangiaodichdatdai.cantho.gov.vn",
 		"GDDD_EMAIL_REQUIRE_TLS": "false", "GDDD_EMAIL_TIMEOUT": "5s",
+		// Bản triển khai giả lập khác Cần Thơ: mẫu khởi tạo phải lấy tên địa phương từ cấu hình (M-22).
+		"GDDD_LOCALITY_NAME": "tỉnh Thử Nghiệm", "GDDD_LOCALITY_SHORT_NAME": "Thử Nghiệm",
 		"GDDD_AUTH_CITIZEN_ISSUER": issuer, "GDDD_AUTH_CITIZEN_JWKS_URL": jwksURL,
 		"GDDD_AUTH_OFFICER_ISSUER": officerIss, "GDDD_AUTH_OFFICER_JWKS_URL": jwksURL, "GDDD_AUTH_OFFICER_AUDIENCE": adminAud,
 	})

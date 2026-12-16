@@ -20,9 +20,10 @@ test:
 	go test -race ./...
 
 # Cần Docker: testcontainers-go dựng PostgreSQL 16 + PostGIS (nạp db/nap-thu.sh), RabbitMQ 4.1,
-# Redis 7, Kafka, mailpit; giả lập Zalo, SMS dựng từ infra/mocks. Mọi container dọn sau test.
+# Redis 7, Kafka, mailpit; giả lập Zalo, SMS dựng từ infra/mocks. Mọi container dọn sau test. Hạn 40 phút
+# cho máy tải nặng (T4.29).
 test-integration:
-	go test -race -tags integration -count=1 ./...
+	go test -race -tags integration -count=1 -timeout 40m ./...
 
 fmt-check:
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
