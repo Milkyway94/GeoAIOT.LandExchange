@@ -10,6 +10,7 @@ import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { EmptyState, Tabs } from "@/design";
 import { formatDate } from "@/lib/format";
+import { localityText } from "@/lib/locality";
 
 type GuideTab = "thu-tuc" | "huong-dan" | "hoi-dap" | "diem-tiep-nhan";
 
@@ -22,7 +23,9 @@ const TABS: readonly { key: GuideTab; label: string }[] = [
 
 // CẦN CHỐT: docs/07 mục 2 bảng endpoint còn thiếu, mục 6 — thủ tục, câu hỏi thường gặp và điểm tiếp nhận
 // chưa có endpoint. Không viết cứng nội dung (câu trả lời có số liệu chưa chốt, ví dụ D-07).
-const NO_SOURCE: Readonly<Record<Exclude<GuideTab, "huong-dan">, { title: string; reason: string }>> = {
+/** Trạng thái rỗng của các thẻ chưa có nguồn; tên Văn phòng Đăng ký đất đai đọc lúc chạy (task T4.27). */
+function noSource(registryOffice: string): Readonly<Record<Exclude<GuideTab, "huong-dan">, { title: string; reason: string }>> {
+  return {
   "thu-tuc": {
     title: "Danh mục thủ tục hành chính chưa được công bố trên sàn",
     reason: "Thủ tục đất đai tra cứu tại Cổng Dịch vụ công quốc gia. Danh mục trên sàn sẽ hiển thị khi Sở công bố.",
@@ -33,9 +36,10 @@ const NO_SOURCE: Readonly<Record<Exclude<GuideTab, "huong-dan">, { title: string
   },
   "diem-tiep-nhan": {
     title: "Danh sách điểm tiếp nhận chưa có nguồn dữ liệu",
-    reason: "Hồ sơ nộp trực tiếp tại Văn phòng Đăng ký đất đai TP. Cần Thơ hoặc một trong 28 chi nhánh.",
+    reason: `Hồ sơ nộp trực tiếp tại ${registryOffice} hoặc chi nhánh Văn phòng Đăng ký đất đai nơi có đất.`,
   },
-};
+  };
+}
 
 const LEGAL_BASES: readonly { title: string; note: string }[] = [
   { title: "Luật Đất đai 2024", note: "Luật số 31/2024/QH15" },
@@ -90,6 +94,7 @@ export function GuidePage() {
   const pathname = usePathname();
   const params = useSearchParams();
   const tab = readTab(params.get("tab"));
+  const t = localityText();
   return (
     <div className="p-narrow">
       <div className="p-head">
@@ -109,7 +114,7 @@ export function GuidePage() {
             <PlatformGuides />
           ) : (
             <div className="cd">
-              <EmptyState title={NO_SOURCE[tab].title} reason={NO_SOURCE[tab].reason} />
+              <EmptyState title={noSource(t.registryOffice)[tab].title} reason={noSource(t.registryOffice)[tab].reason} />
             </div>
           )}
         </div>
@@ -122,7 +127,7 @@ export function GuidePage() {
               <MapPin size={15} aria-hidden="true" /> Trực tuyến: đăng nhập bằng VNeID, vào mục Hồ sơ của tôi.
             </p>
             <p className="p-doclist__row">
-              <MapPin size={15} aria-hidden="true" /> Trực tiếp: Văn phòng Đăng ký đất đai TP. Cần Thơ và 28 chi nhánh.
+              <MapPin size={15} aria-hidden="true" /> Trực tiếp: {t.registryOffice} và các chi nhánh.
             </p>
           </section>
           <section className="cd p-side" aria-labelledby="gd-legal-title">
@@ -145,7 +150,12 @@ export function GuidePage() {
             <h2 id="gd-help-title" className="sec">
               Cần hỗ trợ trực tiếp
             </h2>
-            {/* CẦN CHỐT: CC-111 — số tổng đài hỗ trợ chưa chốt; không hiển thị số trên artboard. */}
+            {/* Tổng đài là cấu hình lúc chạy SUPPORT_HOTLINE (task T4.27); chưa đặt thì không hiển thị. CẦN CHỐT: CC-111. */}
+            {t.hotline && (
+              <p>
+                Tổng đài <span className="tn">{t.hotline}</span>
+              </p>
+            )}
             <p>Gửi câu hỏi cho cơ quan quản lý; câu trả lời gửi về mục Thông báo của tài khoản VNeID.</p>
             <Link href="/phan-anh" className="h-more">
               Gửi câu hỏi cho cơ quan →

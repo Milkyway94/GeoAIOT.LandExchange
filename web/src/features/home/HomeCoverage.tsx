@@ -7,6 +7,7 @@ import { unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { formatDate, formatInt, formatPercent, unitName } from "@/lib/format";
+import { withLocality } from "@/lib/locality";
 
 const TOP_UNITS = 4;
 const RATE_PENDING_NOTE = "Tỷ lệ chưa có số liệu: tổng số thửa của thành phố chưa được chốt nguồn.";
@@ -94,7 +95,7 @@ export function HomeCoverage() {
           </h2>
           {query.data ? (
             <p className="c-lead tn">
-              {formatInt(query.data.data.totals.admin_unit_count)} phường, xã TP. Cần Thơ · Cập nhật{" "}
+              {formatInt(query.data.data.totals.admin_unit_count)} {withLocality("phường, xã")} · Cập nhật{" "}
               {formatDate(query.data.meta.aggregated_at)}
             </p>
           ) : null}

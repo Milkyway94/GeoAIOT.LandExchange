@@ -3,8 +3,9 @@
 import type { Map as MlMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { formatPriceShort } from "@/lib/format";
+import { withLocality } from "@/lib/locality";
 import { getRuntimeConfig } from "@/lib/runtimeConfig";
-import { INITIAL_VIEW, MAP_LAYERS, type Bounds, type LayerKey, type PinTone, type TileConfig } from "./mapConfig";
+import { initialView, MAP_LAYERS, type Bounds, type LayerKey, type PinTone, type TileConfig } from "./mapConfig";
 
 export interface PricePin {
   lon: number;
@@ -97,8 +98,8 @@ export function MapCanvas({ tiles, layers, pins, focus, onBoundsChange, onPinSel
         map = new ml.Map({
           container: box.current,
           style: styleUrl || BASE_STYLE,
-          center: INITIAL_VIEW.center,
-          zoom: INITIAL_VIEW.zoom,
+          center: initialView().center,
+          zoom: initialView().zoom,
           attributionControl: false,
         });
         map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
@@ -166,7 +167,7 @@ export function MapCanvas({ tiles, layers, pins, focus, onBoundsChange, onPinSel
 
   return (
     <div className="mp-canvas">
-      <div ref={box} className="mp-canvas__map" aria-label="Bản đồ đất đai TP. Cần Thơ" role="region" />
+      <div ref={box} className="mp-canvas__map" aria-label={withLocality("Bản đồ đất đai")} role="region" />
       {status === "loading" ? <div className="mp-canvas__msg">Đang tải bản đồ…</div> : null}
       {status === "failed" ? (
         <div className="mp-canvas__msg" role="status">

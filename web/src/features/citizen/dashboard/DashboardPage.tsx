@@ -12,6 +12,7 @@ import { formatDateTime, formatInt, formatPriceShort } from "@/lib/format";
 import { useMe } from "../session/useCitizenSession";
 import { CitizenBlock, SessionExpiredState, isUnauthorized } from "../shared/CitizenBlock";
 import { buildTodos } from "./dashboardView";
+import { localityText } from "@/lib/locality";
 
 /** Một lời gọi GET /cases (page_size=1) lấy meta.state_counts rồi gộp theo nhóm hiển thị. */
 function useGroupCounts() {
@@ -207,7 +208,7 @@ export function DashboardPage() {
       <header className="cdb-band">
         <div>
           <h1 className="cdb-band__title">{name ? `Xin chào, ${name}` : "Bảng điều khiển"}</h1>
-          <p className="cdb-band__sub">Tổng quan hoạt động giao dịch của bạn trên Sàn giao dịch đất đai TP. Cần Thơ</p>
+          <p className="cdb-band__sub">Tổng quan hoạt động giao dịch của bạn trên {localityText().siteName}</p>
         </div>
         <div className="cdb-band__actions">
           <Link href="/ho-so/chon-hinh-thuc" className="cdb-band__btn cdb-band__btn--on">

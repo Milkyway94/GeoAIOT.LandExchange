@@ -191,18 +191,25 @@ public sealed partial class IntegrationResultCommands(
         return new Guid(bytes, bigEndian: true);
     }
 
+    /// <summary>
+    /// Kết quả Điều 55 gửi tổ chức công chứng: cùng một nguồn với chi tiết hồ sơ, tóm tắt và trang công khai
+    /// (<see cref="Article55Service.Effective"/>, <see cref="Article55Service.EffectiveSupplementary"/>): mỗi điều kiện
+    /// ưu tiên kết luận chính thức của cán bộ ở bước 3 (docs/01), không chọn theo checked_at mới nhất (V4 L5).
+    /// </summary>
     private async Task<NotaryArticle55> Article55Async(Guid caseId, CancellationToken cancellationToken)
     {
         var checks = await db.Verifications.AsNoTracking()
             .Where(v => v.CaseId == caseId && v.SupersededAt == null)
             .ToListAsync(cancellationToken);
-        var supplementary = await db.SupplementaryChecks.AsNoTracking()
+        var supplementaryRows = await db.SupplementaryChecks.AsNoTracking()
             .Where(s => s.CaseId == caseId && s.SupersededAt == null)
-            .OrderByDescending(s => s.CheckedAt)
+            .ToListAsync(cancellationToken);
+        var effective = Article55Service.Effective(checks);
+        var supplementary = Article55Service.EffectiveSupplementary(supplementaryRows)
+            .Where(s => s.CheckCode == SupplementaryCheckCode.NoRightRestriction)
             .Select(s => (VerificationResult?)s.Result)
-            .FirstOrDefaultAsync(cancellationToken);
-        string Of(VerificationConditionCode code) =>
-            Text(checks.Where(v => v.ConditionCode == code).OrderByDescending(v => v.CheckedAt).Select(v => (VerificationResult?)v.Result).FirstOrDefault());
+            .FirstOrDefault();
+        string Of(VerificationConditionCode code) => Text(effective.Single(v => v.ConditionCode == code).Result);
         return new NotaryArticle55(
             Of(VerificationConditionCode.HasCertificate), Of(VerificationConditionCode.NoDispute),
             Of(VerificationConditionCode.NoSeizure), Of(VerificationConditionCode.WithinTerm), Text(supplementary));

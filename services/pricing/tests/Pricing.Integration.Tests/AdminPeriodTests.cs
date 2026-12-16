@@ -192,7 +192,7 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
     [Fact]
     public async Task Audit_event_is_relayed_to_kafka_and_matches_contract_schema()
     {
-        var messages = await KafkaReader.ReadAsync(app.KafkaBootstrap, "gddd.domain.audit", expected: 2, TimeSpan.FromSeconds(60));
+        var messages = await KafkaReader.ReadAsync(app.KafkaBootstrap, TestData.AuditTopic, expected: 2, TimeSpan.FromSeconds(60));
         Assert.Equal(2, messages.Count);
         foreach (var message in messages)
         {

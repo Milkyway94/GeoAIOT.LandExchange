@@ -4,19 +4,21 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/design";
 import { AccountSlot } from "@/features/citizen/session/AccountSlot";
+import { localityText } from "@/lib/locality";
 import { BrandMark } from "./BrandMark";
 import { CITIZEN_NAV, isActive } from "./routes";
 
 /** Thanh đầu trang cổng công dân theo Main.dc.html: cao 60px, nav 6 mục, nút đăng nhập. */
 export function CitizenHeader() {
   const pathname = usePathname();
+  const t = localityText();
   return (
     <header className="c-header">
-      <Link href="/" className="c-brand" aria-label="Sàn giao dịch đất đai TP. Cần Thơ — Trang chủ">
+      <Link href="/" className="c-brand" aria-label={`${t.siteName} — Trang chủ`}>
         <BrandMark />
         <span className="c-brand__text">
           <span className="c-brand__name">Sàn giao dịch đất đai</span>
-          <span className="c-brand__city">TP. CẦN THƠ</span>
+          {t.localityUpper && <span className="c-brand__city">{t.localityUpper}</span>}
         </span>
       </Link>
       <nav className="c-nav" aria-label="Điều hướng chính">

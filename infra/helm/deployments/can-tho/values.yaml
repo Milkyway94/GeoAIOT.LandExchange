@@ -10,6 +10,19 @@ global:
   # Lược đồ URL của ứng dụng điện thoại của bản triển khai (theo infra/compose). CẦN CHỐT: CC-228.
   mobileApp:
     scheme: sangddcantho
+  # Giá trị hiển thị riêng địa phương, chỉ chart web dùng (task T4.27, M-22; web/src/lib/locality.ts). Công khai, không bí mật.
+  locality:
+    name: TP. Cần Thơ
+    registryOfficeName: Văn phòng Đăng ký đất đai TP. Cần Thơ
+    # CẦN CHỐT: CC-111 — số tổng đài hỗ trợ chưa xác nhận; trống thì web không hiển thị.
+    supportHotline: ""
+    # CẦN CHỐT: FOOTER-ADDR — địa chỉ cơ quan chủ quản trên chân trang chờ Sở NN&MT xác nhận; trống thì không hiển thị.
+    supportAddress: ""
+    # Địa bàn trước sắp xếp 01/7/2025 (NQ 1668/NQ-UBTVQH15), "mã:tên". CẦN CHỐT: T4.7-LEGACY-PROVINCE-CODE — mã chính thức.
+    legacyProvinces: "92:TP Cần Thơ,93:Tỉnh Hậu Giang,94:Tỉnh Sóc Trăng"
+    # Bản đồ C-03: tâm phường Ninh Kiều "kinh độ,vĩ độ,mức thu phóng"; khung tải danh sách "tây,nam,đông,bắc".
+    mapInitialView: "105.78,10.03,11"
+    mapInitialBounds: "105.3,9.5,106.2,10.35"
   externalSecrets:
     enabled: true
     storeKind: ClusterSecretStore

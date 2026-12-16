@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { ThemeToggle, WipInline } from "@/design";
 import { BrandMark } from "@/layout/BrandMark";
 import { currentPortal } from "@/lib/env";
+import { localityText } from "@/lib/locality";
 import { getRuntimeConfig } from "@/lib/runtimeConfig";
 import { adminPortalHref } from "./adminPortalLink";
 import { VneidLoginButton } from "./VneidLoginButton";
@@ -19,7 +20,10 @@ interface LoginPageProps {
 
 export function LoginPage({ children }: LoginPageProps = {}) {
   // ADMIN_PORTAL_URL đọc lúc chạy (task T4.20), không nhúng lúc build.
-  const adminHref = adminPortalHref(currentPortal(), getRuntimeConfig().adminPortalUrl);
+  const cfg = getRuntimeConfig();
+  const adminHref = adminPortalHref(currentPortal(), cfg.adminPortalUrl);
+  // Tên địa phương đọc lúc chạy (task T4.27); chưa cấu hình thì bỏ phần tên địa phương.
+  const t = localityText(cfg);
   return (
     <div className="l-shell">
       <aside className="l-hero" aria-label="Giới thiệu sàn">
@@ -27,20 +31,20 @@ export function LoginPage({ children }: LoginPageProps = {}) {
           <BrandMark />
           <span className="l-brand__text">
             <span className="l-brand__name">Sàn giao dịch đất đai</span>
-            <span className="l-brand__city">TP. CẦN THƠ</span>
+            {t.localityUpper && <span className="l-brand__city">{t.localityUpper}</span>}
           </span>
         </Link>
         <div className="l-hero__body">
           <p className="l-hero__title">Cổng giao dịch đất đai của chính quyền số</p>
           <p className="l-hero__text">
-            Nền tảng giao dịch quyền sử dụng đất do Sở Nông nghiệp và Môi trường TP. Cần Thơ vận hành, ghi mốc xử
-            lý hồ sơ lên sổ cái điện tử do nhiều cơ quan cùng vận hành và xác nhận.
+            Nền tảng giao dịch quyền sử dụng đất do {t.agencyName} vận hành, ghi mốc xử lý hồ sơ lên sổ cái điện tử
+            do nhiều cơ quan cùng vận hành và xác nhận.
           </p>
           <Link href="/huong-dan" className="l-hero__link">
             Hướng dẫn giao dịch và thủ tục
           </Link>
         </div>
-        <div className="l-hero__foot">Sở NN&amp;MT TP. Cần Thơ · Sổ cái điện tử</div>
+        <div className="l-hero__foot">{t.agencyShort} · Sổ cái điện tử</div>
       </aside>
 
       <div className="l-panel">
@@ -77,7 +81,7 @@ export function LoginPage({ children }: LoginPageProps = {}) {
           </div>
         </main>
         <footer className="l-footer">
-          <span>© 2026 Sở NN&amp;MT TP. Cần Thơ</span>
+          <span>© 2026 {t.agencyShort}</span>
           <WipInline title="AI định giá" />
           <span className="l-footer__links">
             <Link href="/dieu-khoan">Điều khoản</Link>

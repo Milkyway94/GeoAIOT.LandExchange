@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { localityText } from "@/lib/locality";
 import { BrandMark } from "./BrandMark";
 
 interface FooterGroup {
@@ -36,6 +37,7 @@ const GROUPS: readonly FooterGroup[] = [
 ];
 
 export function CitizenFooter() {
+  const t = localityText();
   return (
     <footer className="c-footer">
       <div className="c-footer__grid">
@@ -44,11 +46,22 @@ export function CitizenFooter() {
             <BrandMark size={32} />
             <span className="c-footer__name">Sàn giao dịch đất đai</span>
           </div>
-          {/* CẦN CHỐT: FOOTER-ADDR — địa chỉ và thông tin cơ quan chủ quản trên chân trang chờ Sở NN&MT xác nhận (8.6 F8). */}
+          {/* Tên địa phương và địa chỉ là cấu hình lúc chạy LOCALITY_NAME, SUPPORT_ADDRESS (task T4.27).
+              CẦN CHỐT: FOOTER-ADDR — địa chỉ cơ quan chủ quản chờ Sở NN&MT xác nhận (8.6 F8); chưa đặt thì không hiển thị. */}
           <p className="c-footer__agency">
             Sở Nông nghiệp và Môi trường
-            <br />
-            TP. Cần Thơ
+            {t.locality && (
+              <>
+                <br />
+                {t.locality}
+              </>
+            )}
+            {t.address && (
+              <>
+                <br />
+                {t.address}
+              </>
+            )}
           </p>
         </div>
         {GROUPS.map((g) => (
@@ -67,7 +80,9 @@ export function CitizenFooter() {
         ))}
       </div>
       <div className="c-footer__bottom">
-        <span>© 2026 Sàn giao dịch đất đai TP. Cần Thơ · Sở NN&amp;MT TP. Cần Thơ</span>
+        <span>
+          © 2026 {t.siteName} · {t.agencyShort}
+        </span>
       </div>
     </footer>
   );

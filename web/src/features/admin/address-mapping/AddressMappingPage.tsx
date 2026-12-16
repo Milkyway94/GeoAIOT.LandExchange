@@ -17,7 +17,7 @@ import { DisabledAction, PageBar, Panel, StatRow } from "../common/ui";
 import {
   CONFIDENCE_VIEW,
   KIND_LABEL,
-  LEGACY_PROVINCES,
+  legacyProvinceOptions,
   legacyProvinceName,
   mappingKind,
   oneToManyGroups,
@@ -282,8 +282,8 @@ export function AddressMappingPage() {
                 <Panel title="Bảng ánh xạ đơn vị hành chính" id="am-table">
                   <div className="a-filters">
                     <select className="field__control" aria-label="Lọc theo địa bàn hợp nhất" value={prov} onChange={(e) => setProv(e.target.value)}>
-                      <option value="">Ba địa bàn hợp nhất</option>
-                      {LEGACY_PROVINCES.map((p) => (
+                      <option value="">Mọi địa bàn hợp nhất</option>
+                      {legacyProvinceOptions().map((p) => (
                         <option key={p.code} value={p.code}>{p.name}</option>
                       ))}
                     </select>
@@ -322,9 +322,9 @@ export function AddressMappingPage() {
                 <OneToMany groups={oneToManyGroups(d.rows)} onDone={setFlash} />
               </div>
               <aside className="a-cases__side">
-                <Panel title="Ba địa bàn hợp nhất từ 01/7/2025" id="am-legacy">
+                <Panel title="Địa bàn hợp nhất từ 01/7/2025" id="am-legacy">
                   <ul className="a-list a-pad">
-                    {LEGACY_PROVINCES.map((p) => (
+                    {legacyProvinceOptions().map((p) => (
                       <li key={p.code} className="a-row-between">
                         <span>{p.name}</span>
                         <span className="tn a-sub">{formatInt(new Set(d.rows.filter((m) => m.legacy_province_code === p.code).map((m) => m.old_unit_code)).size)} đơn vị cấp xã cũ</span>

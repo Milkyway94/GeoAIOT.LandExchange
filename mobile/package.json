@@ -46,9 +46,9 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "gen:api": "node scripts/gen-api.mjs",
-    "bundle:android": "expo export --platform android --output-dir dist/android",
-    "bundle:ios": "expo export --platform ios --output-dir dist/ios",
-    "export:web": "EXPO_PUBLIC_API_MOCKING=enabled expo export --platform web --output-dir dist/web"
+    "bundle:android": "expo export --platform android --output-dir dist/android --clear",
+    "bundle:ios": "expo export --platform ios --output-dir dist/ios --clear",
+    "export:web": "EXPO_PUBLIC_API_MOCKING=enabled expo export --platform web --output-dir dist/web --clear"
   },
   "private": true,
   "engines": {

@@ -389,10 +389,26 @@ public sealed partial class CitizenCaseCommands(
         return (c, price, flags);
     }
 
-    /// <summary>POST /cases/{id}/precheck: tiền kiểm sơ bộ (is_preliminary = true).</summary>
+    /// <summary>
+    /// Trạng thái hồ sơ nhận tiền kiểm của công dân (V4 L5). docs/04 mô tả precheck là "tiền kiểm sơ bộ … cán bộ
+    /// xác thực lại chính thức ở bước 3" và docs/07 chỉ gọi precheck trong các bước lập hồ sơ, nhưng không liệt kê
+    /// trạng thái; giữ ở trạng thái công dân còn chỉnh hồ sơ: draft và awaiting_supplement.
+    /// CẦN CHỐT: T4.26-PRECHECK-STATES
+    /// </summary>
+    internal static readonly IReadOnlySet<CaseState> PrecheckStates = new HashSet<CaseState> { CaseState.Draft, CaseState.AwaitingSupplement };
+
+    /// <summary>
+    /// POST /cases/{id}/precheck: tiền kiểm sơ bộ (is_preliminary = true). Chỉ nhận ở <see cref="PrecheckStates"/>;
+    /// trạng thái khác (đã tiếp nhận, đã có kết luận chính thức, đã công bố…) trả 422 CASE_INVALID_TRANSITION.
+    /// </summary>
     public async Task<JsonObject> PrecheckAsync(Guid id, CancellationToken cancellationToken)
     {
         var c = await store.ForCitizenWriteAsync(id, cancellationToken);
+        if (!PrecheckStates.Contains(c.State))
+        {
+            throw Errors.ActionNotAllowedInState(c.State);
+        }
+
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var run = await article55.RunAsync(c, settings, cancellationToken);
         if (run.Parcel is null)

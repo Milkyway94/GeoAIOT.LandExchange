@@ -11,6 +11,7 @@ import { EmptyState, Tabs } from "@/design";
 import { formatDate } from "@/lib/format";
 import { Article } from "../news/Article";
 import { parseArticle } from "../news/newsView";
+import { localityText } from "@/lib/locality";
 
 type LegalKey = "dieu-khoan-su-dung" | "chinh-sach-bao-mat" | "xu-ly-du-lieu-ca-nhan";
 
@@ -101,8 +102,8 @@ function LegalDoc({ slug, versionNo, onVersion }: LegalDocProps) {
               ) : null}
               <p className="lg-doc__meta tn">
                 Hiệu lực từ: {item.effective_from ? formatDate(item.effective_from) : "chưa công bố ngày hiệu lực"} · Phiên bản{" "}
-                {item.version_no ?? "—"} công bố ngày {formatDate(item.published_at)} · Đơn vị vận hành: Sở Nông nghiệp và Môi
-                trường TP. Cần Thơ
+                {item.version_no ?? "—"} công bố ngày {formatDate(item.published_at)} · Đơn vị vận hành:{" "}
+                {localityText().agencyName}
               </p>
               {item.summary ? <p className="nw-article__lead">{item.summary}</p> : null}
               <Article sections={sections} headingLevel={3} />

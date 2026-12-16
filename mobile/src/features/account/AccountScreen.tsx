@@ -21,6 +21,7 @@ import { Screen } from "@/layout/Screen";
 import { formatDateTime, unitName } from "@/lib/format";
 import { MyDataSection } from "./AccountData";
 import { CHANNEL_LABEL } from "./accountView";
+import { platformName } from "@/lib/locality";
 
 type Citizen = components["schemas"]["Citizen"];
 
@@ -236,7 +237,7 @@ export function AccountScreen() {
         />
       ) : null}
       <Stack gap={2} style={{ alignItems: "center", paddingVertical: 8 }}>
-        <Txt v="cap">Sàn giao dịch đất đai TP Cần Thơ</Txt>
+        <Txt v="cap">{platformName()}</Txt>
         <Txt v="cap" tn>
           Phiên bản 0.1.0 · Sở Nông nghiệp và Môi trường
         </Txt>
