@@ -28,6 +28,7 @@ import (
 	"gddd-cantho/services-go/notification/internal/auth"
 	"gddd-cantho/services-go/notification/internal/identity"
 	"gddd-cantho/services-go/notification/internal/store"
+	"gddd-cantho/services-go/notification/internal/template"
 )
 
 // Inbox là phần store dùng cho hộp thư.
@@ -63,9 +64,11 @@ type Handler struct {
 	// Names dựng full_name, unit_name của OfficerRef; nil thì OfficerRef chỉ có id.
 	Names OfficerNames
 	// Ready kiểm các phụ thuộc cho /readyz.
-	Ready  func(ctx context.Context) error
-	Now    func() time.Time
-	Logger *slog.Logger
+	Ready func(ctx context.Context) error
+	// Deployment điền biến của bản triển khai khi xem thử mẫu (như lúc gửi).
+	Deployment template.Deployment
+	Now        func() time.Time
+	Logger     *slog.Logger
 }
 
 // Routes trả bộ định tuyến.

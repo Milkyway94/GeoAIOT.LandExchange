@@ -180,7 +180,7 @@ func (a *App) openRabbit() (*rabbitmq.Publisher, error) {
 
 func (a *App) wireDispatch(dd dedup.Store) error {
 	cfg := a.cfg
-	d := &dispatch.Dispatcher{Templates: a.store, Store: a.store, Logger: a.logger, Senders: map[string]channel.Sender{
+	d := &dispatch.Dispatcher{Templates: a.store, Store: a.store, Logger: a.logger, Deployment: cfg.Deployment(), Senders: map[string]channel.Sender{
 		"zalo": channel.NewZalo(channel.ZaloConfig{BaseURL: cfg.Zalo.BaseURL, AccessToken: cfg.Zalo.AccessToken, Timeout: cfg.Zalo.Timeout}),
 		"sms": channel.NewSMS(channel.SMSConfig{BaseURL: cfg.SMS.BaseURL, Token: cfg.SMS.Token, Brandname: cfg.SMS.Brandname,
 			Timeout: cfg.SMS.Timeout}),
@@ -248,7 +248,7 @@ func (a *App) wireHTTP(ctx context.Context) error {
 		return err
 	}
 	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, News: a.store, Citizen: cit, Officer: off, Directory: a.identity,
-		Names: a.identity, Ready: a.ready, Logger: a.logger}
+		Names: a.identity, Ready: a.ready, Deployment: a.cfg.Deployment(), Logger: a.logger}
 	a.http = &http.Server{Handler: otel.HTTPMiddleware(a.logger, "notification-service", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 	a.listener, err = net.Listen("tcp", a.cfg.HTTPAddr)

@@ -168,7 +168,7 @@ func TestSendsThroughEachChannelMock(t *testing.T) {
 	}
 	s := mockMessages(t, smsURL)
 	if len(s.Data) != 1 || s.Data[0]["to"] != phone || s.Data[0]["brandname"] != brandname ||
-		s.Data[0]["text"] != "Sàn GDĐĐ Cần Thơ: hồ sơ HS-2026-000123 chuyển sang trạng thái Đã tiếp nhận." {
+		s.Data[0]["text"] != "Sàn GDĐĐ Thử Nghiệm: hồ sơ HS-2026-000123 chuyển sang trạng thái Đã tiếp nhận." {
 		t.Fatalf("giả lập SMS: %+v", s)
 	}
 	var mails struct {
@@ -356,7 +356,7 @@ func TestKafkaEventToInAppInbox(t *testing.T) {
 	}
 	waitFor(t, "SMS tới giả lập", 30*time.Second, func() bool {
 		for _, m := range mockMessages(t, smsURL).Data {
-			if m["text"] == "Sàn GDĐĐ Cần Thơ: hồ sơ HS-2026-000777 chuyển sang trạng thái Đã tiếp nhận." && m["to"] == phone {
+			if m["text"] == "Sàn GDĐĐ Thử Nghiệm: hồ sơ HS-2026-000777 chuyển sang trạng thái Đã tiếp nhận." && m["to"] == phone {
 				return true
 			}
 		}

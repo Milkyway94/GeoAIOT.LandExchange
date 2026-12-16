@@ -70,7 +70,7 @@ func TestPartyLinkedNotifiesLinkedCitizenInApp(t *testing.T) {
 		if len(s.Channels) != 1 || s.Channels[0] != "in_app" {
 			t.Fatalf("mẫu chỉ có kênh trong ứng dụng: %v", s.Channels)
 		}
-		title, body, _, err := s.Version().Preview(tk.Variables)
+		title, body, _, err := s.Version().Preview(tk.Variables, template.Deployment{})
 		if err != nil || !strings.Contains(title+body, "HS-2026-000123") || !strings.Contains(body, "bên được tặng cho") {
 			t.Fatalf("dựng nội dung: %v %q %q", err, title, body)
 		}

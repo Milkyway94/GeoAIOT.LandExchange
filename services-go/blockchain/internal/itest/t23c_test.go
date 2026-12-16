@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,6 +42,11 @@ func alertEvent(label, code string, at time.Time) kafka.Envelope {
 // Đầu cuối qua Kafka: security.alert_raised (phát hai lần) trên gddd.domain.security, cùng nhóm tiêu thụ
 // với audit.entry_recorded → đúng một dòng audit_log security.alert.<alert_code>; security.session_revoked
 // cùng topic bị bỏ qua.
+//
+// Chỉ đọc bản ghi phát từ lúc phép thử bắt đầu, bằng nhóm tiêu thụ riêng: topic gddd.domain.audit còn sự kiện của
+// TestKafkaIngestToAnchorConfirmed. Trước T4.29, tên nhóm lấy 8 ký tự đầu của UUIDv7 (đổi sau mỗi 65,5 giây) và
+// đọc từ đầu topic: hai phép thử cách nhau quá 65,5 giây (máy tải nặng) thì nhóm mới đọc lại sự kiện case.approve
+// của phép thử kia và ghi dòng thứ hai (G-09); dưới 65,5 giây thì trùng nhóm, đọc tiếp offset đã commit.
 func TestKafkaAlertToAuditLog(t *testing.T) {
 	e := newEnv(t, ledger.NetworkLocalHashChain, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -54,6 +60,7 @@ func TestKafkaAlertToAuditLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	since := time.Now()
 	ev := alertEvent("kafka", "ip_out_of_range", time.Date(2026, 12, 12, 9, 30, 0, 0, time.UTC))
 	other := ev
 	other.EventID, other.EventName, other.EventVersion = uuidFor("revoked-kafka"), "security.session_revoked", 1
@@ -62,27 +69,42 @@ func TestKafkaAlertToAuditLog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	service := "blockchain-service-itest-" + kafka.NewEventID()[:8]
+	service := "blockchain-service-itest-" + kafka.NewEventID()
 	cc, err := kgo.NewClient(append(kafka.ConsumerOptions(brokers, service, ingest.Topic, ingest.AlertTopic),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.AllowAutoTopicCreation())...)
+		kgo.ConsumeResetOffset(kgo.NewOffset().AfterMilli(since.UnixMilli())), kgo.AllowAutoTopicCreation())...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cc.Close()
 	alerts := &ingest.AlertHandler{Store: e.st, Backoff: func(int) time.Duration { return 20 * time.Millisecond }, Logger: discard()}
+	route := ingest.Route(map[string]kafka.Handler{ingest.EventName: e.handler.Handle, ingest.AlertEventName: alerts.Handle})
+	// Ba bản ghi cùng khoá phân vùng nên xử lý theo thứ tự phát: xử lý xong other thì hai bản của ev đã xong.
+	otherDone := make(chan struct{})
+	var once sync.Once
 	consumer, err := kafka.NewConsumer(cc, kafka.ConsumerConfig{Service: service,
-		Handler: ingest.Route(map[string]kafka.Handler{ingest.EventName: e.handler.Handle, ingest.AlertEventName: alerts.Handle}),
-		Dedup:   ingest.Dedup{Store: e.st}, Logger: discard()})
+		Handler: func(ctx context.Context, env kafka.Envelope) error {
+			if err := route(ctx, env); err != nil {
+				return err
+			}
+			if env.EventID == other.EventID {
+				once.Do(func() { close(otherDone) })
+			}
+			return nil
+		},
+		Dedup: ingest.Dedup{Store: e.st}, Logger: discard()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rctx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- consumer.Run(rctx) }()
-	for queryInt(t, `SELECT count(*) FROM blockchain.audit_log`) == 0 && ctx.Err() == nil {
-		time.Sleep(200 * time.Millisecond)
+	select {
+	case <-otherDone:
+	case err := <-done:
+		t.Fatalf("consumer dừng trước khi xử lý hết: %v", err)
+	case <-ctx.Done():
+		t.Fatal("quá hạn chờ xử lý ba bản ghi")
 	}
-	time.Sleep(time.Second)
 	stop()
 	if err := <-done; err != nil {
 		t.Fatal(err)

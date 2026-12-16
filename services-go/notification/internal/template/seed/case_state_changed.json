@@ -4,10 +4,10 @@
   "topic": "case_state",
   "channels": ["in_app", "zalo", "sms", "email"],
   "description": "Báo công dân hồ sơ chuyển trạng thái (sự kiện case.state_changed).",
-  "placeholders": ["case_code", "state_label"],
+  "placeholders": ["case_code", "state_label", "platform_name", "platform_short_name"],
   "title": "Hồ sơ {{case_code}} chuyển trạng thái",
-  "body": "Hồ sơ {{case_code}} của Ông/Bà đã chuyển sang trạng thái: {{state_label}}. Xem chi tiết tại mục Hồ sơ của tôi trên Sàn giao dịch đất đai thành phố Cần Thơ.",
-  "short_body": "Sàn GDĐĐ Cần Thơ: hồ sơ {{case_code}} chuyển sang trạng thái {{state_label}}.",
+  "body": "Hồ sơ {{case_code}} của Ông/Bà đã chuyển sang trạng thái: {{state_label}}. Xem chi tiết tại mục Hồ sơ của tôi trên {{platform_name}}.",
+  "short_body": "{{platform_short_name}}: hồ sơ {{case_code}} chuyển sang trạng thái {{state_label}}.",
   "sample_data": {"case_code": "HS-2026-000123", "state_label": "Đã tiếp nhận"},
   "change_note": "Nạp từ mẫu v1 của task T2.4 (đề xuất, chờ Văn phòng Đăng ký đất đai duyệt câu chữ)."
 }

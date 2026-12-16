@@ -86,6 +86,20 @@ của T4.11, `periodic_report_overdue` của T4.17), chỉ khi mẫu chưa có p
 `POST /api/v1/admin/templates/{code}/drafts/{draft_id}/publish`. Chưa phát hành thì tác vụ dùng mẫu đó
 vào dead letter.
 
+**Giá trị riêng của bản triển khai** (task T4.29, M-22). Mẫu không viết cứng tên địa phương; bốn biến dưới đây
+do service điền từ cấu hình lúc gửi và lúc xem thử, người soạn dùng như biến thường, tác vụ gửi không được mang
+các biến này (mang thì lỗi biến, vào dead letter), `sample_data` mang thì bị thay bằng giá trị cấu hình:
+
+| Biến trong mẫu | Lấy từ | Thiếu cấu hình thì hiện |
+|---|---|---|
+| `{{platform_name}}` | "Sàn giao dịch đất đai " + `GDDD_LOCALITY_NAME` | "Sàn giao dịch đất đai" |
+| `{{platform_short_name}}` | "Sàn GDĐĐ " + `GDDD_LOCALITY_SHORT_NAME` (rỗng thì `GDDD_LOCALITY_NAME`) | "Sàn GDĐĐ" |
+| `{{registry_office_name}}` | `GDDD_REGISTRY_OFFICE_NAME` | "Văn phòng Đăng ký đất đai" + `GDDD_LOCALITY_NAME` nếu có (như web, mobile) |
+| `{{support_hotline}}` | `GDDD_SUPPORT_HOTLINE` | "tổng đài hỗ trợ của Văn phòng Đăng ký đất đai" |
+
+Lệnh nạp không sửa mẫu đã có phiên bản, nên câu chữ mới của mẫu khởi tạo chỉ áp cho cụm nạp lần đầu. Cụm đã có
+phiên bản cũ (câu chữ viết cứng) muốn đổi thì soạn bản nháp mới qua `/admin/templates` rồi phát hành như thường.
+
 ## Tin tức và thông báo chính thức (task T4.4)
 
 Bảng `news_article`, `news_article_version`, `content_publication_log` (db/notification V001; docs/04

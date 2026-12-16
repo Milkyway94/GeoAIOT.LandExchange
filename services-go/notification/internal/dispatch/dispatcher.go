@@ -41,8 +41,10 @@ type Dispatcher struct {
 	Store     Store
 	// Senders theo kênh zalo, sms, email. in_app không cần Sender.
 	Senders map[string]channel.Sender
-	Now     func() time.Time
-	Logger  *slog.Logger
+	// Deployment là giá trị riêng của bản triển khai điền vào biến platform_name... của mẫu (cấu hình GDDD_LOCALITY_NAME...).
+	Deployment template.Deployment
+	Now        func() time.Time
+	Logger     *slog.Logger
 }
 
 // Handle là rabbitmq.TaskHandler.
@@ -64,7 +66,7 @@ func (d *Dispatcher) Handle(ctx context.Context, del rabbitmq.Delivery) error {
 		}
 		return err
 	}
-	rendered, err := ver.Render(t.Channel, t.Variables)
+	rendered, err := ver.Render(t.Channel, t.Variables, d.Deployment)
 	if err != nil {
 		return retry.Permanent(err)
 	}

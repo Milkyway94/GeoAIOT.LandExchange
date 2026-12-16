@@ -18,6 +18,10 @@ import (
 //
 // Không nạp bằng migration vì db/ thuộc contract-owner (docs/13 mục 13.4).
 //
+// Mẫu khởi tạo không viết cứng giá trị riêng của địa phương: tên sàn, văn phòng đăng ký, tổng đài là biến của bản
+// triển khai (deployment.go), service điền từ cấu hình lúc gửi (M-22). Lệnh nạp không sửa mẫu đã có phiên bản, nên
+// đổi câu chữ ở đây chỉ áp cho cụm mới; cụm đã có phiên bản đổi câu chữ bằng bản nháp mới qua /admin/templates.
+//
 // CẦN CHỐT: T2.4-TEMPLATE-CONTENT — câu chữ là đề xuất, chờ Văn phòng Đăng ký đất đai duyệt.
 //
 //go:embed seed/*.json
@@ -60,7 +64,7 @@ func (s Seed) Validate() error {
 		return fmt.Errorf("mẫu %s: %w", s.Code, err)
 	}
 	// Mẫu khởi tạo phải có sample_data đủ và đúng biến để xem thử ngay sau khi nạp.
-	if _, _, _, err := s.Version().Preview(s.SampleData); err != nil {
+	if _, _, _, err := s.Version().Preview(s.SampleData, Deployment{}); err != nil {
 		return fmt.Errorf("%w: mẫu %s, sample_data: %v", ErrInvalidDraftFields, s.Code, err)
 	}
 	return nil
