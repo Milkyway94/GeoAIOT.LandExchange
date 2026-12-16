@@ -1,6 +1,8 @@
 // Cấu hình môi trường của ứng dụng. Giá trị đọc từ biến EXPO_PUBLIC_* lúc đóng gói.
 // Truy cập nguyên văn process.env.EXPO_PUBLIC_* để Expo nhúng giá trị lúc build.
 
+import { LOCALITY } from "./locality";
+
 /**
  * Đường dẫn gốc API qua API Gateway (APISIX, cổng 9080 ở máy phát triển — infra/gateway/apisix/config.yaml).
  * CẦN CHỐT: MOB-03 — địa chỉ gateway công khai cho ứng dụng di động ở môi trường thật.
@@ -20,8 +22,8 @@ export const WEB_PORTAL_URL: string = process.env.EXPO_PUBLIC_WEB_PORTAL_URL ?? 
 
 /**
  * redirect_uri gửi cho GET /auth/vneid/authorize-url (docs/04 QT-VR7): ứng dụng là một cổng công dân riêng, giá trị
- * `sangddcantho://dang-nhap/xu-ly` là một phần tử của danh sách CitizenLogin:AllowedRedirectUris và Valid Redirect URIs
+ * `<lược đồ ứng dụng>://dang-nhap/xu-ly` (lược đồ: EXPO_PUBLIC_APP_SCHEME) là một phần tử của danh sách CitizenLogin:AllowedRedirectUris và Valid Redirect URIs
  * của client realm công dân trên Keycloak (so khớp tuyệt đối). Biến môi trường chỉ để trỏ máy chủ phát triển khác.
  * CẦN CHỐT: CC-228 — lược đồ riêng hay App Link/Universal Link https:// hay lược đồ tên miền đảo.
  */
-export const MOBILE_REDIRECT_URI: string = process.env.EXPO_PUBLIC_VNEID_REDIRECT_URI ?? "sangddcantho://dang-nhap/xu-ly";
+export const MOBILE_REDIRECT_URI: string = process.env.EXPO_PUBLIC_VNEID_REDIRECT_URI ?? `${LOCALITY.appScheme}://dang-nhap/xu-ly`;

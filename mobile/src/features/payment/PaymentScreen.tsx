@@ -127,7 +127,7 @@ export function PaymentScreen() {
           await unwrap(
             api.transaction.POST("/payment-orders/{id}/transactions", {
               params: { path: { id: created.id }, header: { "Idempotency-Key": Crypto.randomUUID() } },
-              // CẦN CHỐT: CC-229 — Cổng thanh toán có nhận lược đồ riêng sangddcantho://ho-so/ không (QT-F28).
+              // CẦN CHỐT: CC-229 — Cổng thanh toán có nhận lược đồ riêng <APP_SCHEME>://ho-so/ không (QT-F28).
               body: { channel_name: channel, return_url: paymentReturnUrl(case_code, created.id) },
             }),
           )
