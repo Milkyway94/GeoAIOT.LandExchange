@@ -24,6 +24,7 @@ import { formatArea, formatPricePerM2 } from "@/lib/format";
 import { useSession } from "@/features/session/SessionProvider";
 import { FeeEstimate, PriceCheck, StepHeader, TypeOption } from "./SubmitParts";
 import { NATIONAL_ID_PATTERN, counterpartLabel, counterpartRole, formatPriceInput, isSubmitCaseType, parsePriceInput, precheckGate } from "./submitView";
+import { registryOfficeName } from "@/lib/locality";
 
 type Detail = components["schemas"]["CitizenCaseDetail"];
 
@@ -179,7 +180,7 @@ function StepTwo({ detail }: { detail: Detail }) {
       {gate.blocked ? (
         <Card edge="e">
           <Txt v="body" c="err">
-            Có điều kiện không đạt nên chưa gửi được hồ sơ. Liên hệ chi nhánh Văn phòng Đăng ký đất đai nơi có đất để được hướng dẫn.
+            Có điều kiện không đạt nên chưa gửi được hồ sơ. Liên hệ chi nhánh {registryOfficeName()} nơi có đất để được hướng dẫn.
           </Txt>
         </Card>
       ) : null}

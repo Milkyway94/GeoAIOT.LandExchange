@@ -18,8 +18,8 @@ import { listingHref } from "../listing/listingView";
 import { MapCanvas, type MapFocus, type PricePin } from "./MapCanvas";
 import {
   AREA_BANDS,
-  INITIAL_BOUNDS,
-  INITIAL_VIEW,
+  initialBounds,
+  initialView,
   MAP_LAYERS,
   PRICE_BANDS,
   boundsAround,
@@ -191,8 +191,8 @@ export function MapPage() {
   const listingHeading = useListingHeading();
   // TILE_URL đọc lúc chạy (T4.20); giữ một đối tượng cố định suốt vòng đời trang vì MapCanvas dựng lại bản đồ khi đổi.
   const [tiles] = useState(() => tileConfig(getRuntimeConfig().tileUrl));
-  const [bounds, setBounds] = useState<Bounds>(INITIAL_BOUNDS);
-  const [zoom, setZoom] = useState<number>(INITIAL_VIEW.zoom);
+  const [bounds, setBounds] = useState<Bounds>(initialBounds);
+  const [zoom, setZoom] = useState<number>(() => initialView().zoom);
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);
   const [applied, setApplied] = useState<Filters>(NO_FILTERS);
   const [layers, setLayers] = useState<ReadonlySet<LayerKey>>(() => new Set(MAP_LAYERS.filter((l) => l.defaultOn).map((l) => l.key)));

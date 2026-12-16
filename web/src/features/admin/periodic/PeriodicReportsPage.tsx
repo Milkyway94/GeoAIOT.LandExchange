@@ -26,6 +26,13 @@ import {
   type PeriodicStatus,
   type Schedule,
 } from "./periodicModel";
+import { localityText } from "@/lib/locality";
+
+/** Dòng cơ quan trên mẫu báo cáo: "Uỷ ban nhân dân <địa phương> · Sở Nông nghiệp và Môi trường" (task T4.27); chưa cấu hình tên địa phương thì chỉ tên Sở. */
+function periodicReportOrg(): string {
+  const { locality } = localityText();
+  return locality ? `Uỷ ban nhân dân ${locality} · Sở Nông nghiệp và Môi trường` : "Sở Nông nghiệp và Môi trường";
+}
 
 const KEY = ["admin", "periodic-reports"] as const;
 const SYNC_QUEUE_HREF = "/admin/tich-hop#hang-doi";
@@ -91,7 +98,7 @@ function Preview({ report, name, onPrepare, canPrep }: { report: PeriodicReport;
           Bản lập ngày {formatDateTime(report.prepared_at)} bởi {report.prepared_by?.full_name ?? "—"}. Số liệu chốt đến {formatDate(report.period_to)}.
         </p>
         <div className="a-doc">
-          <p className="a-doc__org">Uỷ ban nhân dân thành phố Cần Thơ · Sở Nông nghiệp và Môi trường</p>
+          <p className="a-doc__org">{periodicReportOrg()}</p>
           <p className="a-doc__title">{name.toUpperCase()}</p>
           <p className="a-sub">Kỳ báo cáo: {report.period_label} · Số liệu chốt đến {formatDate(report.period_to)}</p>
           <dl className="a-kv a-kv--grid3">

@@ -15,6 +15,7 @@ import { RADIUS } from "@/design/tokens";
 import { Screen } from "@/layout/Screen";
 import { formatDate } from "@/lib/format";
 import { LEGAL_DOCS, parseArticle, readLegalKey, splitHeading, type LegalKey } from "./legalView";
+import { operatorName } from "@/lib/locality";
 
 function safePdf(url: string | null | undefined): string | null {
   return url && /^https?:\/\//.test(url) ? url : null;
@@ -44,7 +45,7 @@ function LegalDoc({ slug }: { slug: LegalKey }) {
                 <Txt v="field">
                   {item.title} — {item.effective_from ? `hiệu lực từ ${formatDate(item.effective_from)}` : "chưa công bố ngày hiệu lực"}
                 </Txt>
-                <Txt v="cap">Đơn vị vận hành: Sở Nông nghiệp và Môi trường thành phố Cần Thơ</Txt>
+                <Txt v="cap">Đơn vị vận hành: {operatorName()}</Txt>
                 <MockNote />
               </Stack>
             </Card>

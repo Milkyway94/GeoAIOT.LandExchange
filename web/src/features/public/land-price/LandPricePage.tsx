@@ -3,6 +3,7 @@
 import { Download, FileText } from "lucide-react";
 import { API_BASE_URL } from "@/api/client";
 import { Badge } from "@/design";
+import { legacyProvinces, withLocality } from "@/lib/locality";
 import { LookupForm } from "./LookupForm";
 import { MarketPriceBlock } from "./MarketPriceBlock";
 import { PlanningLookup } from "./PlanningLookup";
@@ -16,11 +17,18 @@ const SECTIONS = [
   { id: "giao-dich", label: "Giá giao dịch thực tế" },
 ] as const;
 
-const LEGAL_BASES: readonly { title: string; note: string }[] = [
-  { title: "Luật Đất đai 2024", note: "Quy định về bảng giá đất, giá đất cụ thể" },
-  { title: "Bảng giá đất TP. Cần Thơ", note: "Bao gồm địa bàn Sóc Trăng và Hậu Giang cũ" },
-  { title: "Hệ số điều chỉnh giá đất", note: "Hệ số K theo loại đất và khu vực" },
-];
+/** Căn cứ pháp lý; tên địa phương và địa bàn trước sắp xếp đọc lúc chạy (task T4.27). */
+function legalBases(): readonly { title: string; note: string }[] {
+  const legacy = legacyProvinces().map((p) => p.name);
+  return [
+    { title: "Luật Đất đai 2024", note: "Quy định về bảng giá đất, giá đất cụ thể" },
+    {
+      title: withLocality("Bảng giá đất"),
+      note: legacy.length > 0 ? `Bao gồm địa bàn trước sắp xếp: ${legacy.join(", ")}` : "Áp dụng trên toàn địa bàn",
+    },
+    { title: "Hệ số điều chỉnh giá đất", note: "Hệ số K theo loại đất và khu vực" },
+  ];
+}
 
 /** Kỳ bảng giá đang áp dụng, lấy từ `meta.period` của GET /land-prices hoặc GET /land-prices/zones. */
 function PeriodBadge({ lookup }: { lookup: LandPriceLookup }) {
@@ -68,7 +76,7 @@ export function LandPricePage() {
               Căn cứ pháp lý
             </h2>
             <ul className="p-doclist">
-              {LEGAL_BASES.map((b) => (
+              {legalBases().map((b) => (
                 <li key={b.title}>
                   <FileText size={15} aria-hidden="true" />
                   <span>

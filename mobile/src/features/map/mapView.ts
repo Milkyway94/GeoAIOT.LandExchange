@@ -8,14 +8,53 @@ export interface Bbox {
   n: number;
 }
 
+export interface MapView {
+  center: [number, number];
+  zoom: number;
+}
+
+/** Khung nhìn trung tính khi bản triển khai chưa cấu hình: toàn lãnh thổ đất liền Việt Nam (cùng giá trị với web). */
+export const NEUTRAL_MAP_VIEW: MapView = { center: [106.0, 16.0], zoom: 5 };
+export const NEUTRAL_BBOX: Bbox = { w: 102.1, s: 8.4, e: 109.5, n: 23.4 };
+
+function numbers(raw: string | undefined, count: number): number[] | null {
+  const parts = (raw ?? "").split(",").map((x) => Number(x.trim()));
+  if (parts.length !== count || !parts.every((x) => Number.isFinite(x))) return null;
+  return parts;
+}
+
+/** EXPO_PUBLIC_MAP_INITIAL_VIEW "kinh độ,vĩ độ,mức thu phóng"; sai dạng hoặc ngoài phạm vi thì khung trung tính (như web). */
+export function parseMapView(raw: string | undefined): MapView {
+  const n = numbers(raw, 3);
+  if (!n) return NEUTRAL_MAP_VIEW;
+  const [lon, lat, zoom] = n as [number, number, number];
+  if (Math.abs(lon) > 180 || Math.abs(lat) > 90 || zoom < 0 || zoom > 22) return NEUTRAL_MAP_VIEW;
+  return { center: [lon, lat], zoom };
+}
+
 /**
- * Khung nhìn mặc định phủ địa bàn TP Cần Thơ sau sắp xếp (gồm Cần Thơ, Hậu Giang, Sóc Trăng cũ).
+ * Khung nhìn ban đầu theo EXPO_PUBLIC_MAP_INITIAL_BOUNDS "tây,nam,đông,bắc". Chưa đặt (hoặc sai) mà có
+ * EXPO_PUBLIC_MAP_INITIAL_VIEW thì suy khung quanh tâm theo mức thu phóng; không có cả hai thì khung trung tính.
+ * Cùng cách đọc với web (parseMapBounds trong web/src/lib/locality.ts).
  * CẦN CHỐT: MOB-04 — thư viện nền bản đồ trên ứng dụng (MapLibre Native với tile của sàn); tới khi chốt chỉ vẽ ghim.
  */
-export const DEFAULT_BBOX: Bbox = { w: 105.35, s: 9.55, e: 106.05, n: 10.15 };
+export function parseMapBounds(raw: string | undefined, viewRaw: string | undefined): Bbox {
+  const n = numbers(raw, 4);
+  if (n) {
+    const [w, s, e, nn] = n as [number, number, number, number];
+    if (w < e && s < nn) return { w, s, e, n: nn };
+  }
+  if (!numbers(viewRaw, 3)) return NEUTRAL_BBOX;
+  const v = parseMapView(viewRaw);
+  const half = 180 / 2 ** Math.max(v.zoom, 1);
+  return { w: v.center[0] - half, s: v.center[1] - half / 2, e: v.center[0] + half, n: v.center[1] + half / 2 };
+}
+
+export const DEFAULT_BBOX: Bbox = parseMapBounds(process.env.EXPO_PUBLIC_MAP_INITIAL_BOUNDS, process.env.EXPO_PUBLIC_MAP_INITIAL_VIEW);
 
 export const MIN_SPAN_DEG = 0.02;
-export const MAX_SPAN_DEG = 1.4;
+/** Thu nhỏ tối đa: 1,4 độ, hoặc rộng bằng khung ban đầu nếu khung đó rộng hơn (khung trung tính toàn quốc). */
+export const MAX_SPAN_DEG = Math.max(1.4, DEFAULT_BBOX.e - DEFAULT_BBOX.w);
 
 export function bboxParam(b: Bbox): string {
   const r = (x: number) => Math.round(x * 10000) / 10000;

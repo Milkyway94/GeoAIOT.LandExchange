@@ -23,6 +23,13 @@ const EMPTY: RuntimeConfig = {
   officerOidcIssuer: "",
   officerOidcClientId: "",
   mapStyleUrl: "",
+  localityName: "",
+  registryOfficeName: "",
+  supportHotline: "",
+  supportAddress: "",
+  legacyProvinces: "",
+  mapInitialView: "",
+  mapInitialBounds: "",
 };
 
 describe("readRuntimeConfig (T4.20)", () => {
@@ -35,6 +42,7 @@ describe("readRuntimeConfig (T4.20)", () => {
       MAP_STYLE_URL: "",
     });
     expect(cfg).toEqual({
+      ...EMPTY,
       tileUrl: "https://a.example.vn/api/v1/tiles",
       adminPortalUrl: "https://qt.a.example.vn/admin",
       officerOidcIssuer: "https://qt.a.example.vn/realms/officers",

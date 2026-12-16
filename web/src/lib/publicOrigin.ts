@@ -35,7 +35,7 @@ export function publicHost(source: OriginSource): string {
   return source.nextUrl.host;
 }
 
-/** Origin công khai, ví dụ `https://san.cantho.gov.vn`. */
+/** Origin công khai, ví dụ `https://san.example.vn`. */
 export function publicOrigin(source: OriginSource): string {
   const origin = `${forwardedProto(source)}//${publicHost(source)}`;
   try {
