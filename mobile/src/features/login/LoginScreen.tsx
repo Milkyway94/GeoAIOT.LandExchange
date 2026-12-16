@@ -11,6 +11,7 @@ import { useSession } from "@/features/session/SessionProvider";
 import { LoginCancelled, LoginStateMismatch } from "@/features/session/vneid";
 import { ROUTES, safeReturnRoute } from "@/layout/routes";
 import { Screen } from "@/layout/Screen";
+import { LOCALITY, operatorName } from "@/lib/locality";
 
 function loginErrorText(err: unknown): string {
   if (err instanceof LoginCancelled || err instanceof LoginStateMismatch) return err.message;
@@ -40,7 +41,7 @@ export function LoginScreen() {
         <Txt v="hero" accessibilityRole="header">
           Cổng giao dịch đất đai chính quyền số
         </Txt>
-        <Txt v="body">Thành phố Cần Thơ · phường, xã</Txt>
+        <Txt v="body">{LOCALITY.localityName ? `${LOCALITY.localityName} · phường, xã` : "Phường, xã"}</Txt>
       </Stack>
 
       <Stack gap={10}>
@@ -98,7 +99,7 @@ export function LoginScreen() {
       </Pressable>
 
       <Txt v="cap" align="center">
-        Vận hành bởi Sở Nông nghiệp và Môi trường TP. Cần Thơ
+        Vận hành bởi {operatorName()}
       </Txt>
     </Screen>
   );

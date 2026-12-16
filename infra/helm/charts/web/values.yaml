@@ -4,6 +4,8 @@
 # Một ảnh cho mọi bản triển khai (task T4.20, docs/02 mục 6.4, M-22): URL phụ thuộc tên miền là biến lúc chạy (env dưới),
 # web/src/lib/runtimeConfig.ts đọc mỗi request. Mặc định suy từ global.domains của bản triển khai; muốn khác thì đặt
 # runtimeConfig.* trong deployments/<bản>/<môi trường>/<citizen-web|admin-web>.yaml. Chỉ giá trị công khai.
+# Tên địa phương, Văn phòng Đăng ký đất đai, tổng đài, địa chỉ, mã tỉnh cũ, khung bản đồ (task T4.27) suy từ global.locality
+# của deployments/<bản>/values.yaml.
 global: {}
 portal: citizen
 serviceName: citizen-web
@@ -33,6 +35,15 @@ runtimeConfig:
   officerOidcClientId: ""
   # Style lớp nền bản đồ; trống thì nền xám trơn, không gọi dịch vụ bản đồ ngoài.
   mapStyleUrl: ""
+  # Giá trị riêng địa phương (task T4.27, M-22): trống thì lấy global.locality.* của deployments/<bản>/values.yaml.
+  # Không đặt ở đâu thì web hiển thị trung tính (bỏ tên địa phương, ẩn tổng đài, địa chỉ), không tự suy.
+  localityName: ""
+  registryOfficeName: ""
+  supportHotline: ""
+  supportAddress: ""
+  legacyProvinces: ""
+  mapInitialView: ""
+  mapInitialBounds: ""
 env:
   # Lời gọi API phía máy chủ web đi tới gateway đúng cụm trong cụm Kubernetes (docs/02 mục 2.1, API_INTERNAL_URL theo cụm).
   API_INTERNAL_URL: 'http://{{ ternary "gateway-public" "gateway-admin" (eq .Values.portal "citizen") }}:9080/api/v1'
@@ -45,3 +56,12 @@ env:
   OFFICER_OIDC_ISSUER: '{{ if eq .Values.portal "admin" }}{{ .Values.runtimeConfig.officerOidcIssuer | default (printf "%s/realms/officers" (include "gddd-lib.adminOrigin" .)) }}{{ end }}'
   OFFICER_OIDC_CLIENT_ID: '{{ if eq .Values.portal "admin" }}{{ .Values.runtimeConfig.officerOidcClientId }}{{ end }}'
   MAP_STYLE_URL: '{{ .Values.runtimeConfig.mapStyleUrl }}'
+  # Giá trị riêng địa phương (task T4.27): runtimeConfig.* đè, không thì suy từ global.locality của bản triển khai.
+  LOCALITY_NAME: '{{ .Values.runtimeConfig.localityName | default (dig "locality" "name" "" .Values.global) }}'
+  REGISTRY_OFFICE_NAME: '{{ .Values.runtimeConfig.registryOfficeName | default (dig "locality" "registryOfficeName" "" .Values.global) }}'
+  SUPPORT_HOTLINE: '{{ .Values.runtimeConfig.supportHotline | default (dig "locality" "supportHotline" "" .Values.global) }}'
+  SUPPORT_ADDRESS: '{{ .Values.runtimeConfig.supportAddress | default (dig "locality" "supportAddress" "" .Values.global) }}'
+  # Danh sách "mã:tên,mã:tên" địa bàn trước sắp xếp; chỉ cổng quản trị và trang công khai dùng, gửi cả hai cổng cho gọn.
+  LEGACY_PROVINCES: '{{ .Values.runtimeConfig.legacyProvinces | default (dig "locality" "legacyProvinces" "" .Values.global) }}'
+  MAP_INITIAL_VIEW: '{{ if eq .Values.portal "citizen" }}{{ .Values.runtimeConfig.mapInitialView | default (dig "locality" "mapInitialView" "" .Values.global) }}{{ end }}'
+  MAP_INITIAL_BOUNDS: '{{ if eq .Values.portal "citizen" }}{{ .Values.runtimeConfig.mapInitialBounds | default (dig "locality" "mapInitialBounds" "" .Values.global) }}{{ end }}'

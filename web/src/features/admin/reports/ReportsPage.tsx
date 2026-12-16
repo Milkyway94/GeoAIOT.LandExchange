@@ -11,6 +11,7 @@ import { Button, DataTable, type CaseType } from "@/design";
 import { ARTICLE55_LABELS } from "@/design/status/article55";
 import { formatDate, formatDateTime, formatInt, formatPercent } from "@/lib/format";
 import { lastMonths, periodOf } from "@/lib/period";
+import { legacyProvinceOptions } from "../address-mapping/mappingModel";
 import { UnitName } from "../common/UnitName";
 import { Flash } from "../common/FormDialog";
 import { CASE_TYPE_LABEL, CASE_TYPES } from "../common/labels";
@@ -21,12 +22,6 @@ import type { ExportFormat } from "../exports/exportRequest";
 import { useArticle55, useByArea, useByCaseType, useCaseVolume, useProcessingTime } from "./queries";
 import { growth, monthLabel, previousPeriod, toBillion, type ReportFilters } from "./reportModel";
 
-const LEGACY: readonly { code: string; name: string }[] = [
-  // CẦN CHỐT: T4.7-LEGACY-PROVINCE-CODE — mã ba địa bàn trước sắp xếp lấy theo mã tỉnh cũ (92, 93, 94); danh mục chưa có endpoint liệt kê.
-  { code: "92", name: "Cần Thơ (cũ)" },
-  { code: "93", name: "Hậu Giang (cũ)" },
-  { code: "94", name: "Sóc Trăng (cũ)" },
-];
 
 function useReportFilters(): { f: ReportFilters; apply: (n: ReportFilters) => void } {
   const p = useSearchParams();
@@ -81,7 +76,7 @@ function Filters({ f, apply }: { f: ReportFilters; apply: (n: ReportFilters) => 
             ))}
           </optgroup>
           <optgroup label="Địa bàn trước sáp nhập">
-            {LEGACY.map((l) => (
+            {legacyProvinceOptions().map((l) => (
               <option key={l.code} value={`l:${l.code}`}>
                 {l.name}
               </option>

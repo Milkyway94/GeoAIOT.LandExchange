@@ -17,6 +17,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Confluent.Kafka;
+using Confluent.Kafka.Admin;
 using Testcontainers.Kafka;
 
 namespace Gddd.Pricing.Integration.Tests;
@@ -31,6 +33,7 @@ internal static class TestData
     public const string RevokedSidPrefix = "revoked-";
     public const string LegacyProvince = "99";
     public const string LegacyProvinceName = "Tỉnh giả lập cũ";
+    public const string AuditTopic = "gddd.domain.audit";
 
     public static readonly Guid AdminOfficer = Guid.Parse("0193b7c2-0000-7000-8000-0000000000a1");
     public static readonly Guid ClerkOfficer = Guid.Parse("0193b7c2-0000-7000-8000-0000000000a2");
@@ -73,6 +76,8 @@ public sealed class PricingAppFixture : IAsyncLifetime
     private static readonly SymmetricSecurityKey SigningKey = new(Encoding.UTF8.GetBytes(Convert.ToHexString(Guid.NewGuid().ToByteArray()) + "khoa-ky-chi-dung-cho-kiem-thu"));
 
     private readonly KafkaContainer _kafka = new KafkaBuilder("apache/kafka:3.7.2").Build();
+    private static readonly TimeSpan TopicReadyTimeout = TimeSpan.FromSeconds(60);
+
     private WebApplication? _app;
 
     public PostgresDatabase Database { get; } = new();
@@ -92,6 +97,7 @@ public sealed class PricingAppFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Task.WhenAll(Database.InitializeAsync().AsTask(), _kafka.StartAsync());
+        await CreateTopicsAsync();
         var connection = await Database.ConnectionStringForRoleAsync("svc_pricing");
 
         var parcels = new FakeLandParcelClient();
@@ -144,6 +150,41 @@ public sealed class PricingAppFixture : IAsyncLifetime
 
         Issue2026 = await IssueAsync(TestData.Period("Bảng giá giả lập 2026", "2026-01-01", 5_000_000, 1.2m), TestData.Key2026);
         Issue2027 = await IssueAsync(TestData.Period("Bảng giá giả lập 2027", "2027-01-01", 6_000_000, 1.5m), TestData.Key2027);
+    }
+
+    /// <summary>
+    /// Tạo sẵn topic mà relay outbox của pricing ghi vào (V4 L3): phép thử đọc Kafka không phụ thuộc việc producer
+    /// của relay kịp tự tạo topic. Đợi tới khi metadata của broker thấy topic và leader của mọi phân vùng.
+    /// </summary>
+    private async Task CreateTopicsAsync()
+    {
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = KafkaBootstrap }).Build();
+        try
+        {
+            await admin.CreateTopicsAsync([new TopicSpecification { Name = TestData.AuditTopic, NumPartitions = 1, ReplicationFactor = 1 }]);
+        }
+        catch (CreateTopicsException e) when (e.Results.All(r => r.Error.Code is ErrorCode.NoError or ErrorCode.TopicAlreadyExists))
+        {
+            // topic đã có: đúng trạng thái cần
+        }
+
+        var deadline = DateTime.UtcNow + TopicReadyTimeout;
+        while (true)
+        {
+            var metadata = admin.GetMetadata(TestData.AuditTopic, TimeSpan.FromSeconds(5));
+            var topic = metadata.Topics.SingleOrDefault(t => t.Topic == TestData.AuditTopic);
+            if (topic is { Error.Code: ErrorCode.NoError } && topic.Partitions.Count > 0 && topic.Partitions.All(p => p.Leader >= 0))
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException("Topic " + TestData.AuditTopic + " chưa sẵn sàng sau " + TopicReadyTimeout);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(250));
+        }
     }
 
     public Task<HttpResponseMessage> IssueAsync(JsonObject body, string? key, Guid? officer = null)

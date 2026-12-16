@@ -838,7 +838,12 @@ export interface paths {
         /**
          * Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp
          * @description Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp.
-         *     Idempotency bắt buộc.
+         *     Idempotency bắt buộc (thiếu Idempotency-Key: 400 IDEMPOTENCY_KEY_REQUIRED).
+         *     Lược đồ thân và phản hồi khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực land-parcel-service
+         *     AdminUnitCommands.ImportAsync, báo cáo T4.7). Thân là tệp danh mục JSON (cùng dạng lệnh nạp CLI): units và
+         *     mappings. Chỉ thêm dòng chưa có, không sửa bản ghi đã có (ràng buộc 2): đơn vị đã có với nội dung khác trả 409
+         *     CONFLICT_DUPLICATE; dòng ánh xạ cùng (old_unit_code, new_unit_code) đã có được đếm vào mappings_unchanged.
+         *     Mã quyền: chỉ mappings cần admin_unit_mapping.import; có units cần thêm config.admin_unit (docs/06).
          *
          */
         post: {
@@ -850,7 +855,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AdminUnitCatalogImport"];
                 };
             };
             responses: {
@@ -861,13 +866,14 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["AdminUnitCatalogImportResult"];
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1842,6 +1848,54 @@ export interface components {
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
             version: number;
+        };
+        /** @description Thân POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu, theo hiện thực T1.6). Tên trường
+         *     theo cột land_parcel.admin_unit và admin_unit_mapping. Không có cấp huyện.
+         *      */
+        AdminUnitCatalogImport: {
+            /** @description Ghi chú nguồn dữ liệu; dữ liệu giả lập phải ghi rõ. */
+            _note?: string;
+            /** @default [] */
+            units: {
+                code: string;
+                name: string;
+                /** @enum {string} */
+                level: "city" | "ward" | "commune";
+                /**
+                 * @description Vắng thì active.
+                 * @enum {string}
+                 */
+                status?: "active" | "merged" | "dissolved";
+                parent_code?: string | null;
+                short_code?: string | null;
+                /** Format: date */
+                valid_from: string;
+                /** Format: date */
+                valid_to?: string | null;
+                previous_code?: string | null;
+                legal_basis?: string | null;
+                legacy_province_code?: string | null;
+                /** @description Tâm [kinh độ, vĩ độ] theo SRID lưu trữ, tuỳ chọn (hệ quy chiếu còn CẦN CHỐT, CLAUDE.md). */
+                centroid?: number[] | null;
+            }[];
+            /** @default [] */
+            mappings: {
+                old_unit_code: string;
+                new_unit_code: string;
+                /** Format: date */
+                effective_date: string;
+                /** @default false */
+                is_ambiguous: boolean;
+                resolution_hint?: string | null;
+                legal_basis?: string | null;
+            }[];
+        };
+        /** @description data của POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu). */
+        AdminUnitCatalogImportResult: {
+            units_inserted: number;
+            units_unchanged: number;
+            mappings_inserted: number;
+            mappings_unchanged: number;
         };
         /** @description Một dòng bản đồ chuyển đổi địa chỉ, bảng admin_unit_mapping. Giấy chứng
          *     nhận cấp trước 01/7/2025 ghi địa chỉ theo đơn vị hành chính cũ.
