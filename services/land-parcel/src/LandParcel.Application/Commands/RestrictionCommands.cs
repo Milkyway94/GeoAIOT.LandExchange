@@ -442,7 +442,8 @@ public sealed class RestrictionCommands(
             TargetLabel = restriction.DocumentNo,
             AdminUnitCode = parcel.AdminUnitCode,
             Details = details,
-            LedgerRecord = new LedgerRecord(ledgerType, restriction.Id, "parcel_restriction", RecordHash.Of(LedgerRecord(restriction))),
+            // record_id là id của bản ghi quyết định, không phải id văn bản: một văn bản nhận nhiều quyết định (docs/09 mục 9.6).
+            LedgerRecord = new LedgerRecord(ledgerType, Guid.CreateVersion7(), "parcel_restriction", RecordHash.Of(LedgerRecord(restriction))),
         }, actor.ToEventActor(), actor.RequestId, Now, ImmediateTypes);
     }
 
