@@ -286,6 +286,9 @@ public sealed class ComplaintCommands(
             throw Errors.Validation("conclusion", conclusion is null ? "required" : "not_in_domain");
         }
 
+        // docs/03 mục 2.8: khoá dòng complaint trước khi đọc văn bản trả lời gần nhất và ghi văn bản mới (thứ tự seq theo khiếu nại).
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        await db.LockComplaintAsync(id, cancellationToken);
         var complaint = await OfficerScoped().FirstOrDefaultAsync(k => k.Id == id, cancellationToken) ?? throw Errors.NotFound();
         if (!ComplaintRules.IsAwaitingAnswer(complaint.Status))
         {
@@ -299,7 +302,7 @@ public sealed class ComplaintCommands(
             throw Errors.Validation("responded_by_unit", string.IsNullOrEmpty(unit) ? "required" : "max_length");
         }
 
-        // Task T4.24: văn bản trả lời sắp theo responded_at; thời điểm ghi tăng ngặt theo khiếu nại dù đồng hồ treo tường lùi.
+        // Task T4.24, T4.31: thứ tự văn bản trả lời theo seq (V014); responded_at chỉ để hiển thị, vẫn không lùi so với văn bản trước.
         var lastResponse = await db.Context.Set<ComplaintResponse>().IgnoreQueryFilters().Where(r => r.ComplaintId == complaint.Id)
             .MaxAsync(r => (DateTimeOffset?)r.RespondedAt, cancellationToken);
         var now = WriteOrderClock.Next(time.GetUtcNow(), lastResponse);
@@ -344,6 +347,7 @@ public sealed class ComplaintCommands(
             ["status"] = EnumText.Of(complaint.Status),
         }, ledger: ledger, anchorImmediate: anchorImmediate);
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         return (await ViewsAsync([await ReloadAsync(complaint.Id, cancellationToken)], officerView: true, cancellationToken))[0];
     }
 
@@ -490,7 +494,7 @@ public sealed class ComplaintCommands(
         var caseIds = rows.Where(r => r.CaseId != null).Select(r => r.CaseId!.Value).Distinct().ToList();
         var responses = await db.Context.Set<ComplaintResponse>().IgnoreQueryFilters().AsNoTracking()
             .Where(r => ids.Contains(r.ComplaintId))
-            .OrderBy(r => r.RespondedAt).ThenBy(r => r.Id).ToListAsync(cancellationToken);
+            .OrderBy(r => r.Seq).ToListAsync(cancellationToken);
         // Mã hồ sơ: hồ sơ đã được phép thấy (văn bản trong phạm vi hoặc của chính công dân).
         var codes = await db.Cases.IgnoreQueryFilters().AsNoTracking().Where(c => caseIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.CaseCode, cancellationToken);
@@ -548,7 +552,7 @@ public sealed class ComplaintCommands(
     private async Task<CaseStateHistory?> LatestRejectionAsync(Guid caseId, CancellationToken cancellationToken) =>
         await store.Children(db.History).AsNoTracking()
             .Where(h => h.CaseId == caseId && h.ToState == CaseState.Rejected)
-            .OrderByDescending(h => h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(h => h.Seq).FirstOrDefaultAsync(cancellationToken);
 
     // BR-071: so với người ra quyết định bị khiếu nại (actor_officer_id của dòng case_state_history liên quan).
     private async Task EnsureNotDecisionMakerAsync(Complaint complaint, Guid officerId, string field, CancellationToken cancellationToken)

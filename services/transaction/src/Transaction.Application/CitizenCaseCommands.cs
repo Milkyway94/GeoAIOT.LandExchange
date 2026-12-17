@@ -541,7 +541,7 @@ public sealed partial class CitizenCaseCommands(
     public static async Task<CaseState> PreviousStateAsync(ITransactionDb db, Guid caseId, CaseState state, CaseState fallback, CancellationToken cancellationToken) =>
         await db.History.IgnoreQueryFilters().AsNoTracking()
             .Where(h => h.CaseId == caseId && h.ToState == state && h.FromState != state && h.FromState != null)
-            .OrderByDescending(h => h.OccurredAt)
+            .OrderByDescending(h => h.Seq)
             .Select(h => h.FromState)
             .FirstOrDefaultAsync(cancellationToken) ?? fallback;
 

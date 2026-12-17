@@ -96,7 +96,7 @@ public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService
         {
             var completed = await db.History.AsNoTracking()
                 .Where(h => h.CaseId == caseId && h.ToState == Domain.CaseState.Completed)
-                .OrderByDescending(h => h.OccurredAt).Select(h => (DateTimeOffset?)h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+                .OrderByDescending(h => h.Seq).Select(h => (DateTimeOffset?)h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
             if (completed is { } at)
             {
                 response.CompletedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(at);
@@ -105,7 +105,7 @@ public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService
 
         var decided = await db.History.AsNoTracking()
             .Where(h => h.CaseId == caseId && DecisionActions.Contains(h.ActionCode))
-            .OrderByDescending(h => h.OccurredAt).Select(h => (DateTimeOffset?)h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(h => h.Seq).Select(h => (DateTimeOffset?)h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
         if (decided is { } decidedAt)
         {
             response.DecisionIssuedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(decidedAt);

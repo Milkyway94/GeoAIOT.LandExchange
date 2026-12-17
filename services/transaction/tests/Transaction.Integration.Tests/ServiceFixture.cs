@@ -112,7 +112,7 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Finance:OnlineOrderLifetime", OnlineOrderLifetime);
         // QT-F28 (task T4.16): tiền tố return_url, DỮ LIỆU GIẢ LẬP.
         builder.UseSetting("Payment:AllowedReturnUrlPrefixes:0", "https://dichvucong.gia-lap.invalid/");
-        builder.UseSetting("Payment:AllowedReturnUrlPrefixes:1", "sangddcantho://ho-so/");
+        builder.UseSetting("Payment:AllowedReturnUrlPrefixes:1", "ung-dung-gia-lap://ho-so/");
         builder.UseSetting("Payment:DefaultReturnUrl", DefaultReturnUrl);
         foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity", "IntegrationGateway" })
         {

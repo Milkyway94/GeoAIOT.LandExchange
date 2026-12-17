@@ -185,7 +185,7 @@ public sealed class CaseQueries(
         var c = await store.ForCitizenReadAsync(id, cancellationToken);
         var receive = await store.Children(db.History).AsNoTracking()
             .Where(h => h.CaseId == c.Id && h.ActionCode == "receive")
-            .OrderByDescending(h => h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(h => h.Seq).FirstOrDefaultAsync(cancellationToken);
         if (receive is null)
         {
             throw new GdddException(ErrorCodes.NotFound, details: [Errors.Detail("case", "not_received")]);
@@ -282,7 +282,7 @@ public sealed class CaseQueries(
         node["article55"] = new JsonArray([.. Article55Service.Effective(checks).Select(Views.VerificationCheck)]);
         node["active_restrictions"] = new JsonArray([.. (await SafeRestrictionsAsync(c.ParcelId, cancellationToken)).Select(Views.Restriction)]);
         node["history"] = new JsonArray([.. (await TimelineRowsAsync(c.Id, false, 0, 100, cancellationToken)).Items]);
-        var assignment = await db.Assignments.Where(a => a.CaseId == c.Id && a.ReleasedAt == null).OrderByDescending(a => a.AssignedAt).FirstOrDefaultAsync(cancellationToken);
+        var assignment = await db.Assignments.Where(a => a.CaseId == c.Id && a.ReleasedAt == null).OrderByDescending(a => a.Seq).FirstOrDefaultAsync(cancellationToken);
         if (assignment is not null)
         {
             node["assignment"] = await AssignmentAsync(assignment, cancellationToken);
@@ -551,7 +551,7 @@ public sealed class CaseQueries(
         var flags = (await db.RiskFlags.Where(f => ids.Contains(f.CaseId) && f.Status == RiskFlagStatus.Open).ToListAsync(cancellationToken))
             .ToLookup(f => f.CaseId);
         var assigned = (await db.Assignments.Where(a => ids.Contains(a.CaseId) && a.ReleasedAt == null).ToListAsync(cancellationToken))
-            .GroupBy(a => a.CaseId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.AssignedAt).First().OfficerId);
+            .GroupBy(a => a.CaseId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Seq).First().OfficerId);
         return [.. rows.Select(c =>
         {
             var p = parcelMap.GetValueOrDefault(c.ParcelId);
@@ -689,7 +689,7 @@ public sealed class CaseQueries(
         }
 
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderBy(h => h.OccurredAt).Skip(skip).Take(take).ToListAsync(cancellationToken);
+        var rows = await query.OrderBy(h => h.Seq).Skip(skip).Take(take).ToListAsync(cancellationToken);
         var codes = rows.Where(r => r.RejectReasonCode != null).Select(r => r.RejectReasonCode!).Distinct().ToList();
         var reasons = codes.Count == 0 ? [] : await db.RejectReasons.AsNoTracking().Where(r => codes.Contains(r.Code)).ToDictionaryAsync(r => r.Code, cancellationToken);
         return new PageResult([.. rows.Select(h => Views.Timeline(h, h.RejectReasonCode is { } c ? reasons.GetValueOrDefault(c) : null))], total);
@@ -779,7 +779,7 @@ public sealed class CaseQueries(
     {
         var h = await store.Children(db.History).AsNoTracking()
             .Where(x => x.CaseId == c.Id && (x.ActionCode == "approve" || x.ActionCode == "reject" || x.ActionCode == "leader_approve" || x.ActionCode == "return"))
-            .OrderByDescending(x => x.OccurredAt).Select(x => new { x.Id, x.ActionCode }).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(x => x.Seq).Select(x => new { x.Id, x.ActionCode }).FirstOrDefaultAsync(cancellationToken);
         if (h is null)
         {
             return null;
@@ -850,7 +850,7 @@ public sealed class CaseQueries(
     {
         var h = await store.Children(db.History).AsNoTracking()
             .Where(x => x.CaseId == c.Id && x.ActionCode == "reject" && x.RejectReasonCode != null)
-            .OrderByDescending(x => x.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(x => x.Seq).FirstOrDefaultAsync(cancellationToken);
         if (h is null)
         {
             return null;
@@ -872,7 +872,7 @@ public sealed class CaseQueries(
     private async Task<(string Type, Guid Id)?> LatestDecisionAsync(Guid caseId, CancellationToken cancellationToken)
     {
         var h = await db.History.Where(x => x.CaseId == caseId && (x.ActionCode == "approve" || x.ActionCode == "reject" || x.ActionCode == "leader_approve"))
-            .OrderByDescending(x => x.OccurredAt).Select(x => new { x.Id, x.ActionCode }).FirstOrDefaultAsync(cancellationToken);
+            .OrderByDescending(x => x.Seq).Select(x => new { x.Id, x.ActionCode }).FirstOrDefaultAsync(cancellationToken);
         return h is null ? null : (h.ActionCode == "reject" ? "case_rejection" : "case_approval", h.Id);
     }
 
@@ -908,7 +908,7 @@ public sealed class CaseQueries(
         var state = c.State;
         start ??= await db.History.AsNoTracking()
             .Where(h => h.CaseId == c.Id && h.ToState == state && h.FromState != state)
-            .OrderByDescending(h => h.OccurredAt)
+            .OrderByDescending(h => h.Seq)
             .Select(h => (DateTimeOffset?)h.OccurredAt)
             .FirstOrDefaultAsync(cancellationToken);
         start ??= c.SubmittedAt ?? c.CreatedAt;

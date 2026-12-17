@@ -168,6 +168,50 @@ public sealed class T416Tests(ServiceFixture fixture)
         Assert.All(times.Zip(times.Skip(1)), p => Assert.True(p.First > p.Second, history.Body));
     }
 
+    /// <summary>
+    /// Task T4.31 (transaction V014, docs/03 mục 2.8): "đề nghị đang chờ" và thứ tự lịch sử xét theo seq do CSDL cấp, không
+    /// theo created_at. Hai đề nghị ghi thẳng vào CSDL (giả lập đồng hồ máy khác lùi một giờ): đề nghị ghi sau mang created_at
+    /// sớm hơn vẫn là đề nghị chờ và đứng trước trong lịch sử. Cùng lớp với hai test trên vì dùng chung khoá (chạy tuần tự).
+    /// </summary>
+    [Fact]
+    public async Task Settings_LaterProposalWithEarlierCreatedAt_PendingAndHistoryFollowSeq()
+    {
+        var leader = fixture.Officer(SettingsLeader);
+        var before = await Api.GetAsync(leader, Url);
+        Assert.True(before.Status == 200, before.Body);
+        var original = before.Data["value"]!.GetValue<int>();
+        var first = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        const string insert = """
+            INSERT INTO "transaction".system_setting_history
+              (id, setting_key, old_value, new_value, change_note, changed_by_officer_id, changed_by_label, change_kind, effective_from, created_at)
+            VALUES (@id, @key, to_jsonb(@old), to_jsonb(@new), 'Đề nghị kiểm thử thứ tự seq (giả lập)', @by, 'Cán bộ giả lập', 'proposed', @at, @at)
+            """;
+        var now = DateTimeOffset.UtcNow;
+        await fixture.ExecuteAsync(insert, ("id", first), ("key", Key), ("old", original), ("new", original + 600), ("by", SettingsAdmin), ("at", now));
+        await fixture.ExecuteAsync(insert, ("id", second), ("key", Key), ("old", original), ("new", original + 700), ("by", SettingsAdmin), ("at", now.AddHours(-1)));
+        Assert.True(await fixture.ScalarAsync<bool>(
+            "SELECT (SELECT seq FROM \"transaction\".system_setting_history WHERE id = @a) < (SELECT seq FROM \"transaction\".system_setting_history WHERE id = @b)",
+            ("a", first), ("b", second)));
+
+        var current = await Api.GetAsync(leader, Url);
+        Assert.Equal(second.ToString("D"), current.Data["pending_change"]!["proposal_id"]!.GetValue<string>());
+        var history = await Api.GetAsync(fixture.Officer(SettingsAdmin), "/api/v1/admin/settings/history?setting_key=" + Key);
+        Assert.True(history.Status == 200, history.Body);
+        var rows = history.Data.AsArray();
+        Assert.Equal(second.ToString("D"), rows[0]!["id"]!.GetValue<string>());
+        Assert.True(rows[0]!["pending"]!.GetValue<bool>());
+        Assert.Equal(first.ToString("D"), rows[1]!["id"]!.GetValue<string>());
+        Assert.False(rows[1]!["pending"]!.GetValue<bool>());
+        Assert.Equal(409, (await T45Tests.DecideAsync(fixture, ComplaintLeaderTa, Key, "approve", first)).Status);
+
+        // Dọn: từ chối đề nghị chờ (người quyết định khác người đề nghị), khoá về trạng thái không có đề nghị chờ.
+        var rejected = await T45Tests.DecideAsync(fixture, ComplaintLeaderTa, Key, "reject", second, "Dọn đề nghị kiểm thử thứ tự seq");
+        Assert.True(rejected.Status == 200, rejected.Body);
+        Assert.Null(rejected.Data["pending_change"]);
+        Assert.Equal(original, rejected.Data["value"]!.GetValue<int>());
+    }
+
     [Fact]
     public async Task Complaint_CodeFromBusinessSequence_Filters_FinalResponseAnchored()
     {

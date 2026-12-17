@@ -130,6 +130,9 @@ public sealed class ComplaintResponse : ICaseContent
     public DateTimeOffset UpdatedAt { get; set; }
 
     public int Version { get; set; } = 1;
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>Quy tắc thuần của phản ánh, kiến nghị, khiếu nại, tố cáo (docs/01 mục 11, docs/04 QT-K1–QT-K5).</summary>

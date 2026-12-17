@@ -31,14 +31,14 @@ public sealed class RiskFlagEvaluator(ITransactionDb db, CaseWorkflow workflow, 
         }
 
         // QT-AC14 (T3.C3, đề xuất; CẦN CHỐT: CC-208): cờ high_value dùng đúng giá trị và căn cứ của duyệt hai cấp, không riêng
-        // giá khai; căn cứ none thì không bật cờ.
+        // giá khai; căn cứ none thì không bật cờ. Ngưỡng chưa cấu hình (NB-04) thì không đánh giá cờ này; duyệt hồ sơ trả 503.
         var value = await OfficerCaseCommands.TransactionValueAsync(db, prices, c, now, cancellationToken);
-        if (value.Basis != TransactionValueBasis.None && value.Exceeds(settings.TwoLevelApprovalVnd))
+        if (settings.TwoLevelApprovalVnd is { } twoLevelThreshold && value.Basis != TransactionValueBasis.None && value.Exceeds(twoLevelThreshold))
         {
             Raise(c, existing, RiskFlagCode.HighValue, "info",
                 "Giá trị giao dịch vượt ngưỡng duyệt hai cấp.",
                 new JsonObject { ["transaction_value_vnd"] = value.AmountVnd, ["transaction_value_basis"] = EnumText.Of(value.Basis) },
-                new JsonObject { ["two_level_approval_vnd"] = settings.TwoLevelApprovalVnd },
+                new JsonObject { ["two_level_approval_vnd"] = twoLevelThreshold },
                 now);
         }
 

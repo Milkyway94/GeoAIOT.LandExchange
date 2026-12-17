@@ -86,7 +86,7 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         }
 
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id)
+        var rows = await query.OrderByDescending(h => h.Seq)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var keys = rows.Select(r => r.SettingKey).Distinct().ToList();
         var latest = await LatestRowsAsync(db.Context.Set<SystemSettingHistory>().AsNoTracking().Where(h => keys.Contains(h.SettingKey)), cancellationToken);
@@ -101,6 +101,10 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
     public async Task<(JsonObject Data, int Version)> UpdateAsync(string key, int ifMatch, JsonNode? value, string? changeNote, CancellationToken cancellationToken)
     {
         actor.RequireOfficerId();
+        // docs/03 mục 2.8: khoá dòng system_setting trước khi đọc trạng thái lịch sử và ghi dòng mới, để đề nghị đang chờ và
+        // thứ tự seq của khoá không bị hai lệnh đồng thời làm lệch.
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        await db.LockSettingAsync(key, cancellationToken);
         var setting = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, cancellationToken) ?? throw Errors.NotFound();
         actor.Require(SettingRules.PermissionFor(setting.GroupCode) ?? throw new GdddException(ErrorCodes.PermissionDenied));
         if (!setting.IsEditable)
@@ -153,6 +157,7 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         }
 
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         return (View(setting, NextState(state, history)), setting.Version);
     }
 
@@ -165,6 +170,10 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
     public async Task<(JsonObject Data, int Version)> ApprovePendingAsync(string key, Guid proposalId, string? decisionNote, CancellationToken cancellationToken)
     {
         var (approverId, note) = RequireDecider(decisionNote, required: false);
+        // docs/03 mục 2.8: khoá dòng system_setting trước khi đọc trạng thái lịch sử và ghi dòng mới, để đề nghị đang chờ và
+        // thứ tự seq của khoá không bị hai lệnh đồng thời làm lệch.
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        await db.LockSettingAsync(key, cancellationToken);
         var setting = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, cancellationToken) ?? throw Errors.NotFound();
         var (state, proposal) = await RequirePendingAsync(setting, proposalId, approverId, cancellationToken);
         var value = JsonNode.Parse(proposal.NewValue);
@@ -204,6 +213,7 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         }
 
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         return (View(setting, NextState(state, history)), setting.Version);
     }
 
@@ -214,6 +224,10 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
     public async Task<(JsonObject Data, int Version)> RejectPendingAsync(string key, Guid proposalId, string? decisionNote, CancellationToken cancellationToken)
     {
         var (deciderId, note) = RequireDecider(decisionNote, required: true);
+        // docs/03 mục 2.8: khoá dòng system_setting trước khi đọc trạng thái lịch sử và ghi dòng mới, để đề nghị đang chờ và
+        // thứ tự seq của khoá không bị hai lệnh đồng thời làm lệch.
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        await db.LockSettingAsync(key, cancellationToken);
         var setting = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, cancellationToken) ?? throw Errors.NotFound();
         var (state, proposal) = await RequirePendingAsync(setting, proposalId, deciderId, cancellationToken);
         var now = SettingRules.NextHistoryTime(time.GetUtcNow(), state.Latest?.CreatedAt);
@@ -236,6 +250,7 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
         history.AuditLogId = await RecordAuditAsync(setting, history, "setting.reject", "Lãnh đạo đơn vị từ chối đề nghị thay đổi cấu hình", cancellationToken);
         db.Context.Add(history);
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         return (View(setting, NextState(state, history)), setting.Version);
     }
 
@@ -438,7 +453,7 @@ public sealed class SettingCommands(ITransactionDb db, ActorContext actor, TimeP
     private static async Task<Dictionary<string, SystemSettingHistory>> LatestRowsAsync(IQueryable<SystemSettingHistory> query, CancellationToken cancellationToken)
     {
         var rows = await query.GroupBy(h => h.SettingKey)
-            .Select(g => g.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id).First())
+            .Select(g => g.OrderByDescending(h => h.Seq).First())
             .ToListAsync(cancellationToken);
         return rows.ToDictionary(r => r.SettingKey, StringComparer.Ordinal);
     }

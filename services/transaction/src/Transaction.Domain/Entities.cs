@@ -245,6 +245,9 @@ public sealed class CaseStateHistory : ICaseContent
     public IPAddress? ClientIp { get; set; }
 
     public DateTimeOffset OccurredAt { get; set; }
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>transaction.case_assignment.</summary>
@@ -269,6 +272,9 @@ public sealed class CaseAssignment : ICaseContent
     public string? Note { get; set; }
 
     public int Version { get; set; } = 1;
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>transaction.verification_check.</summary>
@@ -543,6 +549,9 @@ public sealed class SystemSettingHistory
     public Guid? AuditLogId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>shared.land_parcel (svc_transaction chỉ SELECT; chính sách hàng p_land_parcel_scope, p_land_parcel_public).</summary>
