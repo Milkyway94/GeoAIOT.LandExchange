@@ -118,6 +118,8 @@ function StepTwo({ detail }: { detail: Detail }) {
       // Số định danh bên nhận chỉ gửi lên máy chủ, không giữ lại trên máy.
       setNationalId("");
       void qc.invalidateQueries({ queryKey: ["case-draft", detail.id] });
+      // Phí tạm tính tính theo giá khai/hình thức vừa lưu: phải tải lại, không giữ bản cũ trong cache.
+      void qc.invalidateQueries({ queryKey: ["fee-estimate", detail.id] });
       precheck.mutate();
     },
   });

@@ -52,7 +52,7 @@ export function TabBar({ active }: { active: TabKey | null }) {
             <View style={[styles.tabi, on ? { backgroundColor: c.pril } : null]}>
               <Icon size={21} color={on ? c.pri : c.tx3} strokeWidth={on ? 2.2 : 2} />
               {badge ? (
-                <View style={[styles.tabb, { backgroundColor: c.err, borderColor: c.sf }]}>
+                <View testID="tab-badge" style={[styles.tabb, { backgroundColor: c.err, borderColor: c.sf }]}>
                   <Txt v="cap" w={700} style={styles.tabbText}>
                     {String(badge)}
                   </Txt>
@@ -79,11 +79,11 @@ const styles = StyleSheet.create({
     right: 4,
     minWidth: 20,
     height: 20,
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     borderRadius: 10,
     borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  tabbText: { color: "#FFFFFF", fontSize: 12, lineHeight: 14 },
+  tabbText: { color: "#FFFFFF", fontSize: 13, lineHeight: 15 },
 });

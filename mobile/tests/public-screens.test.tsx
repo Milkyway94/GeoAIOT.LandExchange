@@ -1,10 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { LandPriceScreen } from "@/features/landPrice/LandPriceScreen";
 import { LegalScreen } from "@/features/legal/LegalScreen";
 import { ListingScreen } from "@/features/listing/ListingScreen";
 import { LoginScreen } from "@/features/login/LoginScreen";
 import { GuideScreen } from "@/features/guide/GuideScreen";
+import { TabBar } from "@/layout/TabBar";
 import { renderScreen } from "./render";
+import { renderSignedIn } from "./signed-in";
 import { pushed, setParams } from "./router-mock";
 import { flush } from "./flush";
 
@@ -65,4 +68,12 @@ test("điều khoản: hiện văn bản, không lấy ngày công bố thay ng�
   expect(await screen.findByText("Phạm vi áp dụng")).toBeTruthy();
   expect(screen.getByTestId("legal-meta")).toBeTruthy();
   expect(screen.getByText(/chưa công bố ngày hiệu lực/)).toBeTruthy();
+});
+
+test("thanh tab: huy hiệu số việc dùng cỡ chữ sàn 13px (L3)", async () => {
+  await renderSignedIn(<TabBar active="cases" />);
+  const badge = await screen.findByTestId("tab-badge");
+  expect(badge).toBeTruthy();
+  const label = await screen.findByText("1");
+  expect(StyleSheet.flatten(label.props.style).fontSize).toBeGreaterThanOrEqual(13);
 });

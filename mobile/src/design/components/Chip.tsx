@@ -25,12 +25,14 @@ export function Chip({ label, on, onPress, testID }: { label: string; on: boolea
 
 const styles = StyleSheet.create({
   chip: {
-    minHeight: TOUCH_MIN - 4,
+    minHeight: TOUCH_MIN,
+    minWidth: TOUCH_MIN,
     paddingHorizontal: 14,
     borderRadius: RADIUS.chip,
     borderWidth: 1,
     justifyContent: "center",
-    marginVertical: 2,
+    // Khoảng cách giữa hai vùng chạm liền nhau tối thiểu 8px (8.8) khi chip xuống dòng.
+    marginVertical: SPACE.s4,
     marginRight: SPACE.s8,
   },
 });

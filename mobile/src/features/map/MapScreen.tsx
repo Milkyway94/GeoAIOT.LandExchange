@@ -120,7 +120,7 @@ export function MapScreen() {
               accessibilityRole="button"
               accessibilityLabel={multi ? `Cụm ${label}, phóng to để xem` : `Thửa giá ${label}`}
               onPress={() => (multi ? setBbox(zoomBbox(centerOn(bbox, cl.lon ?? 0, cl.lat ?? 0), 0.4)) : setPicked(cl))}
-              style={[styles.pin, { left: pt.x - 36, top: pt.y - 16, backgroundColor: c.sf, borderColor: color }]}
+              style={[styles.pin, { left: pt.x - PIN_MIN_WIDTH / 2, top: pt.y - TOUCH_MIN / 2, backgroundColor: c.sf, borderColor: color }]}
               testID={multi ? "map-cluster" : "map-pin"}
             >
               <View style={[styles.pinDot, { backgroundColor: color }]} />
@@ -162,12 +162,15 @@ export function MapScreen() {
   );
 }
 
+/** Vùng chạm ghim/cụm trên bản đồ: rộng tối thiểu 72px, cao tối thiểu 44px (8.8). */
+const PIN_MIN_WIDTH = 72;
+
 const styles = StyleSheet.create({
   canvas: { flex: 1, overflow: "hidden" },
   pin: {
     position: "absolute",
-    minWidth: 72,
-    height: 32,
+    minWidth: PIN_MIN_WIDTH,
+    height: TOUCH_MIN,
     paddingHorizontal: 8,
     borderRadius: 6,
     borderWidth: 1.5,
