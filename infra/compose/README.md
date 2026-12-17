@@ -173,6 +173,12 @@ Nhật ký ứng dụng của service .NET ra stdout dạng JSON một dòng m�
 Mạng `keycloak-edge` (T2.17, `internal`): chỉ `keycloak`, `gateway-public`, `gateway-admin`; đường duy nhất mà
 Keycloak tin `X-Forwarded-For` (`infra/keycloak/README.md`, mục "IP người dùng sau gateway").
 
+Ảnh do Compose dựng đặt tên `registry.fourier.group/geo/<servicename>:dev<tag>` (thẻ đổi được bằng
+`GEO_IMAGE_TAG`, mặc định `dev1` — ví dụ `registry.fourier.group/geo/identity-service:dev1`). Đẩy lên
+registry bằng `docker compose -f infra/compose/docker-compose.yml --env-file .env.example push <service…>` sau khi
+`docker login registry.fourier.group` (hoặc `make up`/`make up-v2` để dựng ảnh trước). Ảnh `reporting-dbt` của
+lớp phủ `infra/etl/docker-compose.etl.yml` cũng theo quy ước này.
+
 Hồ sơ Compose `v2` (`make up` không dựng nhóm này). Service build từ Dockerfile của chính nó (ngữ cảnh
 gốc kho), không lộ cổng máy chủ: gọi qua `gateway-public`, `gateway-admin` (tên dịch vụ trùng node
 upstream trong `infra/gateway/apisix`). Cấu hình theo `appsettings.json` của từng service; giá trị bí mật

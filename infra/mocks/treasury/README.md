@@ -85,7 +85,7 @@ tài khoản.
 
 ```bash
 make mocks-test     # go vet + go test -race -cover
-docker build -t landexchange-dev/treasury-mock:local infra/mocks/treasury
+docker build -t registry.fourier.group/geo/treasury-mock:dev1 infra/mocks/treasury
 ```
 
 Trong Compose: dịch vụ `treasury-mock` của hồ sơ `v2`, địa chỉ `http://treasury-mock:8080`. Đầu nối `treasury`

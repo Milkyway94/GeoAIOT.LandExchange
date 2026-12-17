@@ -100,8 +100,8 @@ Kịch bản của yêu cầu ký chọn được cho từng lời gọi bằng 
 ## Chạy
 
 ```bash
-docker build -t landexchange-dev/ca-mock:local infra/mocks/ca
-docker run --rm -p 127.0.0.1:15491:8080 -e CA_MOCK_PUBLIC_URL=http://127.0.0.1:15491 landexchange-dev/ca-mock:local
+docker build -t registry.fourier.group/geo/ca-mock:dev1 infra/mocks/ca
+docker run --rm -p 127.0.0.1:15491:8080 -e CA_MOCK_PUBLIC_URL=http://127.0.0.1:15491 registry.fourier.group/geo/ca-mock:dev1
 ```
 
 Trong Compose: dịch vụ `ca-mock` của hồ sơ `v2` (T2.12), volume `ca-mock-data` (T2.15).

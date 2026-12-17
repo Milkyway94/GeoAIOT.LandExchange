@@ -73,7 +73,7 @@ services:
     profiles: [etl]
     build:
       context: ../etl/dbt
-    image: landexchange-dev/reporting-dbt:local
+    image: registry.fourier.group/geo/reporting-dbt:${GEO_IMAGE_TAG:-dev1}
     depends_on:
       clickhouse: { condition: service_healthy }
       minio: { condition: service_healthy }
