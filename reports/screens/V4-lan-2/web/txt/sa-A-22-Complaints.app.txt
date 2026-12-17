@@ -1,0 +1,17 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+Cài đặt
+CL
+Cán bộ kiểm khói (giả lập)
+Quản trị hệ thống
+Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo
+
+Bạn không có quyền vào màn “Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo”
+
+Quyền và phạm vi dữ liệu do đơn vị quản lý tài khoản cấp. Nếu cần quyền này, đề nghị lãnh đạo đơn vị hoặc quản trị hệ thống rà soát lại.

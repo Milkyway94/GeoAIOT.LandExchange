@@ -1,0 +1,80 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Thời hạn lưu trữ dữ liệu
+
+Đề nghị tiêu huỷ là việc của tác vụ nền; duyệt là việc của lãnh đạo đơn vị.
+
+Mẫu biên bản huỷ
+Đặt cờ giữ lại pháp lý
+NHÓM DỮ LIỆU ĐÃ KHAI BÁO
+1
+NHÓM ĐÃ CÓ THỜI HẠN LƯU
+1 / 1
+BẢN GHI ĐANG GIỮ
+—
+Chưa có nguồn số liệu
+HỒ SƠ BỊ KHOÁ KHÔNG HUỶ
+1
+Nhóm dữ liệu và thời hạn lưu
+Nhóm dữ liệu và thời hạn lưu
+Nhóm dữ liệu	Thời hạn lưu	Căn cứ	Khi hết thời hạn	Thao tác
+
+Hồ sơ giao dịch giả lập V4 lần 2
+Ho so giao dich (gia lap) · Từ khi hồ sơ hoàn tất
+	
+1 tháng
+	Nghi dinh 13/2023/ND-CP (gia lap)	Rà soát trước khi quyết định	
+Lịch sử
+Hiển thị 1 nhóm
+
+Hành động khi hết thời hạn: chuyển lưu trữ — đưa sang kho lưu trữ, không còn tra cứu thường ngày; huỷ có biên bản; rà soát — cán bộ xem lại trước khi quyết định.
+
+Tài liệu đã đến hạn, chờ lãnh đạo duyệt
+Tài liệu đến hạn
+Tài liệu	Nhóm	Phường, xã	Hết hạn	Trạng thái	Thao tác
+Giấy tờ giả lập A (V4 lần 2)	Ho so giao dich (gia lap)	Phường Giả Lập Một (giả lập)	17/12/2026	Đang giữ lại pháp lý	Giữ lại pháp lý — không huỷ
+Giấy tờ giả lập B (V4 lần 2)	Ho so giao dich (gia lap)	Phường Giả Lập Một (giả lập)	17/12/2026	Đã tiêu huỷ	—
+Hiển thị 2 / 2 tài liệu
+Tác vụ định kỳ
+Chế độ chỉ rà soát
+
+Chưa có nguồn dữ liệu lần chạy tác vụ
+
+Lịch sử lần chạy và lệnh chạy ngay chưa có endpoint (docs/07 mục 3, việc số 6).
+
+Chạy rà soát ngay
+Chưa có endpoint chạy tác vụ rà soát.
+Hồ sơ không được huỷ
+1 hồ sơ
+CT-GL-901-005 · Bảo toàn chứng cứ phục vụ xác minh (giả lập V4 lần 2) · 1 mục · đặt 17/12/2026 bởi Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Gỡ cờ
+
+Cờ khoá huỷ đặt ở mức hồ sơ và lan sang toàn bộ giấy tờ đính kèm, thông báo đã gửi và nhật ký của hồ sơ đó.
+
+Nguyên tắc huỷ dữ liệu
+Huỷ phải có biên bản: nhóm dữ liệu, số bản ghi, khoảng thời gian, căn cứ, người đề nghị và người duyệt.
+Mọi lần huỷ vào nhật ký kiểm toán. Nhật ký của việc huỷ không bị huỷ theo.
+Không tác vụ nào được huỷ dữ liệu mà không có người duyệt. Tác vụ chỉ lập danh sách đề nghị.
+Huỷ là huỷ không hồi phục, kể cả bản sao lưu. Bản sao lưu đang giữ phải được ghi rõ trong biên bản.
+Câu hỏi đang chờ trả lời
+Sở Nông nghiệp và Môi trường: thời hạn lưu của từng nhóm theo danh mục hồ sơ lưu trữ nào?
+Sở Nông nghiệp và Môi trường: hồ sơ hết thời hạn chuyển sang kho lưu trữ nào, ai nhận và theo định dạng gì?
+Bộ phận pháp chế: biên bản huỷ dữ liệu cần cấp nào duyệt và lưu ở đâu?
+Trỏ sang màn khác
+Yêu cầu của chủ thể dữ liệu →
+Nhật ký gọi kết nối →
+Biểu mẫu và mẫu thông báo →
