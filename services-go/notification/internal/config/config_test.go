@@ -58,7 +58,8 @@ func TestValidateRejects(t *testing.T) {
 		"thiếu khoá bắt buộc": {"GDDD_SMS_BRANDNAME", ""},
 		"thiếu identity":      {"GDDD_IDENTITY_GRPC_ADDR", ""},
 		"chu kỳ phân vùng":    {"GDDD_PARTITION_INTERVAL", "1s"},
-		"tháng tạo trước":     {"GDDD_PARTITION_MONTHS_AHEAD", "0"},
+		"tên địa phương có cú pháp mẫu": {"GDDD_LOCALITY_NAME", "{{x}}"},
+		"tháng tạo trước":               {"GDDD_PARTITION_MONTHS_AHEAD", "0"},
 	}
 	for name, kv := range cases {
 		m := base()
@@ -78,5 +79,25 @@ func TestValidateRejects(t *testing.T) {
 	m["GDDD_EMAIL_REQUIRE_TLS"] = "true"
 	if _, err := load(m); err != nil {
 		t.Fatalf("prod đủ https phải đạt: %v", err)
+	}
+}
+
+func TestDeploymentFromConfig(t *testing.T) {
+	m := base()
+	c, err := load(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Deployment().Values()["platform_name"]; got != "Sàn giao dịch đất đai" {
+		t.Fatalf("thiếu cấu hình phải trung tính, được %q", got)
+	}
+	m["GDDD_LOCALITY_NAME"] = "tỉnh Thử Nghiệm"
+	m["GDDD_REGISTRY_OFFICE_NAME"] = "Văn phòng Đăng ký đất đai tỉnh Thử Nghiệm"
+	if c, err = load(m); err != nil || c.Validate() != nil {
+		t.Fatal(err, c.Validate())
+	}
+	v := c.Deployment().Values()
+	if v["platform_name"] != "Sàn giao dịch đất đai tỉnh Thử Nghiệm" || v["registry_office_name"] != m["GDDD_REGISTRY_OFFICE_NAME"] {
+		t.Fatalf("giá trị = %v", v)
 	}
 }

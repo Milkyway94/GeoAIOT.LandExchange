@@ -20,9 +20,10 @@ test:
 	go test -race ./...
 
 # Cần Docker: testcontainers-go dựng PostgreSQL 16 + PostGIS (nạp db/nap-thu.sh) và Kafka; giả
-# lập TSA dựng từ infra/mocks/tsa. Mọi container dọn sau test.
+# lập TSA dựng từ infra/mocks/tsa. Mọi container dọn sau test. Hạn 40 phút: máy tải nặng thì dựng
+# container và TRUNCATE (fsync) chậm, cả gói internal/itest quá hạn mặc định 10 phút của go test (T4.29).
 test-integration:
-	go test -race -tags integration -count=1 ./...
+	go test -race -tags integration -count=1 -timeout 40m ./...
 
 # Thêm kiểm thử với mạng thử Besu thật (T5.3): cần `make besu-keygen && make besu-up` ở gốc kho trước.
 test-besu:

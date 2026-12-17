@@ -12,6 +12,7 @@ import (
 	"time"
 
 	libcfg "gddd-cantho/libs/go/config"
+	"gddd-cantho/services-go/notification/internal/template"
 )
 
 // Config là toàn bộ cấu hình.
@@ -50,6 +51,14 @@ type Config struct {
 	OutboxInterval time.Duration `env:"GDDD_OUTBOX_INTERVAL" default:"2s"`
 	OutboxBatch    int           `env:"GDDD_OUTBOX_BATCH" default:"100"`
 
+	// Giá trị riêng của bản triển khai, điền vào biến platform_name, platform_short_name, registry_office_name,
+	// support_hotline của mẫu thông báo (docs/10 mục 10.8.4 NB-04, M-22). Không bắt buộc: thiếu thì mẫu hiện giá trị
+	// trung tính ("Sàn giao dịch đất đai"...), không bịa tên địa phương hay số tổng đài.
+	LocalityName       string `env:"GDDD_LOCALITY_NAME"`
+	LocalityShortName  string `env:"GDDD_LOCALITY_SHORT_NAME"`
+	RegistryOfficeName string `env:"GDDD_REGISTRY_OFFICE_NAME"`
+	SupportHotline     string `env:"GDDD_SUPPORT_HOTLINE"`
+
 	Zalo  Zalo  `prefix:"GDDD_ZALO_"`
 	SMS   SMS   `prefix:"GDDD_SMS_"`
 	Email Email `prefix:"GDDD_EMAIL_"`
@@ -87,6 +96,12 @@ func (c Config) OfficerAudience() string {
 		return s
 	}
 	return DefaultOfficerAudience
+}
+
+// Deployment trả giá trị riêng của bản triển khai cho mẫu thông báo.
+func (c Config) Deployment() template.Deployment {
+	return template.Deployment{LocalityName: c.LocalityName, LocalityShortName: c.LocalityShortName,
+		RegistryOfficeName: c.RegistryOfficeName, SupportHotline: c.SupportHotline}
 }
 
 // Zalo là kênh ZNS. Máy phát triển trỏ tới infra/mocks/zalo. CẦN CHỐT: T2.4-ZALO-API.
@@ -161,6 +176,9 @@ func (c Config) Validate() error {
 		if !c.IsDev() && u.Scheme != "https" {
 			p = append(p, k+" phải dùng https ngoài môi trường dev")
 		}
+	}
+	if err := c.Deployment().Validate(); err != nil {
+		p = append(p, err.Error())
 	}
 	if !c.IsDev() && !c.Email.RequireTLS {
 		p = append(p, "GDDD_EMAIL_REQUIRE_TLS chỉ được false ở môi trường dev")

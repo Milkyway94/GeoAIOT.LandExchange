@@ -207,8 +207,9 @@ func Pick(code string, versions []Version, pinned int, at time.Time) (Version, e
 	return *best, nil
 }
 
-// Render dựng nội dung cho kênh. vars phải khớp đúng Placeholders.
-func (v Version) Render(channel string, vars map[string]string) (Rendered, error) {
+// Render dựng nội dung cho kênh. vars phải khớp đúng Placeholders trừ biến của bản triển khai; biến của bản triển
+// khai lấy từ d (DeploymentPlaceholders).
+func (v Version) Render(channel string, vars map[string]string, d Deployment) (Rendered, error) {
 	if !slices.Contains(Channels, channel) {
 		return Rendered{}, fmt.Errorf("%w: %s", ErrUnknownChannel, channel)
 	}
@@ -225,7 +226,8 @@ func (v Version) Render(channel string, vars map[string]string) (Rendered, error
 		}
 		body = v.ShortBody
 	}
-	return Rendered{Code: v.Code, VersionNo: v.VersionNo, Topic: v.Topic, Title: fill(v.Title, vars), Body: fill(body, vars)}, nil
+	all := v.withDeployment(vars, d)
+	return Rendered{Code: v.Code, VersionNo: v.VersionNo, Topic: v.Topic, Title: fill(v.Title, all), Body: fill(body, all)}, nil
 }
 
 // ExtractPlaceholders tách tên biến {{ten_bien}} theo thứ tự xuất hiện đầu tiên trong các đoạn
@@ -281,9 +283,10 @@ func SampleValues(sample map[string]any) (map[string]string, error) {
 }
 
 // PreviewChannel dựng tiêu đề và nội dung cho kênh như khi gửi (sms, zalo dùng short_body nếu có),
-// không kiểm kênh thuộc mẫu. Biến thừa bỏ qua; biến thiếu trả trong missing (sắp theo tên) và khi
-// đó title, body rỗng.
-func (v Version) PreviewChannel(channel string, vars map[string]string) (title, body string, missing []string) {
+// không kiểm kênh thuộc mẫu. Biến thừa bỏ qua; biến của bản triển khai lấy từ d (giá trị trong vars bị
+// thay); biến thiếu trả trong missing (sắp theo tên) và khi đó title, body rỗng.
+func (v Version) PreviewChannel(channel string, vars map[string]string, d Deployment) (title, body string, missing []string) {
+	vars = v.withDeployment(vars, d)
 	for _, p := range v.Placeholders {
 		if _, ok := vars[p]; !ok {
 			missing = append(missing, p)
@@ -300,11 +303,12 @@ func (v Version) PreviewChannel(channel string, vars map[string]string) (title, 
 	return fill(v.Title, vars), fill(body, vars), []string{}
 }
 
-// Preview dựng cả ba phần nội dung với dữ liệu mẫu (không gửi, không kiểm kênh).
-func (v Version) Preview(vars map[string]string) (title, body, shortBody string, err error) {
+// Preview dựng cả ba phần nội dung với dữ liệu mẫu (không gửi, không kiểm kênh). vars như Render.
+func (v Version) Preview(vars map[string]string, d Deployment) (title, body, shortBody string, err error) {
 	if err := v.CheckVars(vars); err != nil {
 		return "", "", "", err
 	}
+	vars = v.withDeployment(vars, d)
 	return fill(v.Title, vars), fill(v.Body, vars), fill(v.ShortBody, vars), nil
 }
 
@@ -314,17 +318,18 @@ func fill(s string, vars map[string]string) string {
 	})
 }
 
-// CheckVars kiểm biến thay thế: đúng danh sách, không rỗng, không quá dài, không chứa cú pháp mẫu
-// hay dữ liệu cá nhân.
+// CheckVars kiểm biến thay thế do người gọi cung cấp: đúng danh sách placeholders trừ biến của bản
+// triển khai (người gọi cung cấp biến của bản triển khai là thừa), không rỗng, không quá dài, không
+// chứa cú pháp mẫu hay dữ liệu cá nhân.
 func (v Version) CheckVars(vars map[string]string) error {
 	var missing, extra []string
 	for _, p := range v.Placeholders {
-		if _, ok := vars[p]; !ok {
+		if _, ok := vars[p]; !ok && !IsDeploymentPlaceholder(p) {
 			missing = append(missing, p)
 		}
 	}
 	for k := range vars {
-		if !slices.Contains(v.Placeholders, k) {
+		if !slices.Contains(v.Placeholders, k) || IsDeploymentPlaceholder(k) {
 			extra = append(extra, k)
 		}
 	}
