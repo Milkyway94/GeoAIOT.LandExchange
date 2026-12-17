@@ -114,6 +114,8 @@ describe("app.config.ts theo bản triển khai", () => {
 
   test("mặc định lược đồ và cách đọc lược đồ khớp src/lib/locality.ts", () => {
     expect(CONFIG_DEFAULT_SCHEME).toBe(DEFAULT_APP_SCHEME);
+    // Mặc định trung tính, không mang tên địa phương (docs/10 mục 10.8.5).
+    expect(DEFAULT_APP_SCHEME).toBe("sangdd");
     for (const v of [undefined, "", "SangddMau", "1abc", "a+b.c-d"]) expect(configParseScheme(v)).toBe(parseScheme(v));
   });
 
@@ -122,7 +124,7 @@ describe("app.config.ts theo bản triển khai", () => {
     const cfg = appConfig({ config: {} } as Parameters<typeof appConfig>[0]);
     expect(cfg.name).toBe("Sàn GDĐĐ");
     expect(cfg.scheme).toBe(DEFAULT_APP_SCHEME);
-    expect(JSON.stringify({ n: cfg.name, s: cfg.slug, i: cfg.ios, a: cfg.android?.package })).not.toMatch(/Cần Thơ|cantho|can-tho/);
+    expect(JSON.stringify({ n: cfg.name, s: cfg.slug, sc: cfg.scheme, i: cfg.ios, a: cfg.android?.package })).not.toMatch(/Cần Thơ|cantho|can-tho/);
   });
 
   test("bộ biến mẫu: tên, lược đồ, định danh đổi theo biến", () => {

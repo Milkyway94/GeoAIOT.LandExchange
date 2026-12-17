@@ -8,26 +8,26 @@ import { isAllowedReturnUrl } from "@/mocks/handlers-payment";
 const ORDER = "6f0e0000-0000-4000-8000-000000000101";
 
 describe("địa chỉ quay về sau Cổng thanh toán (QT-F28)", () => {
-  test("return_url bắt đầu bằng tiền tố sangddcantho://ho-so/ và mang mã đơn nộp", () => {
+  test("return_url bắt đầu bằng tiền tố sangdd://ho-so/ và mang mã đơn nộp", () => {
     const url = paymentReturnUrl("GL-HS-0001", ORDER);
-    expect(PAYMENT_RETURN_PREFIX).toBe("sangddcantho://ho-so/");
-    expect(url).toBe(`sangddcantho://ho-so/GL-HS-0001/thanh-toan?don=${ORDER}`);
+    expect(PAYMENT_RETURN_PREFIX).toBe("sangdd://ho-so/");
+    expect(url).toBe(`sangdd://ho-so/GL-HS-0001/thanh-toan?don=${ORDER}`);
     expect(isAllowedReturnUrl(url)).toBe(true);
   });
   test("giả lập Payment:AllowedReturnUrlPrefixes chặn địa chỉ ngoài danh sách", () => {
     expect(isAllowedReturnUrl("https://ke-gia.vn/ho-so/x")).toBe(false);
-    expect(isAllowedReturnUrl("sangddcantho://tai-khoan")).toBe(false);
-    expect(isAllowedReturnUrl(`sangddcantho://ho-so/${"x".repeat(600)}`)).toBe(false);
+    expect(isAllowedReturnUrl("sangdd://tai-khoan")).toBe(false);
+    expect(isAllowedReturnUrl(`sangdd://ho-so/${"x".repeat(600)}`)).toBe(false);
   });
   test("đọc lại chỉ mã hồ sơ và mã đơn nộp, bỏ tham số của Cổng thanh toán", () => {
-    expect(parsePaymentReturn(`sangddcantho://ho-so/GL-HS-0001/thanh-toan?don=${ORDER}&status=success&amount=1`)).toEqual({ caseCode: "GL-HS-0001", orderId: ORDER });
-    expect(parsePaymentReturn("sangddcantho://ho-so/GL-HS-0001/thanh-toan?don=khong-hop-le")).toEqual({ caseCode: "GL-HS-0001", orderId: null });
+    expect(parsePaymentReturn(`sangdd://ho-so/GL-HS-0001/thanh-toan?don=${ORDER}&status=success&amount=1`)).toEqual({ caseCode: "GL-HS-0001", orderId: ORDER });
+    expect(parsePaymentReturn("sangdd://ho-so/GL-HS-0001/thanh-toan?don=khong-hop-le")).toEqual({ caseCode: "GL-HS-0001", orderId: null });
   });
-  test.each(["sangddcantho://ho-so/../tai-khoan/thanh-toan", "sangddcantho://ho-so/a%2Fb/thanh-toan", "sangddcantho://ho-so/GL/khac", "https://ke-gia.vn/ho-so/GL/thanh-toan"])("không khớp mẫu: %s", (p) => {
+  test.each(["sangdd://ho-so/../tai-khoan/thanh-toan", "sangdd://ho-so/a%2Fb/thanh-toan", "sangdd://ho-so/GL/khac", "https://ke-gia.vn/ho-so/GL/thanh-toan"])("không khớp mẫu: %s", (p) => {
     expect(parsePaymentReturn(p)).toBeNull();
   });
   test("viết lại liên kết quay về thành route nội bộ sạch", () => {
-    expect(rewriteIncomingPath(`sangddcantho://ho-so/GL-HS-0001/thanh-toan?don=${ORDER}&status=success`, false)).toBe(`/ho-so/GL-HS-0001/thanh-toan?don=${ORDER}`);
+    expect(rewriteIncomingPath(`sangdd://ho-so/GL-HS-0001/thanh-toan?don=${ORDER}&status=success`, false)).toBe(`/ho-so/GL-HS-0001/thanh-toan?don=${ORDER}`);
     expect(rewriteIncomingPath("/tra-cuu", false)).toBe("/tra-cuu");
   });
   test("isOrderId chỉ nhận UUID", () => {
@@ -38,13 +38,13 @@ describe("địa chỉ quay về sau Cổng thanh toán (QT-F28)", () => {
 });
 
 describe("redirect_uri VNeID của ứng dụng (QT-VR7)", () => {
-  test("mặc định sangddcantho://dang-nhap/xu-ly", () => {
-    expect(MOBILE_REDIRECT_URI).toBe("sangddcantho://dang-nhap/xu-ly");
+  test("mặc định sangdd://dang-nhap/xu-ly", () => {
+    expect(MOBILE_REDIRECT_URI).toBe("sangdd://dang-nhap/xu-ly");
   });
   test("địa chỉ quay về VNeID không mở route nào mang code", () => {
-    expect(isLoginCallback("sangddcantho://dang-nhap/xu-ly?code=abc&state=xyz")).toBe(true);
-    expect(rewriteIncomingPath("sangddcantho://dang-nhap/xu-ly?code=abc&state=xyz", false)).toBeNull();
-    expect(rewriteIncomingPath("sangddcantho://dang-nhap/xu-ly?code=abc&state=xyz", true)).toBe("/dang-nhap");
+    expect(isLoginCallback("sangdd://dang-nhap/xu-ly?code=abc&state=xyz")).toBe(true);
+    expect(rewriteIncomingPath("sangdd://dang-nhap/xu-ly?code=abc&state=xyz", false)).toBeNull();
+    expect(rewriteIncomingPath("sangdd://dang-nhap/xu-ly?code=abc&state=xyz", true)).toBe("/dang-nhap");
   });
 });
 

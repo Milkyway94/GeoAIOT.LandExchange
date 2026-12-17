@@ -1046,7 +1046,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp
+         * Thống kê theo phường, xã; theo khu vực đăng ký (chi nhánh); theo địa bàn trước sắp xếp
          * @description Ba cách nhóm theo địa bàn là tham số group_by của endpoint này, không phải
          *     ba endpoint. legacy_province_code lọc về một địa bàn trước sắp xếp. Dùng ở
          *     A-01 (khối giao dịch theo địa bàn, top phường và xã) và A-09.
@@ -1625,7 +1625,7 @@ export interface components {
             by_legacy_province: (components["schemas"]["DigitizationTotals"] & {
                 /** @description Cột admin_unit.legacy_province_code. CẦN CHỐT mã chính thức của ba địa bàn cũ (docs/03). */
                 legacy_province_code: string;
-                /** @example Cần Thơ (cũ) */
+                /** @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập) */
                 legacy_province_name: string;
                 ward_count: number;
                 commune_count: number;
@@ -1650,7 +1650,7 @@ export interface components {
             admin_unit?: components["schemas"]["AdminUnitRef"] | null;
             registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
             legacy_province_code?: string | null;
-            /** @example Sóc Trăng (cũ) */
+            /** @example Tỉnh Giả Lập B (cũ, dữ liệu giả lập) */
             legacy_province_name?: string | null;
             ward_count?: number | null;
             commune_count?: number | null;
@@ -1934,7 +1934,7 @@ export interface components {
              *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
              *     (task T2.C1). Trường vẫn luôn có mặt.
              *
-             * @example Phường Tân An
+             * @example Phường Giả Lập Một (dữ liệu giả lập)
              */
             name: string | null;
             /** @enum {string} */
@@ -1949,7 +1949,7 @@ export interface components {
              *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
              *     suy tên. CẦN CHỐT: CC-99.
              *
-             * @example Hậu Giang cũ
+             * @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
              */
             legacy_province_name?: string | null;
         };
