@@ -215,18 +215,21 @@ public sealed partial class ReconciliationService(
         row.ResolvedAt = now;
         row.ResolutionNote = input.ResolutionNote.Trim();
         row.Version++;
-        var auditId = recorder.Record(AuditCategory.CaseDecision, "treasury.reconcile_resolve", "Xử lý dòng đối soát Kho bạc lệch",
+        // docs/09 mục 9.6: record_id của sync_error_resolution là id dòng nhật ký kiểm toán quyết định, cũng là
+        // resolution_audit_log_id gửi integration-gateway (QT-I9).
+        var auditId = Guid.CreateVersion7();
+        var recordedAuditId = recorder.Record(AuditCategory.CaseDecision, "treasury.reconcile_resolve", "Xử lý dòng đối soát Kho bạc lệch",
             "treasury_reconciliation", row.Id, row.TreasuryRef, c?.AdminUnitCode,
             new JsonObject { ["resolution_action"] = input.Action, ["case_code"] = c?.CaseCode, ["difference_vnd"] = Json.Money(row.DifferenceVnd) },
-            FinanceRecorder.Ledger(LedgerRecordType.SyncErrorResolution, row.Id, "treasury_reconciliation", FinanceViews.ReconciliationRecord(row, input.Action)),
-            settings, now);
+            FinanceRecorder.Ledger(LedgerRecordType.SyncErrorResolution, auditId, "treasury_reconciliation", FinanceViews.ReconciliationRecord(row, input.Action)),
+            settings, now, auditId);
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
 
         // QT-F21: đóng mục e_treasury_ref sau khi quyết định đã chốt (chỉ chép quyết định, không quyết gì ở gateway).
         try
         {
-            await mismatchQueue.CloseAsync(new TreasuryMismatchResolution(row.Id, input.Action, officerId, now, row.ResolutionNote, auditId), cancellationToken);
+            await mismatchQueue.CloseAsync(new TreasuryMismatchResolution(row.Id, input.Action, officerId, now, row.ResolutionNote, recordedAuditId), cancellationToken);
         }
         catch (GdddException ex) when (ex.Code is ErrorCodes.IntegrationUnavailable or ErrorCodes.IntegrationNotConnected)
         {
