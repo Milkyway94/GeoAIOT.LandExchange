@@ -104,6 +104,9 @@ public sealed class LegalHoldCommands(
     {
         details["case_id"] = hold.CaseId.ToString("D");
         details["item_count"] = itemCount;
+        // docs/09 mục 9.6 (T4.C6): record_id là id bản ghi quyết định, không phải id đối tượng bị quyết định; đặt và gỡ
+        // là hai quyết định khác nội dung trên cùng dòng retention_legal_hold nên mỗi lần cấp một UUID riêng.
+        var decisionId = Guid.CreateVersion7();
         store.RecordAudit(new AuditEntry
         {
             Category = AuditCategory.DataEdit,
@@ -121,7 +124,7 @@ public sealed class LegalHoldCommands(
             IsSensitive = true,
             Details = details,
             // QT-RT9: ghi mốc loại retention_legal_hold (blockchain V007), ghi theo lô; không có nhánh bỏ qua (ràng buộc 6).
-            LedgerRecord = new LedgerRecord(LedgerRecordType.RetentionLegalHold, hold.Id, "retention_legal_hold", Hash(hold)),
+            LedgerRecord = new LedgerRecord(LedgerRecordType.RetentionLegalHold, decisionId, "retention_legal_hold", Hash(hold)),
         }, actor.ToEventActor(), actor.RequestId, now);
     }
 

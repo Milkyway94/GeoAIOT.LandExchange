@@ -81,6 +81,7 @@ public sealed record DocumentTypeDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? LegalBasis,
     int SortOrder,
     bool IsActive,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? RetentionPolicyCode,
     int Version)
 {
     /// <summary>Dựng từ thực thể.</summary>
@@ -99,6 +100,7 @@ public sealed record DocumentTypeDto(
             type.LegalBasis,
             type.SortOrder,
             type.IsActive,
+            type.RetentionPolicyCode,
             type.Version);
     }
 }
@@ -114,6 +116,7 @@ public sealed record HealthDto(string Status);
     PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DataEnvelope<CaseDocumentDto>))]
+[JsonSerializable(typeof(DataEnvelope<DocumentTypeDto>))]
 [JsonSerializable(typeof(PageEnvelope<DocumentTypeDto>))]
 [JsonSerializable(typeof(DataEnvelope<IReadOnlyList<DocumentTypeDto>>))]
 [JsonSerializable(typeof(DataEnvelope<WithdrawnDocumentDto>))]
