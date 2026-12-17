@@ -84,6 +84,28 @@ test("nộp hồ sơ bước 1: năm hình thức lấy từ allowed-case-types"
   expect(screen.getByText("Bước 1/5 · Thửa đất và hình thức")).toBeTruthy();
 });
 
+test("nộp hồ sơ bước 2: lưu giá mới thì phí và thuế tạm tính tải lại theo giá vừa khai (L1)", async () => {
+  setParams({ thua: "032-GL-2025" });
+  await renderSignedIn(<SubmitScreen />);
+  await fireEvent.press(await screen.findByTestId("type-Chuyển nhượng"));
+  await act(async () => {
+    await fireEvent.press(screen.getByTestId("submit-step1"));
+    await flush(150);
+  });
+  // Giá còn trống: thuế thu nhập cá nhân 0, phí thẩm định 500.000, phí đăng ký biến động 350.000.
+  expect(await screen.findByTestId("fee-estimate")).toBeTruthy();
+  expect(await screen.findByText("850.000")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("submit-price"), "3950000000");
+  await act(async () => {
+    await fireEvent.press(screen.getByTestId("submit-save"));
+    await flush(300);
+  });
+  // Phí tạm tính phải theo giá 3,95 tỷ vừa lưu: thuế 2% = 79.000.000, phần bạn nộp = 79.850.000.
+  expect(await screen.findByText("79.000.000")).toBeTruthy();
+  expect(screen.getByText("79.850.000")).toBeTruthy();
+  expect(screen.queryByText("850.000")).toBeNull();
+});
+
 test("gửi phản ánh: kiểm lời cam đoan rồi cấp giấy biên nhận", async () => {
   await renderSignedIn(<ComplaintsScreen />);
   await screen.findByTestId("complaint-title");
