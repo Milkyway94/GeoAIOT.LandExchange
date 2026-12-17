@@ -92,6 +92,14 @@ public sealed class ServiceFixture : IAsyncLifetime
             SET value = '{"resolution_no": "NQ-GIA-LAP", "issued_date": null, "change_registration_fee_vnd": 350000, "appraisal_fee_vnd": null, "mortgage_registration_fee_vnd": 90000}'
             WHERE key = 'fee_schedule_hdnd'
             """);
+        // Ngưỡng duyệt hai cấp DỮ LIỆU GIẢ LẬP cho kiểm thử: transaction V015 khởi tạo JSON null (chưa đặt, NB-04),
+        // bản triển khai đặt giá trị qua Cài đặt; bộ kiểm thử đặt sẵn để luồng duyệt thường chạy được.
+        await ExecuteAsync(
+            """
+            UPDATE "transaction".system_setting
+            SET value = '10000000000'::jsonb
+            WHERE key = 'two_level_approval_vnd'
+            """);
         ServiceConnectionString = await Database.ConnectionStringForRoleAsync("svc_transaction");
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(ConfigureHost);
         _ = Factory.Server;
