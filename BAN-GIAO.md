@@ -77,8 +77,10 @@ Việc còn treo (không chặn Mốc 4):
 2. Treo từ trước: CR tầng dữ liệu staging/prod trong `infra/helm`; endpoint công khai danh sách chi nhánh (CC-132);
    data-quality và kết xuất chi tiết còn 503 (CC-234, CC-180); các `[CẦN CHỐT]` trong `docs/12` (mới nhất CC-237);
    các lệch artboard nhỏ ở G-07.
-3. **Mobile: tạm gác, làm sau cùng** theo quyết định người dùng 17/12/2026 (đã xong T4.6, T4.18, T4.28, T4.30,
-   T4.32, T4.33; V4 lần 2 chỉ kiểm install/gen:api/typecheck/lint, chưa chạy Jest/bundle/export/ảnh mobile).
+3. **Mobile (làm sau cùng): ĐẠT** — `reports/V4-mobile.md` (commit `b44bce6`, đã hợp nhất `moc-4`/`main`):
+   typecheck, lint, `npx jest --clearCache && npm test` 79/79, bundle Android/iOS, export web với bộ biến mẫu
+   (0 chữ "Cần Thơ"), 15 ảnh 390×844 `reports/screens/V4-mobile/` so artboard M-* (lệch nhỏ ghi ở G).
+   Không còn việc mobile nào treo.
 
 ## 4. Lệnh kiểm nhanh
 
