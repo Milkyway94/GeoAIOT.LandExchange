@@ -132,3 +132,6 @@ notification/migrations/V007__news_pin_follows_version.sql
 # T4.C4 (sau V4 lần 1; đề xuất của tài liệu): cột seq (identity) làm khoá thứ tự ghi cho case_state_history,
 # system_setting_history, case_assignment, complaint_response (docs/03 mục 2.8).
 transaction/migrations/V014__history_write_seq.sql
+# T4.C6 (đề xuất của tài liệu): bỏ giá trị khởi tạo 10000000000 của two_level_approval_vnd (NB-04, G-03),
+# cho phép JSON null cho riêng khoá đó (V015).
+transaction/migrations/V015__two_level_threshold_unset.sql

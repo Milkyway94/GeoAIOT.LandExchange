@@ -426,7 +426,7 @@ Mỗi phường, xã đang hiệu lực phải thuộc đúng một chi nhánh t
 | `legal_basis` | `text` | không | — | sàn | Thủ tục hành chính quy định thành phần hồ sơ này. |
 | `sort_order` | `integer` | có | `0` | sàn | |
 | `is_active` | `boolean` | có | `true` | sàn | |
-| `retention_policy_code` | `text` FK → `retention_policy.code` | không | — | sàn | Dòng danh mục thời hạn lưu trữ áp cho loại giấy tờ này (mục 10.14). Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**, thay ánh xạ trong cấu hình của `document-service` (`CẦN CHỐT: T4.3-RETENTION-MAPPING`). Rỗng: loại giấy tờ chưa được gắn thời hạn, tiến trình nền không lập mục đến hạn nào (`QT-RT6` còn chờ Sở). Gắn hoặc đổi dòng không đổi hạn của mục đã lập (`QT-RT5`). |
+| `retention_policy_code` | `text` FK → `retention_policy.code` | không | — | sàn | Dòng danh mục thời hạn lưu trữ áp cho loại giấy tờ này (mục 10.14). Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**; gắn hoặc gỡ qua `PUT /admin/document-types/{code}/retention-policy` (`docs/04` `QT-RT6b`, task T4.C6, đề xuất). Rỗng: loại giấy tờ chưa được gắn thời hạn, tiến trình nền không lập mục đến hạn nào (`QT-RT6` còn chờ Sở). Gắn hoặc đổi dòng không đổi hạn của mục đã lập (`QT-RT5`). |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Lưu ý nguyên tắc: giấy tờ nhân thân của hai bên **không** có trong bảng này với `is_required = true`, vì hệ thống lấy từ VNeID và công dân không phải nộp. `delegation_deed` là giấy tờ duy nhất sàn yêu cầu nộp ngoài hồ sơ nghiệp vụ.
@@ -1427,7 +1427,7 @@ Sinh tự động theo ngưỡng kiểm soát trong `system_setting`.
 
 Ràng buộc: `UNIQUE (case_id, flag_code)`, `CHECK (status <> 'dismissed' OR review_note IS NOT NULL)`.
 
-Ngưỡng mặc định: khai giá thấp hơn bảng giá quá 10%; cùng thửa giao dịch lại dưới 6 tháng; một cá nhân nhận chuyển nhượng quá 5 thửa trong 12 tháng; giá trị quá 10 tỷ đồng.
+Ngưỡng mặc định: khai giá thấp hơn bảng giá quá 10%; cùng thửa giao dịch lại dưới 6 tháng; một cá nhân nhận chuyển nhượng quá 5 thửa trong 12 tháng; giá trị vượt ngưỡng `two_level_approval_vnd` (không có giá trị khởi tạo trong lược đồ, cấu hình của bản triển khai — task T4.C6).
 
 ### 6.10 `case_code_sequence` — Bộ đếm sinh mã hồ sơ
 
@@ -2177,7 +2177,7 @@ Không phương án nào là tự hoà giải: sàn không ghi về iLIS, không
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
 | `key` | `text` PK | có | — | sàn | Khoá cấu hình. |
-| `value` | `jsonb` | có | — | sàn | Giá trị. Dùng `jsonb` để chứa cả số, chuỗi, mảng, đối tượng. |
+| `value` | `jsonb` | có | — | sàn | Giá trị. Dùng `jsonb` để chứa cả số, chuỗi, mảng, đối tượng. JSON `null` chỉ được dùng cho `two_level_approval_vnd` khi chưa đặt ngưỡng (`chk_setting_value_matches_type`, `transaction` V015, task T4.C6); cột vẫn `NOT NULL`. |
 | `value_type` | `text` | có | — | sàn | `integer`, `decimal`, `boolean`, `string`, `array`, `object`, `enum`. Giá trị `enum` dùng cho khoá mà miền giá trị là một enum của lược đồ, ví dụ `ledger_primary_network` (`QT-S2a` ở [API](04-api.md)); miền giá trị kiểm bằng ràng buộc `CHECK` riêng, không kiểm bằng `min_value` và `max_value`. |
 | `group_code` | `text` | có | — | sàn | `sla`, `control_threshold`, `automation`, `admin_catalog`, `land_price`, `template`, `notification`, `security`. |
 | `name` | `text` | có | — | sàn | Tên tiếng Việt hiển thị trên màn hình Cài đặt. |
@@ -2205,7 +2205,7 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `complaint_denunciation_days` | `sla` | `30` | ngày | Thời hạn trả lời tố cáo. |
 | `appeal_window_days` | `sla` | `30` | ngày | Thời hạn công dân khiếu nại kể từ ngày nhận quyết định. |
 | `privacy_request_reminder_hours` | `sla` | `12` | giờ | Mốc nhắc trước hạn trả lời yêu cầu của chủ thể dữ liệu. **Đây là tham số duy nhất của nhóm thời hạn 72 giờ**; mốc nhắc không làm thay đổi `due_at`. Thời hạn 72 giờ là thời hạn luật định và **không có khoá cấu hình nào đặt được**, xem mục 10.11. |
-| `two_level_approval_vnd` | `control_threshold` | `10000000000` | đồng | Giá trị cần duyệt hai cấp. |
+| `two_level_approval_vnd` | `control_threshold` | `null` (JSON null — chưa đặt) | đồng | Giá trị cần duyệt hai cấp. **Không có giá trị khởi tạo** (`transaction` V015, task T4.C6, G-03, NB-04; `docs/02` QT-09): bản triển khai đặt qua Cài đặt; còn JSON null thì duyệt trả `503 INTEGRATION_NOT_CONNECTED`, cờ `high_value` không đánh giá và service cảnh báo lúc khởi động. Giá trị của từng bản triển khai là dữ liệu cấu hình (`docs/10` mục 10.8.1 điểm 5), không đặt trong mã nguồn hay giá trị mặc định. |
 | `price_underreport_pct` | `control_threshold` | `10` | % | Khai giá thấp hơn bảng giá quá tỷ lệ này thì gắn cờ rủi ro. |
 | `quick_resale_months` | `control_threshold` | `6` | tháng | Cùng thửa giao dịch lại trong thời gian ngắn hơn mốc này thì cảnh báo. |
 | `land_accumulation_parcels_12m` | `control_threshold` | `5` | thửa | Một cá nhân nhận chuyển nhượng vượt số thửa này trong 12 tháng thì cảnh báo. |
@@ -2235,7 +2235,7 @@ Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. T
 - không xoá dòng nào (`DELETE`, `TRUNCATE`), đúng chính sách "không xoá" ở mục 2.4; không đổi `key` của dòng đã có;
 - dòng `is_editable = false` không chuyển lại thành `true`; giá trị của dòng đó vẫn đổi được ở tầng cơ sở dữ liệu vì ba khoá địa bàn phải nạp lại khi nhân bản sang tỉnh khác (mục 15), còn API chặn sửa theo `QT-S2`;
 - `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, `restriction_add` (từ task T2.C2) và `privacy_request_decision` (từ task T4.C1, đề xuất, `transaction` V011), không đổi được `is_editable`; năm loại này là **tập bắt buộc ghi mốc tức thời**, nguồn duy nhất ở [bảo mật](09-bao-mat.md) mục 9.6, kiểm khớp với mã nguồn bằng `kiem-tra-ghi-moc-tuc-thoi.py` (task T2.C10) <!-- kiem-tra:ghi-moc-tuc-thoi=case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision -->;
-- `value_type` phải khớp kiểu thật của `value` ở mọi dòng (`chk_setting_value_matches_type`): `boolean` ↔ boolean JSON, `integer` ↔ số nguyên, `decimal` ↔ số, `string` và `enum` ↔ chuỗi, `array` ↔ mảng, `object` ↔ đối tượng; không khai một nhãn rồi chứa giá trị kiểu khác;
+- `value_type` phải khớp kiểu thật của `value` ở mọi dòng (`chk_setting_value_matches_type`): `boolean` ↔ boolean JSON, `integer` ↔ số nguyên, `decimal` ↔ số, `string` và `enum` ↔ chuỗi, `array` ↔ mảng, `object` ↔ đối tượng; không khai một nhãn rồi chứa giá trị kiểu khác. Ngoại lệ duy nhất (task T4.C6, `transaction` V015): `key = 'two_level_approval_vnd'` được mang JSON `null` (chưa đặt ngưỡng); khoá khác đặt JSON `null` vẫn bị chặn;
 - tên khoá là định danh snake_case ASCII (`chk_setting_key_format`, `key ~ '^[a-z][a-z0-9_]*$'`, mọi dòng; task T1.C1, ghi nhận G1 của V0 lần 3): chặn khoá giả dạng bằng chữ Kirin, chữ toàn khổ, ký tự vô hình, dấu cách chen giữa, vốn trông y hệt một khoá sổ cái mà lọt qua danh sách cho phép bên dưới;
 - **danh sách cho phép** cho nhóm sổ cái (`chk_setting_ledger_keys_allowlist`): khoá có tên khớp `anchor`, `ledger`, `blockchain`, `chain`, `besu`, `ndachain`, `merkle`, `notar`, `tsa`, `timestamp` (không phân biệt hoa thường; `tsa`, `timestamp` thêm ở task T1.C1 theo ghi nhận G2 vì lớp một của sổ cái gồm cả dấu thời gian TSA; không thêm `sign` vì trùng khoá nạp sẵn `auto_assign_by_area`) chỉ được là một trong bốn khoá nạp sẵn `anchor_batch_interval_seconds` (`integer`), `anchor_immediate` (`array`), `ledger_primary_network`, `ledger_secondary_network` (`enum`). Thêm khoá mới thuộc nhóm này phải sửa migration qua duyệt hợp đồng, không `INSERT` được lúc chạy;
 - `anchor_batch_interval_seconds` phải dương (`chk_setting_anchor_interval`). Tài liệu chưa ghi khoảng: `min_value` 60 và `max_value` 3600 của dòng nạp sẵn chỉ kiểm ở API (`QT-S1`). `[CẦN CHỐT]` (`T0.8-ANCHOR-INTERVAL-MAX`) cận trên ở tầng cơ sở dữ liệu, gắn với D-06. Ai trả lời: chủ đầu tư.
@@ -2465,7 +2465,7 @@ Nhóm chức năng 6. **Căn cứ pháp lý không được để rỗng.** Sử
 
 `[CẦN CHỐT]` Thời hạn lưu trữ cụ thể cho từng nhóm tài liệu của sàn, theo quy định lưu trữ của ngành tài nguyên và môi trường. Vì vậy `../specs/schema.sql` **không có dữ liệu khởi tạo** cho bảng này. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận hành chính và lưu trữ.
 
-Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**: danh mục nhập qua `POST /admin/retention-policies` khi Sở trả lời, không nạp bằng migration ([đặc tả API](04-api.md) `QT-RT6a`). Dòng không xoá được (`trg_retention_policy_no_delete`), không đổi `code`, và mỗi lần sửa phải tăng `version` (`trg_retention_policy_guard_upd`); mỗi lần thêm hoặc sửa ghi một bản chụp vào `retention_policy_history` (mục 10.14a). Loại giấy tờ nối với dòng danh mục qua `document_type.retention_policy_code` (mục 3.9).
+Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**: danh mục nhập qua `POST /admin/retention-policies` khi Sở trả lời, không nạp bằng migration ([đặc tả API](04-api.md) `QT-RT6a`). Dòng không xoá được (`trg_retention_policy_no_delete`), không đổi `code`, và mỗi lần sửa phải tăng `version` (`trg_retention_policy_guard_upd`); mỗi lần thêm hoặc sửa ghi một bản chụp vào `retention_policy_history` (mục 10.14a). Loại giấy tờ nối với dòng danh mục qua `document_type.retention_policy_code` (mục 3.9), gắn hoặc gỡ qua `PUT /admin/document-types/{code}/retention-policy` (`docs/04` `QT-RT6b`, task T4.C6, đề xuất của tài liệu).
 
 ### 10.14a `retention_policy_history` — Lịch sử phiên bản danh mục thời hạn
 
