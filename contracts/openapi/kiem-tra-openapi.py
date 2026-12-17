@@ -90,6 +90,7 @@ ADDED_AFTER_T07 = (
     "/admin/retention-policies/{code}/history",  # T4.C1: lich su phien ban danh muc thoi han (de xuat, QT-RT5)
     "/admin/retention-legal-holds",  # T4.C1: co giu lai vi ly do phap ly muc ho so (de xuat, QT-RT9)
     "/admin/retention-legal-holds/{id}/release",  # T4.C1
+    "/admin/document-types/{code}/retention-policy",  # T4.C6: gan/go dong danh muc thoi han cho loai giay to (de xuat, QT-RT6b)
     "/admin/document-templates",  # T4.C1: bieu mau hanh chinh o document-service (de xuat, CC-152, QT-TP9)
     "/admin/document-templates/{code}",  # T4.C1
     "/admin/document-templates/{code}/drafts",  # T4.C1

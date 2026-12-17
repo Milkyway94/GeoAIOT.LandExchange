@@ -831,3 +831,13 @@ trên chuỗi định danh (kiểm ở T74). Việc của `transaction-service`:
 AssignedAt | RespondedAt)` dùng để chọn dòng mới nhất bằng `seq`; khai `seq` là cột CSDL sinh trong ánh xạ ORM; khoá
 dòng cha (`transaction_case`, `system_setting`, `complaint`) trước khi ghi dòng lịch sử. `specs/kiem-thu-rang-buoc.sql`
 T74 kiểm phần mới.
+
+## Thay đổi ở T4.C6 (hợp đồng sau V4 lần 2; G-03)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V015__two_level_threshold_unset.sql` | Bỏ giá trị khởi tạo `10000000000` của `two_level_approval_vnd` (G-03, NB-04, docs/10 mục 10.8.4): nếu giá trị đang đúng bằng mặc định cũ thì đặt thành JSON `null` (chưa đặt) và ghi một dòng `system_setting_history` (`change_kind = 'applied'`, `changed_by_label = 'migration'`); bản triển khai đã đặt ngưỡng khác thì giữ nguyên. `chk_setting_value_matches_type` cho phép JSON `null` đúng một khoá `two_level_approval_vnd` (cột `value` vẫn `NOT NULL`); khoá khác vẫn phải khớp `value_type`. Giữ dòng để `PUT /admin/settings/two_level_approval_vnd` vẫn đặt được ngưỡng; khi còn `null`, duyệt hồ sơ trả `503 INTEGRATION_NOT_CONNECTED` (T4.31). |
+
+Tương thích với mã đã hợp nhất: `transaction-service` đã đọc `two_level_approval_vnd` dạng nullable từ T4.31 (thiếu hoặc sai dạng thì `503 INTEGRATION_NOT_CONNECTED`, cảnh báo lúc khởi động); `PUT /admin/settings/two_level_approval_vnd` đổi được JSON `null` thành số nguyên dương. Giá trị ngưỡng là cấu hình của bản triển khai (docs/10 mục 10.8.1 điểm 5), không có mặc định trong mã hay lược đồ. `specs/kiem-thu-rang-buoc.sql` T75 kiểm phần mới (tổng 220 dòng `ERROR`).
