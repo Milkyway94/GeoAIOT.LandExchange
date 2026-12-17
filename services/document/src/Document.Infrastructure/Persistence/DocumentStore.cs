@@ -21,6 +21,14 @@ public sealed class DocumentStore(DocumentDbContext db) : IDocumentStore
         db.DocumentTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Code == code, cancellationToken);
 
     /// <inheritdoc />
+    public Task<DocumentType?> FindDocumentTypeForUpdateAsync(string code, CancellationToken cancellationToken) =>
+        db.DocumentTypes.FirstOrDefaultAsync(t => t.Code == code, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<bool> RetentionPolicyExistsAsync(string code, CancellationToken cancellationToken) =>
+        db.RetentionPolicies.AnyAsync(p => p.Code == code, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<PageResult<DocumentType>> ListDocumentTypesAsync(PageRequest page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);

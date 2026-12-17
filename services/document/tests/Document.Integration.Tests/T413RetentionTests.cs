@@ -247,17 +247,29 @@ public sealed class T413RetentionTests(DocumentAppFixture app)
         Assert.Contains("already_released", againBody, StringComparison.Ordinal);
 
         // Nhật ký nhạy cảm kèm ghi mốc retention_legal_hold cho cả đặt và gỡ, cùng giao dịch (outbox).
+        // docs/09 mục 9.6: mỗi quyết định một record_id riêng, không dùng retention_legal_hold.id cho cả hai.
+        var decisionIds = new List<string>();
+        var decisionHashes = new List<string>();
         foreach (var action in new[] { "retention.legal_hold.set", "retention.legal_hold.release" })
         {
-            Assert.Equal(1L, await Db.ScalarAsync<long>(app, """
-                SELECT count(*) FROM document.outbox_event
+            var record = await Db.ScalarAsync<string>(app, """
+                SELECT count(*)::text || '|' || min(payload->'ledger_record'->>'record_id') || '|' || min(payload->'ledger_record'->>'record_hash')
+                  FROM document.outbox_event
                  WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = @a
                    AND payload->>'category' = 'data_edit' AND (payload->>'is_sensitive')::boolean
                    AND payload->'ledger_record'->>'record_type' = 'retention_legal_hold'
-                   AND payload->'ledger_record'->>'record_id' = @id
                    AND payload->>'actor_role_code' IS NOT NULL
-                """, ("a", action), ("id", holdId.ToString("D"))));
+                """, ("a", action));
+            var parts = record!.Split('|');
+            Assert.Equal("1", parts[0]);
+            Assert.True(Guid.TryParse(parts[1], out _), parts[1]);
+            Assert.NotEqual(holdId.ToString("D"), parts[1]);
+            Assert.Matches("^[0-9a-f]{64}$", parts[2]);
+            decisionIds.Add(parts[1]);
+            decisionHashes.Add(parts[2]);
         }
+        Assert.Equal(2, decisionIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(2, decisionHashes.Distinct(StringComparer.Ordinal).Count());
 
         OutboundEventProbe? published = null;
         for (var i = 0; i < 50 && published is null; i++)
