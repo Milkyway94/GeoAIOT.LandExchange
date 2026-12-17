@@ -17,6 +17,12 @@ npm run export:web      # bản web xem trước, API giả lập
 npm run gen:api         # sinh lại src/api/generated/ sau khi contracts/openapi/ đổi
 ```
 
+`testTimeout` của Jest đặt 20000 ms (T4.33). Ở lần chạy lạnh (sau `npx jest --clearCache`), bài
+đầu tiên của mỗi tệp test màn hình phải biến đổi Babel và nạp cả cây mô-đun của màn (expo-router,
+lucide, msw...) nên mất khoảng 2,5–2,8 s so với khoảng 0,3 s lúc cache nóng. Máy bận thì vượt mức
+mặc định 5000 ms và báo "Exceeded timeout". Chỉ nới thời gian chờ cả bài, không nới assert hay
+thời gian chờ của `findBy`/`waitFor`.
+
 ## Cấu hình (biến môi trường lúc build)
 
 | Biến | Mặc định | Ghi chú |
