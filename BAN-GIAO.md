@@ -9,9 +9,9 @@ Ngày bàn giao: 17/12/2026. Người bàn giao: phiên điều phối Claude Co
 
 | Nhánh | Trạng thái |
 |---|---|
-| `main` (`d1f3ecb`, đã đẩy) | Mốc 0–3 xong, Mốc 3 nghiệm thu ĐẠT (`reports/V3-lan-3.md`) |
-| `moc-4` (`3d1a431`, **chỉ có ở máy này, chưa đẩy**) | Mốc 4 + nhánh sổ cái Besu (ĐẠT, `reports/VB.md`). V4 lần 1 **KHÔNG ĐẠT** (`reports/V4.md`); đã sửa L1–L5 (T4.25–T4.33 đã hợp nhất), **đang chạy V4 lần 2** (verifier `ad04e64b187eed082`, nhánh `v4/lan-2`) |
-| `moc-2`, `moc-3` (đã đẩy), `nhanh-besu` (local) | Đã hợp nhất, không cần đụng |
+| `main` (`76e9b44`, đã đẩy) | **Mốc 0–4 xong.** Mốc 3 nghiệm thu ĐẠT (`reports/V3-lan-3.md`); Mốc 4 nghiệm thu **ĐẠT** ở V4 lần 2 (`reports/V4-lan-2.md`, commit `519e006`), đã hợp nhất `moc-4` vào `main` và đẩy `main`, `moc-4` lên GitHub |
+| `moc-4` (`6a69925`: báo cáo V4 lần 2; nhánh đã đẩy) | Đầy đủ Mốc 4 + nhánh sổ cái Besu (ĐẠT, `reports/VB.md`) |
+| `moc-2`, `moc-3`, `nhanh-besu` (local) | Đã hợp nhất, không cần đụng |
 
 **Mobile:** đã xong các task Mốc 4 (T4.6, T4.18, T4.28, T4.30, T4.32, T4.33). Theo quyết định người dùng
 17/12/2026: **tạm gác mobile, làm sau cùng** — không làm thêm/không kiểm lại mobile cho đến khi các phần khác
@@ -51,18 +51,23 @@ Ghi nhận khác đã xử lý: mẫu thông báo tự nạp khi dựng cụm (T
 
 ## 3. Việc còn lại, theo thứ tự
 
-1. **Đang chạy: V4 lần 2** trên `moc-4` theo `docs/11` mục 11.6 và `docs/13` mục 13.10 (tiêu chí đầy đủ ở
-   `reports/V4.md`): build + test toàn bộ (6 .NET, 3 Go + libs + 10 mock, web, helm, ETL, db-migrate), hợp đồng
-   sạch (kiểm thử ràng buộc kỳ vọng **219** ERROR), cụm `v4b` + smoke + luồng 7 bước, chức năng Mốc 4 qua API
-   thật, bản triển khai thứ hai (`trien-khai-mau`), màn hình web so artboard, luật cứng 1–12. Ghi
-   `reports/V4-lan-2.md`. (Mobile bỏ qua trong lượt này theo quyết định tạm gác mobile.)
-2. Nếu V4 lần 2 ĐẠT: `git checkout main && git merge --no-ff moc-4`, đẩy `main` và `moc-4`.
-3. Treo (không chặn V4, nên làm sau): CI dựng/đẩy ảnh `gddd/db-migrate`; CR tầng dữ liệu staging/prod trong
-   `infra/helm`; endpoint công khai danh sách chi nhánh (CC-132); data-quality và kết xuất chi tiết còn 503
-   (CC-234, CC-180); các `[CẦN CHỐT]` trong `docs/12` (234 mục, mới nhất CC-237); mobile (tạm gác, làm sau cùng).
+**Mốc 4 đã ĐẠT (V4 lần 2, `reports/V4-lan-2.md`)** và đã hợp nhất `moc-4` vào `main` (`76e9b44`), đẩy `main`, `moc-4`.
+V4 lần 2 đã kiểm: .NET 7 bộ, Go 3 service + libs + 10 mock, web 603/603, helm 791 tài nguyên, db-migrate 73
+migration + 219 ERROR, ETL `PASS=41`, 5 script hợp đồng + buf + OpenAPI, cụm `v4b` + smoke 110 đạt, luồng 7
+bước chuyển nhượng/thừa kế, toàn bộ chức năng Mốc 4 qua API thật, 16 màn web Mốc 4 so artboard, luật cứng 1–12.
+Mobile bỏ qua trong V4 lần 2 theo quyết định tạm gác.
 
-Đã xong và hợp nhất `moc-4` (T4.25–T4.33): L1–L5 sửa xong; T4.31 dùng cột `seq` và bỏ ngưỡng 10 tỷ/tên Kho bạc
-viết cứng trong mã; T4.33 đặt `testTimeout` 20 s cho jest mobile, lần chạy lạnh đạt 79/79.
+Việc còn treo (không chặn Mốc 4; theo thứ tự gợi ý):
+1. Cập nhật `docs/13` bảng 13.14 (V4 lần 2 ĐẠT, các task T4.25–T4.33/T4.C4 đã hợp nhất) — việc của `contract-owner`.
+2. Các ghi nhận G của V4 lần 2 (`reports/V4-lan-2.md` mục 5): G-01 test `Background_sweep...` nhạy thời gian;
+   G-03 seed V001 còn `two_level_approval_vnd = 10000000000`; G-04 thiếu API gắn `document_type.retention_policy_code`
+   và `destroyed_at`/`download_url` ở `GET /cases/{id}` công dân với giấy đã tiêu huỷ; G-05 blockchain-service log
+   ERROR khi iLIS đồng bộ lại cùng thửa (`legal_data_change` lặp `record_id`); G-06–G-08 dữ liệu dev và lệch artboard.
+3. Treo từ trước: CI dựng/đẩy ảnh `gddd/db-migrate`; CR tầng dữ liệu staging/prod trong `infra/helm`; endpoint công
+   khai danh sách chi nhánh (CC-132); data-quality và kết xuất chi tiết còn 503 (CC-234, CC-180); các `[CẦN CHỐT]`
+   trong `docs/12` (234 mục, mới nhất CC-237).
+4. **Mobile: tạm gác, làm sau cùng** theo quyết định người dùng 17/12/2026 (đã xong T4.6, T4.18, T4.28, T4.30,
+   T4.32, T4.33; V4 lần 2 chỉ kiểm install/gen:api/typecheck/lint, chưa chạy Jest/bundle/export/ảnh mobile).
 
 ## 4. Lệnh kiểm nhanh
 

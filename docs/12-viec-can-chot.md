@@ -86,6 +86,8 @@ Mốc 4 (task T4.C3, hợp đồng nhỏ trước V4, từ báo cáo T4.7 web qu
 
 Mốc 4 (task T4.C4, hợp đồng sau V4 lần 1) thêm một mục cần chốt trước nghiệm thu ở cuối bảng Phần 2: `CC-237` (trạng thái hồ sơ được tiền kiểm Điều 55, mã trong mã nguồn `T4.26-PRECHECK-STATES`). Có đề xuất đang áp, không chặn lập trình. Cùng task, `CC-132` bổ sung phần danh sách chi nhánh công khai cho cổng công dân (báo cáo V4 lần 1 lỗi L4, task T4.27); không thêm mã mới cho phần này. Mọi thay đổi hợp đồng của T4.C4 là đề xuất của tài liệu.
 
+V4 lần 2 (`reports/V4-lan-2.md`, nghiệm thu ĐẠT ngày 17/12/2026) không trả lời mục nào và không tự đóng mục nào; chỉ ghi nhận trạng thái các mục còn mở liên quan: `CC-237` đang áp đề xuất của tài liệu (tiền kiểm chỉ `draft`, `awaiting_supplement`, hiện thực ở T4.26; câu hỏi còn lại chưa được trả lời), `CC-132` phần danh sách chi nhánh công khai đang áp mặc định của T4.27 (trang Hướng dẫn chỉ hiện câu trung tính), `CC-234` còn mở (màn chất lượng dữ liệu trả `503`), `CC-180` còn mở (kết xuất `case_list` trả `503`), `CC-225` còn mở (tin chưa có trạng thái "Chờ duyệt"), `CC-230` còn mở (phản ánh, khiếu nại chưa có tệp kèm và lưu nháp), `CC-236` còn mở (màn A-22 chưa có artboard), các mục tên Kho bạc và nội dung chuyển khoản (`CC-11x`, `CC-15`), và các mã helm `T4.8-DOMAIN`, `T4.8-SECRET-STORE`, `T4.8-REGISTRY`.
+
 ---
 
 ## Phần 1 — Những việc chặn lập trình
