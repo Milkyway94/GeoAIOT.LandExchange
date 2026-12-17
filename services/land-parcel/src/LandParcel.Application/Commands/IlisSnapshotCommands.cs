@@ -359,7 +359,8 @@ public sealed partial class IlisSnapshotCommands(
             // CẦN CHỐT: CC-142 (mã cũ T1.6b-SNAPSHOT-LEDGER) — cập nhật bản sao theo iLIS có phải "sửa dữ liệu
             // pháp lý" theo ràng buộc 6 không. Mặc định ghi mốc legal_data_change (ghi thừa không vi phạm, ghi
             // thiếu thì có thể).
-            LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, parcel.Id, "land_parcel", RecordHash.Of(record)),
+            // record_id là id của bản ghi quyết định, không phải id thửa: đồng bộ lại cùng thửa là quyết định khác (docs/09 mục 9.6).
+            LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "land_parcel", RecordHash.Of(record)),
         }, eventActor, evt.RequestId, now);
     }
 

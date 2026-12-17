@@ -42,6 +42,10 @@ internal static class Seed
     public static readonly Guid ParcelSnapshotReplaced = Guid.Parse("0195f000-0000-7000-8000-000000000025");
     public const string IlisSnapshotReplaced = "GL-ILIS-025";
 
+    // Đồng bộ lại cùng thửa hai lần (G-05, T4.37): mỗi quyết định một bản ghi ghi mốc.
+    public static readonly Guid ParcelSnapshotResync = Guid.Parse("0195f000-0000-7000-8000-000000000026");
+    public const string IlisSnapshotResync = "GL-ILIS-026";
+
     // Quyết định xử lý lỗi đồng bộ (sync.error_resolved) và SetParcelCaseHold (giả lập).
     public static readonly Guid ParcelResolveOwner = Guid.Parse("0195f000-0000-7000-8000-000000000051");
     public static readonly Guid ParcelResolveArea = Guid.Parse("0195f000-0000-7000-8000-000000000052");
@@ -129,6 +133,8 @@ internal static class Seed
           ('0195f000-0000-7000-8000-000000000024', 'GL-TA-024', 'GL-ILIS-024', '30', '24', '92TA', 'Số 24 đường Giả Lập', 'confirmed',
             'ODT', 100.40, 100.40, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
           ('0195f000-0000-7000-8000-000000000025', 'GL-TA-025', 'GL-ILIS-025', '30', '25', '92TA', 'Số 25 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
+          ('0195f000-0000-7000-8000-000000000026', 'GL-TA-026', 'GL-ILIS-026', '30', '26', '92TA', 'Số 26 đường Giả Lập', 'confirmed',
             'ODT', 100.40, 100.40, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z');
         INSERT INTO land_parcel.certificate (parcel_id, certificate_no, issued_date, status, ilis_certificate_id) VALUES
           ('0195f000-0000-7000-8000-000000000025', 'GL-CERT-025-CU', '2014-01-02', 'issued', 'GL-ILIS-CERT-25-CU'),

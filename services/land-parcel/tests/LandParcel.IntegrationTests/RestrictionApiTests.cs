@@ -104,6 +104,9 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         var audit = JsonNode.Parse((await AuditAsync("restriction.create", id))!)!;
         Assert.Equal("immediate", audit["anchor_mode"]!.GetValue<string>());
         Assert.Equal("restriction_add", audit["ledger_record"]!["record_type"]!.GetValue<string>());
+        // docs/09 mục 9.6: record_id là id bản ghi quyết định, không phải id văn bản bị tác động.
+        var createRecordId = audit["ledger_record"]!["record_id"]!.GetValue<string>();
+        Assert.NotEqual(id.ToString("D"), createRecordId);
 
         // restriction.created qua relay outbox, đúng schema, affected_case_ids rỗng (hợp đồng T2.C1).
         var created = await EventAsync("gddd.domain.restriction", "restriction.created", "restriction_id", id.ToString("D"));
@@ -149,6 +152,9 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         Assert.Equal("tradable", await TradeStatusAsync(Seed.ParcelRestrictCreate));
         var releaseAudit = JsonNode.Parse((await AuditAsync("restriction.release", id))!)!;
         Assert.Equal("restriction_remove", releaseAudit["ledger_record"]!["record_type"]!.GetValue<string>());
+        // Hai quyết định trên cùng văn bản (ghi nhận rồi gỡ): record_id khác nhau, khác id văn bản.
+        Assert.NotEqual(createRecordId, releaseAudit["ledger_record"]!["record_id"]!.GetValue<string>());
+        Assert.NotEqual(id.ToString("D"), releaseAudit["ledger_record"]!["record_id"]!.GetValue<string>());
         Assert.Equal("SIG-GIA-LAP-1", releaseAudit["details"]!["signature_id"]!.GetValue<string>());
         var releasedEvent = await EventAsync("gddd.domain.restriction", "restriction.released", "restriction_id", id.ToString("D"));
         EventSchemas.AssertValid(releasedEvent);
