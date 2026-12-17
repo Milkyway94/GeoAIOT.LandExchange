@@ -27,10 +27,23 @@ import sys
 
 sys.dont_write_bytecode = True
 
-# In tiếng Việt được kể cả khi máy chủ đặt LANG=C/POSIX (không có UTF-8): ép stdout/stderr sang UTF-8.
-for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        _stream.reconfigure(encoding="utf-8", errors="replace")
+# In tiếng Việt được kể cả khi máy chủ đặt LANG=C/POSIX hoặc chạy Python 3.6 (chưa có TextIOWrapper.reconfigure):
+# ép stdout/stderr sang UTF-8.
+def _force_utf8_stdio():
+    for _name in ("stdout", "stderr"):
+        _stream = getattr(sys, _name, None)
+        if _stream is None:
+            continue
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except AttributeError:
+            # Python < 3.7: tách luồng nhị phân khỏi TextIOWrapper cũ (tránh bộ dọn rác đóng buffer) rồi bọc lại UTF-8.
+            import io
+            _detach = getattr(_stream, "detach", None)
+            _buf = _detach() if _detach is not None else getattr(_stream, "buffer", None)
+            if _buf is not None:
+                setattr(sys, _name, io.TextIOWrapper(_buf, encoding="utf-8", errors="replace", line_buffering=True))
+_force_utf8_stdio()
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 
