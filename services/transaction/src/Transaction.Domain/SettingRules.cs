@@ -19,11 +19,9 @@ public sealed record SettingIssue(string Field, string Issue);
 public static class SettingRules
 {
     /// <summary>
-    /// Thời điểm ghi (created_at) của dòng system_setting_history mới (task T4.23). Thứ tự của lịch sử và "đề nghị đang chờ"
-    /// (transaction V012: dòng proposed mới nhất theo created_at) phải là thứ tự ghi của khoá, nhưng đồng hồ treo tường có thể
-    /// lùi giữa hai lần ghi (đồng bộ NTP bước lùi). Lấy giờ hiện tại làm tròn xuống micro giây (độ chính xác timestamptz),
-    /// và nếu không sau dòng mới nhất của khoá thì lấy dòng đó cộng một micro giây: created_at tăng ngặt theo khoá, không
-    /// trùng nhau nên không phụ thuộc khoá phụ id.
+    /// Thời điểm hiển thị (created_at) của dòng system_setting_history mới (task T4.23). Từ task T4.31 thứ tự của lịch sử và
+    /// "đề nghị đang chờ" xét theo seq do CSDL cấp (transaction V014, docs/03 mục 2.8), không theo created_at; created_at vẫn
+    /// không lùi so với dòng mới nhất cùng khoá để giao diện không hiện thời gian đi lùi (quy tắc 5).
     /// </summary>
     /// <param name="now">Giờ hiện tại của TimeProvider.</param>
     /// <param name="latestOfKey">created_at của dòng mới nhất cùng khoá; null nếu khoá chưa có lịch sử.</param>

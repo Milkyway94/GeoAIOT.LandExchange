@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.Configure<PaymentReturnOptions>(configuration.GetSection(PaymentReturnOptions.SectionName));
         // V3 L1 (task T3.14): cảnh báo thiếu tài khoản Kho bạc, thời hạn đơn trực tuyến ngay lúc khởi động.
         services.AddHostedService<FinanceConfigurationCheck>();
+        services.AddHostedService<CaseSettingsCheck>();
         services.AddScoped<FinanceRecorder>();
         services.AddScoped<FinanceQueries>();
         services.AddScoped<PaymentCommands>();

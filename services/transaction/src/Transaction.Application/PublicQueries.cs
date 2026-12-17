@@ -91,7 +91,7 @@ public sealed class PublicQueries(ITransactionDb db, ISystemScope system, IParce
             var rows = await sdb.Verifications.AsNoTracking().Where(v => v.CaseId == info.CaseId && v.SupersededAt == null).ToListAsync(CancellationToken.None);
             var h = await sdb.History.AsNoTracking()
                 .Where(x => x.CaseId == info.CaseId && (x.ActionCode == "approve" || x.ActionCode == "leader_approve"))
-                .OrderByDescending(x => x.OccurredAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(CancellationToken.None);
+                .OrderByDescending(x => x.Seq).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(CancellationToken.None);
             return (rows, h);
         });
         IReadOnlyList<RestrictionInfo> restrictions = [];

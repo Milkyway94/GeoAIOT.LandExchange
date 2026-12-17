@@ -475,7 +475,7 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal("created", online.Data["status"]!.GetValue<string>());
         var onlineId = online.Data["id"]!.GetValue<string>();
         // QT-F28: return_url ngoài danh sách tiền tố bị từ chối, không gọi Cổng thanh toán.
-        foreach (var bad in new[] { "https://lua-dao.invalid/ket-qua", "sangddcantho://khac/", "https://dichvucong.gia-lap.invalid/a\u0001" })
+        foreach (var bad in new[] { "https://lua-dao.invalid/ket-qua", "ung-dung-gia-lap://khac/", "https://dichvucong.gia-lap.invalid/a\u0001" })
         {
             var refused = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/payment-orders/{onlineId}/transactions",
                 new JsonObject { ["channel_name"] = "internet_banking", ["return_url"] = bad }, idempotent: true);

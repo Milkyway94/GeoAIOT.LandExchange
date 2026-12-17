@@ -190,6 +190,8 @@ public sealed class OfficerCaseCommands(
         }
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
+        // NB-04: ngưỡng duyệt hai cấp là cấu hình của bản triển khai; thiếu thì không duyệt được (không tự đặt ngưỡng).
+        var twoLevelThreshold = settings.RequireTwoLevelApprovalVnd();
         var results = ParseConditions(input.Conditions, settings);
         var failing = results.Where(r => r.Value.Result != VerificationResult.Pass).Select(r => r.Key).ToList();
         if (failing.Count > 0)
@@ -244,7 +246,7 @@ public sealed class OfficerCaseCommands(
             await workflow.AddHistoryAsync(c, "note", "Không xác định được giá trị giao dịch để so ngưỡng duyệt hai cấp; không coi là vượt ngưỡng.", true, false, cancellationToken);
         }
 
-        if (value.Exceeds(settings.TwoLevelApprovalVnd))
+        if (value.Exceeds(twoLevelThreshold))
         {
             c.RequiresTwoLevelApproval = true;
             c.VerifiedAt = now;
@@ -253,7 +255,7 @@ public sealed class OfficerCaseCommands(
             var pendingAudit = workflow.RecordDecision(c, pending, "case.approve", "Duyệt hồ sơ cấp cán bộ, chờ lãnh đạo duyệt thêm", LedgerRecordType.CaseApproval, settings, details);
             await db.SaveAsync(cancellationToken);
             await Tx.CommitAsync(transaction, cancellationToken);
-            return (c, pendingAudit, null, settings.TwoLevelApprovalVnd, value);
+            return (c, pendingAudit, null, twoLevelThreshold, value);
         }
 
         c.VerifiedAt = now;
@@ -456,7 +458,7 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.DataScopeDenied, details: [Errors.Detail("officer_id", "out_of_scope", officerId.ToString("D"))]);
         }
 
-        // Task T4.24: assigned_at lấy từ dòng lịch sử phân công (tăng ngặt theo hồ sơ), phân công mới nhất theo assigned_at.
+        // Task T4.24, T4.31: assigned_at lấy từ dòng lịch sử phân công (chỉ để hiển thị); phân công mới nhất theo seq (V014).
         var history = await workflow.AddHistoryAsync(c, "assign", note, internalNote: true, visibleToCitizen: false, cancellationToken: cancellationToken);
         var assignment = await AssignAsync(c, officerId, roleCode, reason, note, history.OccurredAt, cancellationToken);
         workflow.RecordEdit(c, "case.assign", "Phân công cán bộ", new JsonObject { ["officer_id"] = officerId.ToString("D"), ["role_code"] = roleCode, ["assignment_reason"] = reason });

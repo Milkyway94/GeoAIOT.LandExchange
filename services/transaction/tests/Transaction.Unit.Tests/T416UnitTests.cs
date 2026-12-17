@@ -8,11 +8,11 @@ namespace Transaction.Unit.Tests;
 /// <summary>Task T4.16: return_url (QT-F28), quá thời hiệu khiếu nại (BR-074), trạng thái lớp sổ cái qua gRPC (QT-AL8).</summary>
 public sealed class T416UnitTests
 {
-    private static readonly string[] Prefixes = ["https://dichvucong.gia-lap.invalid/ho-so/", "sangddcantho://ho-so/"];
+    private static readonly string[] Prefixes = ["https://dichvucong.gia-lap.invalid/ho-so/", "ung-dung-gia-lap://ho-so/"];
 
     [Theory]
     [InlineData("https://dichvucong.gia-lap.invalid/ho-so/abc", null)]
-    [InlineData("sangddcantho://ho-so/thanh-toan", null)]
+    [InlineData("ung-dung-gia-lap://ho-so/thanh-toan", null)]
     [InlineData("https://dichvucong.gia-lap.invalid/khac", "not_allowed")]
     [InlineData("https://lua-dao.invalid/ho-so/", "not_allowed")]
     [InlineData("HTTPS://dichvucong.gia-lap.invalid/ho-so/", "not_allowed")]

@@ -128,9 +128,9 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
     }
 
     /// <summary>
-    /// occurred_at của dòng case_state_history kế tiếp của hồ sơ (task T4.24). completed_at, decision_issued_at (QT-RT8), dòng
-    /// từ chối gần nhất (khiếu nại), lần chuyển gần nhất vào trạng thái hiện tại đều lấy "dòng mới nhất theo occurred_at", nên
-    /// occurred_at phải tăng ngặt theo thứ tự ghi của hồ sơ dù đồng hồ treo tường lùi (<see cref="WriteOrderClock.Next"/>).
+    /// occurred_at của dòng case_state_history kế tiếp của hồ sơ (task T4.24). Từ task T4.31 "dòng mới nhất" (completed_at,
+    /// decision_issued_at QT-RT8, dòng từ chối gần nhất, lần chuyển gần nhất vào trạng thái hiện tại) xét theo seq (transaction
+    /// V014, docs/03 mục 2.8); occurred_at chỉ để hiển thị nhưng vẫn không lùi (<see cref="WriteOrderClock.Next"/>, quy tắc 5).
     /// Mốc so sánh là dòng mới nhất đã lưu (chính sách hàng theo hồ sơ vẫn áp) và các dòng mới thêm chưa lưu trong cùng lệnh.
     /// </summary>
     public async Task<DateTimeOffset> NextHistoryTimeAsync(Guid caseId, CancellationToken cancellationToken)
@@ -280,7 +280,7 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
     {
         var pausedSince = await db.History.AsNoTracking()
             .Where(h => h.CaseId == c.Id && h.ToState == pausedState && h.FromState != pausedState)
-            .OrderByDescending(h => h.OccurredAt)
+            .OrderByDescending(h => h.Seq)
             .Select(h => (DateTimeOffset?)h.OccurredAt)
             .FirstOrDefaultAsync(cancellationToken);
         if (pausedSince is not { } since || now <= since)

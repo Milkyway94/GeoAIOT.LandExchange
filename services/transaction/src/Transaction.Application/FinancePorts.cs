@@ -263,7 +263,7 @@ public sealed class PaymentReturnOptions
     public const string SectionName = "Payment";
 
     /// <summary>
-    /// Tiền tố được nhận của return_url: cổng web "&lt;origin cổng công dân&gt;/ho-so/", ứng dụng "sangddcantho://ho-so/"
+    /// Tiền tố được nhận của return_url: cổng web "&lt;origin cổng công dân&gt;/ho-so/", ứng dụng "&lt;lược đồ ứng dụng của bản triển khai&gt;://ho-so/"
     /// (CẦN CHỐT: CC-229). Rỗng thì mọi return_url bị từ chối not_allowed.
     /// </summary>
     public List<string> AllowedReturnUrlPrefixes { get; set; } = [];

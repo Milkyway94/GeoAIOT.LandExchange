@@ -4,7 +4,7 @@ namespace Transaction.Domain;
 /// Kiểm return_url của POST /payment-orders/{id}/transactions (docs/04 QT-F28, task T4.C2): chống chuyển hướng mở qua Cổng
 /// thanh toán. Địa chỉ phải tuyệt đối, dài tối đa <see cref="MaxLength"/> ký tự, không ký tự điều khiển, và bắt đầu bằng
 /// một tiền tố trong danh sách cấu hình (so khớp phân biệt hoa thường, không ký tự đại diện). Danh sách rỗng thì không
-/// nhận địa chỉ nào. CẦN CHỐT: CC-229 (Cổng thanh toán có nhận lược đồ riêng sangddcantho:// không).
+/// nhận địa chỉ nào. CẦN CHỐT: CC-229 (Cổng thanh toán có nhận lược đồ liên kết sâu riêng của ứng dụng không; lược đồ đặt theo bản triển khai).
 /// </summary>
 public static class ReturnUrlPolicy
 {
