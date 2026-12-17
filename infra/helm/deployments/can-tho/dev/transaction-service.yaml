@@ -4,3 +4,5 @@ finance:
   revenueAccount: "999800000002"
   # CẦN CHỐT: T3.2-ORDER-EXPIRY — giá trị chạy dev theo infra/compose.
   onlineOrderLifetime: "1.00:00:00"
+  # Tên GIẢ LẬP (môi trường dev dùng treasury-mock). CẦN CHỐT: CC-15 — tên Kho bạc thụ hưởng thật của Cần Thơ.
+  treasuryName: "Kho bạc Nhà nước (giả lập)"

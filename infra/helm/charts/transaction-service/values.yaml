@@ -39,6 +39,9 @@ finance:
   revenueAccount: ""
   # CẦN CHỐT: T3.2-ORDER-EXPIRY — thời hạn đơn nộp (TimeSpan .NET).
   onlineOrderLifetime: ""
+  # Tên Kho bạc thụ hưởng trên đơn nộp, lệnh nộp tiền (T4.26, V4 lần 1 L4; không viết cứng trong mã). CẦN CHỐT: CC-15.
+  # Rỗng thì tạo đơn nộp, đặt cọc trả 503 INTEGRATION_NOT_CONNECTED.
+  treasuryName: ""
 env:
   ConnectionStrings__Transaction: "Host={{ .Values.global.postgres.host }};Port={{ .Values.global.postgres.port }};Database={{ .Values.global.postgres.database }};Username=svc_transaction;Password=$(SVC_PG_PASSWORD);SSL Mode={{ .Values.global.postgres.sslModeNpgsql }};Search Path=transaction,shared,common,public"
   Observability__UseOtlpExporter: "{{ if .Values.global.otlp.endpoint }}true{{ else }}false{{ end }}"
@@ -46,6 +49,7 @@ env:
   Finance__HoldingAccount: "{{ .Values.finance.holdingAccount }}"
   Finance__RevenueAccount: "{{ .Values.finance.revenueAccount }}"
   Finance__OnlineOrderLifetime: "{{ .Values.finance.onlineOrderLifetime }}"
+  Finance__TreasuryName: "{{ .Values.finance.treasuryName }}"
   # return_url được phép của POST /payment-orders/{id}/transactions (docs/04 QT-F28, T4.15): cổng web công dân, ứng dụng
   # điện thoại. CẦN CHỐT: CC-229.
   Payment__AllowedReturnUrlPrefixes__0: '{{ include "gddd-lib.publicOrigin" . }}/ho-so/'
