@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Gddd.Document.Api.Auth;
 using Gddd.Document.Api.Contracts;
 using Gddd.Document.Application;
@@ -33,6 +34,7 @@ public static partial class RetentionEndpoints
         admin.MapGet("/retention-policies/{code}", GetPolicyAsync);
         admin.MapPut("/retention-policies/{code}", PutPolicyAsync);
         admin.MapGet("/retention-policies/{code}/history", HistoryAsync);
+        admin.MapPut("/document-types/{code}/retention-policy", PutDocumentTypePolicyAsync);
         admin.MapGet("/retention-due-items", ListDueItemsAsync);
         admin.MapPost("/retention-due-items/{id}/confirm-destruction", ConfirmAsync);
         return app;
@@ -79,6 +81,48 @@ public static partial class RetentionEndpoints
 
         var policy = await commands.RevisePolicyAsync(code, ReadPolicyWrite(body), version, http.RequestAborted);
         return await PolicyResultAsync(policy, officers, StatusCodes.Status200OK, http.RequestAborted);
+    }
+
+    // QT-RT6b: gắn (mã) hoặc gỡ (null) document_type.retention_policy_code; If-Match bắt buộc là version.
+    private static async Task<IResult> PutDocumentTypePolicyAsync(
+        string code, HttpContext http, DocumentTypeCommands commands)
+    {
+        var version = SigningJson.IfMatch(http);
+        var body = SigningJson.ParseObject(await SigningJson.ReadRawAsync(http));
+        SigningJson.RequireOnly(body, string.Empty, "retention_policy_code");
+        var policyCode = ReadRetentionPolicyCode(body);
+        var type = await commands.AssignRetentionPolicyAsync(code, policyCode, version, http.RequestAborted);
+        http.Response.Headers.ETag = $"\"{type.Version}\"";
+        return Results.Json(
+            new DataEnvelope<DocumentTypeDto>(DocumentTypeDto.From(type)),
+            DocumentJsonContext.Default.DataEnvelopeDocumentTypeDto);
+    }
+
+    private static string? ReadRetentionPolicyCode(JsonObject body)
+    {
+        if (!body.TryGetPropertyValue("retention_policy_code", out var node))
+        {
+            throw SigningJson.Invalid("retention_policy_code", "required");
+        }
+
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is not JsonValue value || !value.TryGetValue<string>(out var text))
+        {
+            throw SigningJson.Invalid("retention_policy_code", "invalid_type");
+        }
+
+        if (text.Length > DocumentType.MaxRetentionPolicyCodeLength)
+        {
+            throw SigningJson.Invalid("retention_policy_code", "max_length");
+        }
+
+        return RetentionPolicyCodePattern().IsMatch(text)
+            ? text
+            : throw SigningJson.Invalid("retention_policy_code", "invalid_value");
     }
 
     private static async Task<IResult> HistoryAsync(
@@ -216,4 +260,7 @@ public static partial class RetentionEndpoints
 
     [LoggerMessage(EventId = 5432, Level = LogLevel.Warning, Message = "Xoá tệp của mục {ItemId} chưa xong, chờ tiến trình nền.")]
     private static partial void LogDeferred(ILogger logger, Guid itemId, Exception exception);
+
+    [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex RetentionPolicyCodePattern();
 }
