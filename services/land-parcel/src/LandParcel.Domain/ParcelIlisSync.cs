@@ -213,6 +213,23 @@ public sealed partial class Certificate
 
         return changed;
     }
+
+    /// <summary>
+    /// Ghi replaced_by_id theo iLIS (docs/05 mục 5.2 "Giấy chứng nhận bị thay", T4.C1): chỉ khi giấy này đang
+    /// <c>replaced</c> và giấy thay nó thuộc cùng thửa. Trả true khi có thay đổi.
+    /// </summary>
+    public bool LinkReplacement(Certificate replacement)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        if (Status != CertificateStatus.Replaced || replacement.Id == Id || replacement.ParcelId != ParcelId || ReplacedById == replacement.Id)
+        {
+            return false;
+        }
+
+        ReplacedById = replacement.Id;
+        Version++;
+        return true;
+    }
 }
 
 /// <summary>Chủ sử dụng: phần đồng bộ iLIS.</summary>

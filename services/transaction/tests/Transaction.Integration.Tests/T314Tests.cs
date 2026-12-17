@@ -40,8 +40,9 @@ public sealed class T314Tests(ServiceFixture fixture)
         Assert.Empty(before.Data["fees"]!["items"]!.AsArray());
         Assert.Null(before.Data["escrow"]);
         Assert.Equal(0, before.Data["sla"]!["elapsed_working_days"]!.GetValue<int>());
-        // contract_signing không có hạn ngày làm việc: bỏ trường thay vì null (hợp đồng khai integer).
-        Assert.False(before.Data["sla"]!.AsObject().ContainsKey("step_limit_working_days"));
+        // contract_signing không có hạn ngày làm việc: trường có mặt với giá trị null (QT-CD3, hợp đồng T4.C0; task T4.5).
+        Assert.True(before.Data["sla"]!.AsObject().ContainsKey("step_limit_working_days"));
+        Assert.Null(before.Data["sla"]!["step_limit_working_days"]);
 
         Assert.True(await ProcessAsync("tax.notice_received", TaxNotice(p, "TB-GL-T314-" + p.CaseCode)));
         var detail = await Api.GetAsync(leader, "/api/v1/admin/cases/" + p.Id);
@@ -190,12 +191,20 @@ public sealed class T314Tests(ServiceFixture fixture)
         {
             scope.ServiceProvider.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(p.Transferee));
             scope.ServiceProvider.GetRequiredService<ActorContext>().SetCitizen(p.Transferee);
-            var noLifetime = Options.Create(new FinanceOptions { RevenueAccount = ServiceFixture.RevenueAccount, HoldingAccount = ServiceFixture.HoldingAccount });
+            var noLifetime = Options.Create(new FinanceOptions { RevenueAccount = ServiceFixture.RevenueAccount, HoldingAccount = ServiceFixture.HoldingAccount, TreasuryName = ServiceFixture.TreasuryName });
             var commands = ActivatorUtilities.CreateInstance<PaymentCommands>(scope.ServiceProvider, noLifetime);
             var ex = await Assert.ThrowsAsync<GdddException>(() => commands.CreateOrderAsync(
                 new CreateOrderInput(Guid.Parse(p.Id), [Guid.Parse(registrationFee)], PaymentMethod.OnlineGateway, "t314-" + Guid.NewGuid().ToString("N")), CancellationToken.None));
             Assert.Equal(ErrorCodes.IntegrationNotConnected, ex.Code);
             Assert.Contains(ex.Details ?? [], d => d.Field == "online_order_lifetime" && d.Issue == "not_configured");
+
+            // T4.26 (V4 L4): thiếu Finance:TreasuryName (tên Kho bạc riêng của bản triển khai) cũng không tạo đơn.
+            var noTreasury = Options.Create(new FinanceOptions { RevenueAccount = ServiceFixture.RevenueAccount, HoldingAccount = ServiceFixture.HoldingAccount, OnlineOrderLifetime = TimeSpan.FromDays(1) });
+            var withoutTreasury = ActivatorUtilities.CreateInstance<PaymentCommands>(scope.ServiceProvider, noTreasury);
+            var missingTreasury = await Assert.ThrowsAsync<GdddException>(() => withoutTreasury.CreateOrderAsync(
+                new CreateOrderInput(Guid.Parse(p.Id), [Guid.Parse(registrationFee)], PaymentMethod.BankTransfer, "t426-" + Guid.NewGuid().ToString("N")), CancellationToken.None));
+            Assert.Equal(ErrorCodes.IntegrationNotConnected, missingTreasury.Code);
+            Assert.Contains(missingTreasury.Details ?? [], d => d.Field == "treasury_name" && d.Issue == "not_configured");
             // Chuyển khoản không cần thời hạn đơn.
             Assert.Null(commands.RequireOnlineLifetime(PaymentMethod.BankTransfer));
         }
@@ -215,7 +224,8 @@ public sealed class T314Tests(ServiceFixture fixture)
         var txn = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/payment-orders/{orderId}/transactions",
             new JsonObject { ["channel_name"] = "internet_banking" }, idempotent: true);
         Assert.True(txn.Status == 201, txn.Body);
-        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.ExpiresAt is not null);
+        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.ExpiresAt is not null
+            && r.ReturnUrl == ServiceFixture.DefaultReturnUrl);
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.payment_order WHERE id = @id AND expires_at > now()", ("id", orderId)));
     }

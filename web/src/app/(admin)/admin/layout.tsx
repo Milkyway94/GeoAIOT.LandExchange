@@ -1,4 +1,5 @@
 import "@/features/admin/admin-pages.css";
+import "@/features/admin/admin-t47.css";
 import type { ReactNode } from "react";
 import { OfficerAuthProvider } from "@/features/admin/auth/OfficerAuthProvider";
 import { AdminShell } from "@/layout/AdminShell";

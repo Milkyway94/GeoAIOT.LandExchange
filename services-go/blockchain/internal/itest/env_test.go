@@ -72,9 +72,11 @@ func setup(m *testing.M) (int, error) {
 	pg, err := testcontainers.Run(ctx, pgImage,
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "dev", "POSTGRES_DB": "sandat"}),
 		testcontainers.WithExposedPorts("5432/tcp"),
-		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-			wait.ForListeningPort("5432/tcp")))
+		// Mỗi chiến lược chờ có hạn riêng mặc định 60 giây, ngắn hơn hạn chung: máy tải nặng thì PostGIS khởi tạo quá
+		// 60 giây. Đặt hạn riêng bằng hạn chung như notification, integration-gateway.
+		testcontainers.WithWaitStrategyAndDeadline(5*time.Minute,
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(5*time.Minute),
+			wait.ForListeningPort("5432/tcp").WithStartupTimeout(5*time.Minute)))
 	if pg != nil {
 		defer func() { _ = testcontainers.TerminateContainer(pg) }()
 	}
@@ -216,6 +218,12 @@ func reset(t *testing.T) {
 
 func newEnv(t *testing.T, primary ledger.Network, secondary *ledger.Network) *env {
 	t.Helper()
+	return newEnvWith(t, primary, secondary, &ledger.BesuAdapter{})
+}
+
+// newEnvWith như newEnv, với hiện thực lớp Besu cho trước (task T5.3: đầu nối mạng thử thật).
+func newEnvWith(t *testing.T, primary ledger.Network, secondary *ledger.Network, besu ledger.Adapter) *env {
+	t.Helper()
 	reset(t)
 	st, err := store.Open(context.Background(), svcURL, "")
 	if err != nil {
@@ -230,7 +238,7 @@ func newEnv(t *testing.T, primary ledger.Network, secondary *ledger.Network) *en
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := ledger.NewRegistry(ledger.LocalHashStore{Chain: st}, ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
+	reg, err := ledger.NewRegistry(ledger.LocalHashStore{Chain: st}, besu, ledger.NDAChainAdapter{})
 	if err != nil {
 		t.Fatal(err)
 	}

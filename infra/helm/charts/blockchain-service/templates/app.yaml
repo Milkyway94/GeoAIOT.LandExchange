@@ -1,0 +1,29 @@
+{{- /* Ba khoá sổ cái lấy từ ledger.* (không đặt thẳng trong env) để guard kiểm đúng giá trị cuối cùng. */ -}}
+{{- $_ := set .Values.env "GDDD_LEDGER_PRIMARY_NETWORK" .Values.ledger.primaryNetwork -}}
+{{- $_ := set .Values.env "GDDD_LEDGER_SECONDARY_NETWORK" .Values.ledger.secondaryNetwork -}}
+{{- $_ := set .Values.env "GDDD_ANCHOR_BATCH_INTERVAL_SECONDS" (toString .Values.ledger.anchorBatchIntervalSeconds) -}}
+{{- $_ := set .Values.env "GDDD_CHAIN_VERIFY_INTERVAL" (required "ledger.chainVerifyInterval bắt buộc (CẦN CHỐT: T2.3-CHAIN-VERIFY-INTERVAL)" .Values.ledger.chainVerifyInterval) -}}
+{{- if not (has .Values.ledger.secondaryNetwork (list "none" "besu")) -}}
+{{- fail "ledger.secondaryNetwork phải là none hoặc besu" -}}
+{{- end -}}
+{{- if or (eq .Values.ledger.primaryNetwork "besu") (eq .Values.ledger.secondaryNetwork "besu") -}}
+{{- $b := .Values.besu -}}
+{{- $_ := set .Values.env "GDDD_BESU_RPC_URL" (required "besu.rpcUrl bắt buộc khi dùng lớp besu (CẦN CHỐT: CC-214)" $b.rpcUrl) -}}
+{{- $_ := set .Values.env "GDDD_BESU_CHAIN_ID" (toString (required "besu.chainId bắt buộc (CẦN CHỐT: CC-214)" $b.chainId)) -}}
+{{- $_ := set .Values.env "GDDD_BESU_CONTRACT_ADDRESS" (required "besu.contractAddress bắt buộc (CẦN CHỐT: CC-214)" $b.contractAddress) -}}
+{{- $_ := set .Values.env "GDDD_BESU_CONTRACT_DEPLOY_BLOCK" (toString $b.contractDeployBlock) -}}
+{{- $_ := set .Values.env "GDDD_BESU_CONFIRMATIONS" (toString $b.confirmations) -}}
+{{- $_ := set .Values.env "GDDD_BESU_SIGNER_KEY_FILE" "/besu/signer.key" -}}
+{{- if $b.opsRpcUrl }}{{ $_ := set .Values.env "GDDD_BESU_OPS_RPC_URL" $b.opsRpcUrl }}{{ end -}}
+{{- $_ := set .Values "secretKeys" (append (default (list) .Values.secretKeys) "besu-signer-key") -}}
+{{- $vol := dict "name" "besu-signer" "secret" (dict "secretName" (include "gddd-lib.secretName" .) "defaultMode" 256 "items" (list (dict "key" "besu-signer-key" "path" "signer.key"))) -}}
+{{- $_ := set .Values "volumes" (append (default (list) .Values.volumes) $vol) -}}
+{{- $_ := set .Values "volumeMounts" (append (default (list) .Values.volumeMounts) (dict "name" "besu-signer" "mountPath" "/besu" "readOnly" true)) -}}
+{{- end -}}
+{{- range $k := list "GDDD_VERIFY_RESPONSE_FLOOR" "GDDD_VERIFY_SCAN_DELAY_STEP" "GDDD_VERIFY_SCAN_DELAY_MAX" -}}
+{{- if not (tpl (toString (index $.Values.env $k)) $) -}}
+{{- fail (printf "%s bắt buộc (verify.*; CẦN CHỐT: T2.3-VC1-FLOOR, T2.3-VC5-DELAY)" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- include "gddd-lib.trustBundle" . -}}
+{{ include "gddd-lib.app" . }}

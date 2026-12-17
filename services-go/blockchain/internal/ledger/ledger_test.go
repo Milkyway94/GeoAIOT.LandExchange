@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"slices"
 	"testing"
 
 	"gddd-cantho/services-go/blockchain/internal/chain"
@@ -57,21 +58,39 @@ func TestLayers(t *testing.T) {
 }
 
 func TestEnumsMatchSchema(t *testing.T) {
-	if len(Networks) != 3 || len(RecordTypes) != 9 {
-		t.Fatal("anchor_network có 3 giá trị, ledger_record_type có 9 giá trị")
+	if len(Networks) != 3 || len(RecordTypes) != 13 {
+		t.Fatal("anchor_network có 3 giá trị, ledger_record_type có 13 giá trị (V008)")
+	}
+	if _, err := ParseRecordType("privacy_request_decision"); err != nil {
+		t.Fatalf("privacy_request_decision (blockchain V006) phải hợp lệ: %v", err)
+	}
+	if !slices.Contains(MandatoryImmediate, RecordPrivacyRequestDecision) {
+		t.Fatal("privacy_request_decision thuộc tập bắt buộc tức thời (docs/09 mục 9.6, transaction V011)")
+	}
+	if _, err := ParseRecordType("retention_legal_hold"); err != nil || slices.Contains(MandatoryImmediate, RecordRetentionLegalHold) {
+		t.Fatalf("retention_legal_hold (blockchain V007) hợp lệ và ghi theo lô: %v", err)
+	}
+	for _, rt := range []RecordType{RecordSettingChange, RecordComplaintResponse} {
+		if _, err := ParseRecordType(string(rt)); err != nil || slices.Contains(MandatoryImmediate, rt) {
+			t.Fatalf("%s (blockchain V008) hợp lệ và ghi theo lô: %v", rt, err)
+		}
 	}
 	if _, err := ParseMode("skip"); err == nil {
 		t.Fatal("không có anchor_mode nào nghĩa là bỏ qua")
 	}
 }
 
-func TestEVMAdaptersNotImplemented(t *testing.T) {
-	for _, a := range []Adapter{BesuAdapter{}, NDAChainAdapter{}} {
-		if _, err := a.Submit(context.Background(), Batch{}); !errors.Is(err, ErrNotImplemented) {
-			t.Fatalf("%s: muốn ErrNotImplemented", a.Network())
+func TestEVMAdaptersWithoutConnectorWait(t *testing.T) {
+	for _, tc := range []struct {
+		a    Adapter
+		want error
+	}{{&BesuAdapter{}, ErrNotConfigured}, {NDAChainAdapter{}, ErrNotImplemented}} {
+		a := tc.a
+		if _, err := a.Submit(context.Background(), Batch{}); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: muốn %v", a.Network(), tc.want)
 		}
-		if err := a.Verify(context.Background(), Batch{}); !errors.Is(err, ErrNotImplemented) {
-			t.Fatalf("%s: muốn ErrNotImplemented", a.Network())
+		if err := a.Verify(context.Background(), Batch{}); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: muốn %v", a.Network(), tc.want)
 		}
 		if a.Health(context.Background()) != HealthNotConnected {
 			t.Fatal("chưa kết nối")
@@ -80,7 +99,7 @@ func TestEVMAdaptersNotImplemented(t *testing.T) {
 }
 
 func TestRegistryNeedsAllThreeLayers(t *testing.T) {
-	if _, err := NewRegistry(BesuAdapter{}, NDAChainAdapter{}); err == nil {
+	if _, err := NewRegistry(&BesuAdapter{}, NDAChainAdapter{}); err == nil {
 		t.Fatal("thiếu lớp 1 phải lỗi")
 	}
 }

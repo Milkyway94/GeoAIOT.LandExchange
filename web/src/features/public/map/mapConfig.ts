@@ -1,5 +1,6 @@
 // Cấu hình bản đồ C-03 (MapSearch.dc.html): lớp, nguồn tile, khung nhìn. Tách khỏi MapLibre để kiểm thử.
 import { API_BASE_URL } from "@/api/client";
+import { mapInitialBounds, mapInitialView, type MapView } from "@/lib/locality";
 
 export type LayerKey = "admin-units" | "listings" | "planning" | "price-zones" | "satellite";
 
@@ -28,8 +29,10 @@ export const MAP_LAYERS: readonly LayerDef[] = [
   { key: "satellite", label: "Ảnh vệ tinh", sourceLayer: null, defaultOn: false, unavailable: "chưa cấu hình nguồn lớp" },
 ];
 
-/** Tâm và mức thu phóng ban đầu: trung tâm TP. Cần Thơ (phường Ninh Kiều). */
-export const INITIAL_VIEW = { center: [105.78, 10.03] as [number, number], zoom: 11 };
+/** Tâm và mức thu phóng ban đầu: MAP_INITIAL_VIEW của bản triển khai (src/lib/locality.ts, T4.27); chưa đặt thì toàn quốc. */
+export function initialView(): MapView {
+  return mapInitialView();
+}
 
 export interface TileConfig {
   /** Mẫu URL tile vector cho một lớp, có {z}/{x}/{y}. */
@@ -38,7 +41,7 @@ export interface TileConfig {
   isMock: boolean;
 }
 
-/** Nguồn tile: NEXT_PUBLIC_TILE_URL (pg_tileserv qua gateway); chưa đặt thì /tiles của API giả lập trả tile rỗng. */
+/** Nguồn tile: TILE_URL đọc lúc chạy (src/lib/runtimeConfig.ts) (pg_tileserv qua gateway); chưa đặt thì /tiles của API giả lập trả tile rỗng. */
 export function tileConfig(envUrl: string | undefined): TileConfig {
   const configured = envUrl?.trim();
   const base = (configured || `${API_BASE_URL}/tiles`).replace(/\/+$/, "");
@@ -58,8 +61,10 @@ export function toBboxParam(b: Bounds): string {
   return [r(b.west), r(b.south), r(b.east), r(b.north)].join(",");
 }
 
-/** Khung nhìn ban đầu tương ứng INITIAL_VIEW trước khi bản đồ dựng xong (để tải danh sách thay thế ngay). */
-export const INITIAL_BOUNDS: Bounds = { west: 105.3, south: 9.5, east: 106.2, north: 10.35 };
+/** Khung nhìn ban đầu trước khi bản đồ dựng xong (để tải danh sách thay thế ngay): MAP_INITIAL_BOUNDS hoặc suy từ initialView. */
+export function initialBounds(): Bounds {
+  return mapInitialBounds();
+}
 
 export const PRICE_BANDS: readonly { value: string; label: string; min?: number; max?: number }[] = [
   { value: "duoi-1ty", label: "Dưới 1 tỷ", max: 1_000_000_000 },

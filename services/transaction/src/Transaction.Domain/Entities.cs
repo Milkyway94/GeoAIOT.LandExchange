@@ -245,6 +245,9 @@ public sealed class CaseStateHistory : ICaseContent
     public IPAddress? ClientIp { get; set; }
 
     public DateTimeOffset OccurredAt { get; set; }
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>transaction.case_assignment.</summary>
@@ -269,6 +272,9 @@ public sealed class CaseAssignment : ICaseContent
     public string? Note { get; set; }
 
     public int Version { get; set; } = 1;
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>transaction.verification_check.</summary>
@@ -470,18 +476,82 @@ public sealed class TransactionTypeCompatibility
     public int Version { get; set; }
 }
 
-/// <summary>transaction.system_setting (chỉ đọc ở service này).</summary>
+/// <summary>
+/// transaction.system_setting (task T4.5: đọc, sửa qua /admin/settings). Không có khoá nào bật tắt việc ghi mốc
+/// (ràng buộc 6); trigger guard_system_setting và các CHECK ở db/transaction giữ điều đó ở tầng cơ sở dữ liệu.
+/// </summary>
 public sealed class SystemSetting
 {
     public string Key { get; set; } = string.Empty;
 
+    /// <summary>Giá trị jsonb dạng văn bản JSON.</summary>
     public string Value { get; set; } = "null";
 
     public string ValueType { get; set; } = string.Empty;
 
+    public string GroupCode { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public string? Unit { get; set; }
+
+    public decimal? MinValue { get; set; }
+
+    public decimal? MaxValue { get; set; }
+
+    public bool RequiresLeaderApproval { get; set; }
+
+    public bool IsEditable { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
     public int Version { get; set; } = 1;
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>transaction.system_setting_history (chỉ INSERT; trigger forbid_update_delete).</summary>
+public sealed class SystemSettingHistory
+{
+    public Guid Id { get; set; }
+
+    public string SettingKey { get; set; } = string.Empty;
+
+    /// <summary>Giá trị cũ dạng văn bản JSON; null với lần khởi tạo.</summary>
+    public string? OldValue { get; set; }
+
+    public string NewValue { get; set; } = "null";
+
+    public string? ChangeNote { get; set; }
+
+    public Guid? ChangedByOfficerId { get; set; }
+
+    public string ChangedByLabel { get; set; } = string.Empty;
+
+    public Guid? ApprovedByOfficerId { get; set; }
+
+    /// <summary>change_kind (transaction V012, chk_ssh_change_kind): applied, proposed, approved, rejected.</summary>
+    public string ChangeKind { get; set; } = SettingChangeKinds.Applied;
+
+    /// <summary>Dòng proposed mà dòng approved, rejected quyết định (V012).</summary>
+    public Guid? ProposalId { get; set; }
+
+    /// <summary>Lãnh đạo từ chối đề nghị (V012).</summary>
+    public Guid? RejectedByOfficerId { get; set; }
+
+    /// <summary>Ghi chú phê duyệt hoặc lý do từ chối (V012; bắt buộc với rejected).</summary>
+    public string? DecisionNote { get; set; }
+
+    public DateTimeOffset EffectiveFrom { get; set; }
+
+    public Guid? AuditLogId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Thứ tự ghi do CSDL cấp (transaction V014, docs/03 mục 2.8): "mới nhất" là seq lớn nhất. Không ghi từ ứng dụng.</summary>
+    public long Seq { get; set; }
 }
 
 /// <summary>shared.land_parcel (svc_transaction chỉ SELECT; chính sách hàng p_land_parcel_scope, p_land_parcel_public).</summary>
@@ -584,4 +654,20 @@ public sealed class PublicLandParcelRow
     public string? PlanningStatus { get; set; }
 
     public ParcelTradeStatus TradeStatus { get; set; }
+}
+
+/// <summary>Bốn giá trị system_setting_history.change_kind (transaction V012, chk_ssh_change_kind; docs/04 QT-S6).</summary>
+public static class SettingChangeKinds
+{
+    /// <summary>Thay đổi có hiệu lực ngay.</summary>
+    public const string Applied = "applied";
+
+    /// <summary>Đề nghị chờ lãnh đạo duyệt, giá trị chưa đổi.</summary>
+    public const string Proposed = "proposed";
+
+    /// <summary>Lãnh đạo phê duyệt một đề nghị, giá trị được áp dụng.</summary>
+    public const string Approved = "approved";
+
+    /// <summary>Lãnh đạo từ chối một đề nghị, giá trị không đổi.</summary>
+    public const string Rejected = "rejected";
 }

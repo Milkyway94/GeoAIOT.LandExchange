@@ -380,8 +380,8 @@ services:
   # theo appsettings.json của service; giá trị bí mật lấy từ biến môi trường của container (.env.example,
   # .env) qua lệnh export trong entrypoint, không viết vào tệp này. Không lộ cổng máy chủ: gọi qua hai
   # gateway. Tên dịch vụ trùng tên node upstream trong infra/gateway/apisix/*.yaml.
-  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm. reporting-service
-  # chưa có mã nguồn nên chưa có ở đây; gateway trả 503 cho tuyến của nó.
+  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm, sau đó reporting-service
+  # (T4.1).
   # ---------------------------------------------------------------------------------------------
 
   # Giả lập CA (infra/mocks/ca): ký số từ xa, OCSP, CRL. Dữ liệu GIẢ LẬP.
@@ -541,6 +541,11 @@ services:
       # realm citizens (infra/keycloak/realms). appsettings.json để trống nên thiếu dòng này thì đăng nhập công dân
       # luôn 400 (T2.16).
       Gddd__CitizenLogin__AllowedRedirectUris__0: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/dang-nhap/xu-ly"
+      # T4.15 (hợp đồng T4.C2, docs/04 QT-VR7, docs/05 mục 5.3): danh sách nhiều phần tử, phần tử thứ hai là redirect_uri
+      # của ứng dụng điện thoại (lược đồ riêng). Đề xuất của tài liệu, CẦN CHỐT: CC-228 (lược đồ riêng, App Link/Universal
+      # Link https:// hay lược đồ tên miền đảo). Cùng giá trị phải có trong Valid Redirect URIs của client realm công dân.
+      # Cùng biến KC_CITIZEN_APP_REDIRECT_URI mà realm citizens nạp (T4.19).
+      Gddd__CitizenLogin__AllowedRedirectUris__1: "${KC_CITIZEN_APP_REDIRECT_URI:-sangddcantho://dang-nhap/xu-ly}"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Identity=\"$$SVC_IDENTITY_PG_CONNECTION\" Gddd__Keycloak__CitizenClientSecret=\"$$KC_CITIZEN_PORTAL_CLIENT_SECRET\" Gddd__Keycloak__AdminClientSecret=\"$$KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET\" Gddd__Keycloak__CitizenAdminClientSecret=\"$$KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET\"; exec dotnet Identity.Api.dll"]
     healthcheck: &dotnet_hc
       <<: *hc
@@ -583,6 +588,14 @@ services:
       Finance__HoldingAccount: "${TREASURY_HOLDING_ACCOUNT:-999800000001}"
       Finance__RevenueAccount: "${TREASURY_REVENUE_ACCOUNT:-999800000002}"
       Finance__OnlineOrderLifetime: "${TRANSACTION_ONLINE_ORDER_LIFETIME:-1.00:00:00}"
+      # T4.25 (theo T4.26, V4 lần 1 L4): tên Kho bạc thụ hưởng, không viết cứng trong mã. Thiếu thì POST /payment-orders,
+      # POST /cases/{id}/escrow trả 503. Giá trị GIẢ LẬP. CẦN CHỐT: CC-15 — tên Kho bạc thật của bản triển khai.
+      Finance__TreasuryName: "${TRANSACTION_TREASURY_NAME:-Kho bạc Nhà nước (giả lập)}"
+      # T4.15 (hợp đồng T4.C2, docs/04 QT-F28, docs/05 mục 5.4): return_url của POST /payment-orders/{id}/transactions
+      # chỉ nhận các tiền tố này — cổng web công dân và ứng dụng điện thoại. Đề xuất của tài liệu, CẦN CHỐT: CC-229
+      # (Cổng thanh toán có nhận địa chỉ quay về không phải https:// không).
+      Payment__AllowedReturnUrlPrefixes__0: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/ho-so/"
+      Payment__AllowedReturnUrlPrefixes__1: "sangddcantho://ho-so/"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Transaction=\"$$SVC_TRANSACTION_PG_CONNECTION\"; exec dotnet Transaction.Api.dll"]
     healthcheck: *dotnet_hc
 
@@ -796,6 +809,13 @@ services:
       GDDD_AUTH_OFFICER_AUDIENCE: gddd-admin-api
       GDDD_AUTH_OFFICER_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
       GDDD_AUTH_OFFICER_SUBJECT_CLAIM: sub
+      # Giá trị riêng của bản triển khai trong mẫu thông báo (task T4.29, M-22): bản can-tho, môi trường dev. Dùng chung
+      # biến với khối web &web_locality (cùng giá trị hiển thị); thiếu thì mẫu hiện câu trung tính.
+      # CẦN CHỐT: CC-111 — tổng đài chưa xác nhận, để trống.
+      GDDD_LOCALITY_NAME: "${LOCALITY_NAME-TP. Cần Thơ}"
+      GDDD_LOCALITY_SHORT_NAME: "${LOCALITY_SHORT_NAME-Cần Thơ}"
+      GDDD_REGISTRY_OFFICE_NAME: "${REGISTRY_OFFICE_NAME-Văn phòng Đăng ký đất đai TP. Cần Thơ}"
+      GDDD_SUPPORT_HOTLINE: "${SUPPORT_HOTLINE-}"
     healthcheck:
       <<: *hc
       test: ["CMD", "/notification-service", "-healthcheck"]
@@ -879,32 +899,94 @@ services:
       <<: *hc
       test: ["CMD", "/integration-gateway", "-healthcheck"]
 
+  # reporting-service (task T4.1): báo cáo tổng hợp, kết xuất có phê duyệt, báo cáo định kỳ; đọc kho báo cáo
+  # ClickHouse (schema reporting do dbt của infra/etl dựng), ghi tệp kết xuất và Data Lake vào MinIO. Đường CDC đầy đủ
+  # (Debezium, dbt) ở lớp phủ infra/etl/docker-compose.etl.yml, hồ sơ etl. Chưa chạy ETL thì API báo cáo trả 502
+  # INTEGRATION_UNAVAILABLE (chưa có lần tổng hợp nào), không trả số giả.
+  reporting-init:
+    <<: *env
+    profiles: [v2]
+    image: clickhouse/clickhouse-server:24.8-alpine
+    depends_on:
+      clickhouse: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c", "clickhouse-client --host clickhouse --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" -q 'CREATE DATABASE IF NOT EXISTS reporting' && echo gddd-init-ok"]
+    restart: "no"
+
+  reporting-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/reporting/Dockerfile
+    image: landexchange-dev/reporting-service:local
+    depends_on:
+      <<: *svc_deps
+      minio: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      reporting-init: { condition: service_completed_successfully }
+    environment:
+      Gddd__Outbox__BootstrapServers: kafka:9092
+      Gddd__Observability__UseOtlpExporter: "false"
+      # CẦN CHỐT: CC-106 — xác thực gRPC nội bộ.
+      Gddd__Grpc__IdentityService: http://identity-service:8081
+      Gddd__Grpc__TransactionService: http://transaction-service:8081
+      Gddd__Grpc__DocumentService: http://document-service:8081
+      Gddd__Auth__Authority: http://keycloak:8080/realms/officers
+      Gddd__Auth__Audience: gddd-admin-api
+      Gddd__Auth__RequireHttpsMetadata: "false"
+      ClickHouse__Endpoint: http://clickhouse:8123
+      Storage__Endpoint: http://minio:9000
+      # CẦN CHỐT: T2.5-PRESIGN-HOST — địa chỉ trình duyệt dùng để tải tệp kết xuất (presigned URL).
+      Storage__PublicEndpoint: http://localhost:${MINIO_HOST_PORT:-15400}
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Reporting=\"$$SVC_REPORTING_PG_CONNECTION\" ClickHouse__User=\"$$CLICKHOUSE_USER\" ClickHouse__Password=\"$$CLICKHOUSE_PASSWORD\" Storage__AccessKey=\"$$MINIO_ROOT_USER\" Storage__SecretKey=\"$$MINIO_ROOT_PASSWORD\"; exec dotnet Gddd.Reporting.Api.dll"]
+    # T4.25 (V4 lần 1 L1): healthcheck gọi /readyz (PostgreSQL, ClickHouse database reporting, bucket kết xuất; cả ba
+    # trong cụm, không phụ thuộc service khác) để "up --wait" báo lỗi khi thiếu reporting-init, không chỉ /healthz.
+    healthcheck:
+      <<: *hc
+      start_period: 30s
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
+
   # ---------------------------------------------------------------------------------------------
   # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của web/ (docs/02 dòng 960, đề xuất của tài liệu),
   # build từ infra/web/Dockerfile. Không lộ cổng máy chủ: trình duyệt vào qua gateway, gateway là ingress cùng nguồn
   # (docs/02 mục 2.1, dòng 843–844): http://localhost:<GATEWAY_PUBLIC_HOST_PORT>/ là cổng công dân (cùng nguồn với
   # /api/v1 và /realms/citizens), http://localhost:<GATEWAY_ADMIN_HOST_PORT>/admin là cổng quản trị (cùng nguồn với
   # /api/v1/admin và /realms/officers). Cổng quản trị không có tuyến trên gateway công khai.
-  # Không dùng env_file chung (x-env): web không cần bí mật nào của .env.example. NEXT_PUBLIC_* nhúng lúc build
-  # (build args); NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
+  # Không dùng env_file chung (x-env): web không cần bí mật nào của .env.example. URL công khai của bản triển khai là
+  # biến lúc chạy (task T4.20, web/src/lib/runtimeConfig.ts), không phải build arg: cùng một ảnh cho mọi bản triển khai.
+  # NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
   # ---------------------------------------------------------------------------------------------
+  # Giá trị hiển thị riêng địa phương (task T4.27, M-22; web/src/lib/locality.ts): bản triển khai can-tho, môi trường dev.
+  # Đặt lúc chạy, cùng ảnh web dùng cho bản triển khai khác. Ghi đè bằng biến môi trường cùng tên khi chạy compose.
   citizen-web:
+    x-web-locality: &web_locality
+      LOCALITY_NAME: "${LOCALITY_NAME-TP. Cần Thơ}"
+      REGISTRY_OFFICE_NAME: "${REGISTRY_OFFICE_NAME-Văn phòng Đăng ký đất đai TP. Cần Thơ}"
+      # CẦN CHỐT: CC-111 — tổng đài chưa xác nhận; trống thì web không hiển thị.
+      SUPPORT_HOTLINE: "${SUPPORT_HOTLINE-}"
+      # CẦN CHỐT: FOOTER-ADDR — địa chỉ cơ quan chủ quản chưa xác nhận; trống thì không hiển thị.
+      SUPPORT_ADDRESS: "${SUPPORT_ADDRESS-}"
+      # CẦN CHỐT: T4.7-LEGACY-PROVINCE-CODE — mã chính thức ba địa bàn trước sắp xếp.
+      LEGACY_PROVINCES: "${LEGACY_PROVINCES-92:TP Cần Thơ,93:Tỉnh Hậu Giang,94:Tỉnh Sóc Trăng}"
+      MAP_INITIAL_VIEW: "${MAP_INITIAL_VIEW-105.78,10.03,11}"
+      MAP_INITIAL_BOUNDS: "${MAP_INITIAL_BOUNDS-105.3,9.5,106.2,10.35}"
     profiles: [v2]
     build:
       context: ../../web
       dockerfile: ../infra/web/Dockerfile
       args:
         PORTAL: citizen
-        # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
-        NEXT_PUBLIC_TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
-        # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
-        # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
-        NEXT_PUBLIC_ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
     image: landexchange-dev/citizen-web:local
     environment:
+      # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
+      TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
+      # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
+      # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
+      ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
       # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
       # địa chỉ trình duyệt thấy (localhost của máy chủ không tới được từ container). Đúng cụm: công khai.
       API_INTERNAL_URL: http://gateway-public:9080/api/v1
+      <<: *web_locality
     healthcheck: &web_hc
       <<: *hc
       # Ảnh node alpine có wget của busybox.
@@ -917,12 +999,13 @@ services:
       dockerfile: ../infra/web/Dockerfile
       args:
         PORTAL: admin
-        # Issuer realm cán bộ trình duyệt thấy (cùng nguồn qua gateway quản trị), oidc.ts. CẦN CHỐT: T2.1-OIDC-HOSTNAME.
-        NEXT_PUBLIC_OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
     image: landexchange-dev/admin-web:local
     environment:
+      # Issuer realm cán bộ trình duyệt thấy (cùng nguồn qua gateway quản trị), oidc.ts. CẦN CHỐT: T2.1-OIDC-HOSTNAME.
+      OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
       # Gọi API phía máy chủ web đi qua gateway đúng cụm (quản trị), trong mạng Compose (xem citizen-web).
       API_INTERNAL_URL: http://gateway-admin:9080/api/v1
+      <<: *web_locality
     healthcheck:
       <<: *web_hc
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/admin"]

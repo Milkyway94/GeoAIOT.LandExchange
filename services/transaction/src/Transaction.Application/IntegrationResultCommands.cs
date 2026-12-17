@@ -67,7 +67,7 @@ public sealed partial class IntegrationResultCommands(
             var reason = blocking is not null
                 ? $"Chưa gửi hồ sơ sang tổ chức công chứng: thửa đất có văn bản ngăn chặn {blocking.DocumentNo}."
                 : "Chưa gửi hồ sơ sang tổ chức công chứng: hồ sơ chưa đủ hai bên.";
-            workflow.AddHistory(c, "note", reason, true, false);
+            await workflow.AddHistoryAsync(c, "note", reason, true, false, cancellationToken);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return IntegrationOutcome.Blocked;
@@ -89,7 +89,7 @@ public sealed partial class IntegrationResultCommands(
             (text, outcome) = FailureNote("hồ sơ sang tổ chức công chứng", ex);
         }
 
-        workflow.AddHistory(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done);
+        await workflow.AddHistoryAsync(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done, cancellationToken);
         c.Version++;
         await db.SaveAsync(cancellationToken);
         return outcome;
@@ -119,7 +119,7 @@ public sealed partial class IntegrationResultCommands(
         var zeroPriceAllowed = c.CaseType is CaseType.Gift or CaseType.Inheritance;
         if ((declared <= 0 && !zeroPriceAllowed) || refs.Count == 0)
         {
-            workflow.AddHistory(c, "note", "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.", true, false);
+            await workflow.AddHistoryAsync(c, "note", "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.", true, false, cancellationToken);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return IntegrationOutcome.Blocked;
@@ -140,7 +140,7 @@ public sealed partial class IntegrationResultCommands(
             (text, outcome) = FailureNote("tờ khai thuế", ex);
         }
 
-        workflow.AddHistory(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done);
+        await workflow.AddHistoryAsync(c, "note", text, outcome != IntegrationOutcome.Done, outcome == IntegrationOutcome.Done, cancellationToken);
         c.Version++;
         await db.SaveAsync(cancellationToken);
         return outcome;
@@ -159,7 +159,7 @@ public sealed partial class IntegrationResultCommands(
     {
         var c = await store.ForOfficerAsync(caseId, cancellationToken);
         var text = "Cơ quan thuế trả lại tờ khai" + (string.IsNullOrWhiteSpace(reason) ? "." : ": " + reason.Trim());
-        workflow.AddHistory(c, "note", text, false, true);
+        await workflow.AddHistoryAsync(c, "note", text, false, true, cancellationToken);
         c.Version++;
         await db.SaveAsync(cancellationToken);
         LogTaxRejected(logger, c.Id);
@@ -191,18 +191,25 @@ public sealed partial class IntegrationResultCommands(
         return new Guid(bytes, bigEndian: true);
     }
 
+    /// <summary>
+    /// Kết quả Điều 55 gửi tổ chức công chứng: cùng một nguồn với chi tiết hồ sơ, tóm tắt và trang công khai
+    /// (<see cref="Article55Service.Effective"/>, <see cref="Article55Service.EffectiveSupplementary"/>): mỗi điều kiện
+    /// ưu tiên kết luận chính thức của cán bộ ở bước 3 (docs/01), không chọn theo checked_at mới nhất (V4 L5).
+    /// </summary>
     private async Task<NotaryArticle55> Article55Async(Guid caseId, CancellationToken cancellationToken)
     {
         var checks = await db.Verifications.AsNoTracking()
             .Where(v => v.CaseId == caseId && v.SupersededAt == null)
             .ToListAsync(cancellationToken);
-        var supplementary = await db.SupplementaryChecks.AsNoTracking()
+        var supplementaryRows = await db.SupplementaryChecks.AsNoTracking()
             .Where(s => s.CaseId == caseId && s.SupersededAt == null)
-            .OrderByDescending(s => s.CheckedAt)
+            .ToListAsync(cancellationToken);
+        var effective = Article55Service.Effective(checks);
+        var supplementary = Article55Service.EffectiveSupplementary(supplementaryRows)
+            .Where(s => s.CheckCode == SupplementaryCheckCode.NoRightRestriction)
             .Select(s => (VerificationResult?)s.Result)
-            .FirstOrDefaultAsync(cancellationToken);
-        string Of(VerificationConditionCode code) =>
-            Text(checks.Where(v => v.ConditionCode == code).OrderByDescending(v => v.CheckedAt).Select(v => (VerificationResult?)v.Result).FirstOrDefault());
+            .FirstOrDefault();
+        string Of(VerificationConditionCode code) => Text(effective.Single(v => v.ConditionCode == code).Result);
         return new NotaryArticle55(
             Of(VerificationConditionCode.HasCertificate), Of(VerificationConditionCode.NoDispute),
             Of(VerificationConditionCode.NoSeizure), Of(VerificationConditionCode.WithinTerm), Text(supplementary));

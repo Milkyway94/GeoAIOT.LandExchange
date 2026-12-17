@@ -140,6 +140,21 @@ func do(t *testing.T, ts *httptest.Server, method, path, token string) (int, map
 	return doBody(t, ts, method, path, token, "", nil)
 }
 
+// isSelfApproval: 403 PUBLISH_SELF_APPROVAL_FORBIDDEN kèm đúng details [{"field":"drafted_by","issue":"same_as_drafter"}]
+// (docs/04 mục 1.5, QT-NW2, QT-TP2, task T4.C3).
+func isSelfApproval(b map[string]any) bool {
+	e, ok := b["error"].(map[string]any)
+	if !ok || e["code"] != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+		return false
+	}
+	d, ok := e["details"].([]any)
+	if !ok || len(d) != 1 {
+		return false
+	}
+	m, ok := d[0].(map[string]any)
+	return ok && m["field"] == "drafted_by" && m["issue"] == "same_as_drafter"
+}
+
 func errCode(b map[string]any) any {
 	if e, ok := b["error"].(map[string]any); ok {
 		return e["code"]
@@ -366,6 +381,9 @@ func TestTemplateRequestsAndErrors(t *testing.T) {
 		if c != m.code || errCode(b) != m.want {
 			t.Errorf("%v: %d %v", m.err, c, b)
 		}
+		if errors.Is(m.err, store.ErrSelfPublish) && !isSelfApproval(b) {
+			t.Errorf("mẫu thông báo: 403 phải kèm details drafted_by/same_as_drafter: %v", b)
+		}
 		if od, ok := m.err.(*store.OpenDraftError); ok && !strings.Contains(toJSON(b), od.DraftID) {
 			t.Errorf("409 phải kèm draft_id: %v", b)
 		}
@@ -519,4 +537,28 @@ func (n *namedTemplates) GetTemplate(context.Context, string) (store.TemplateHea
 
 func apperrDuplicate() error {
 	return apperr.New(apperr.ConflictDuplicate, apperr.WithDetails(apperr.FieldDetail{Field: "code", Issue: "Mã mẫu đã có"}))
+}
+
+// QT-TP9 (task T4.C1): /admin/templates/** chỉ phục vụ mẫu thông báo. Không nhận kind (biểu mẫu hành chính tạo ở
+// /admin/document-templates của document-service), mọi mục trả về có kind = notification_template, và service
+// không có tuyến /admin/document-templates.
+func TestTemplatesServeOnlyNotificationTemplates(t *testing.T) {
+	ts, _ := server(t, nil, &fakeTemplates{})
+	form := `{"code":"mau_don","name":"Mẫu đơn","topic":"case_state","channels":["in_app"],"description":null,"kind":"administrative_form"}`
+	if code, b := doBody(t, ts, "POST", "/api/v1/admin/templates", "admin", form, nil); code != 400 {
+		t.Fatalf("kind administrative_form phải 400: %d %v", code, b)
+	}
+	code, b := doBody(t, ts, "GET", "/api/v1/admin/templates", "recv", "", nil)
+	items, _ := b["data"].([]any)
+	if code != 200 || len(items) == 0 {
+		t.Fatalf("danh sách: %d %v", code, b)
+	}
+	for _, it := range items {
+		if k := it.(map[string]any)["kind"]; k != "notification_template" {
+			t.Fatalf("chỉ mẫu thông báo, được kind %v", k)
+		}
+	}
+	if code, _ := doBody(t, ts, "GET", "/api/v1/admin/document-templates", "recv", "", nil); code != 404 {
+		t.Fatalf("biểu mẫu hành chính không do notification-service phục vụ: %d", code)
+	}
 }

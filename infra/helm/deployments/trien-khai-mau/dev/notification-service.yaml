@@ -1,0 +1,6 @@
+channels:
+  # GIẢ LẬP: brandname, địa chỉ gửi của máy phát triển (.env.example).
+  smsBrandname: STNMT-GIALAP
+  emailFrom: khong-tra-loi@sandat-dev.invalid
+  # CẦN CHỐT: EV-04 — giá trị máy phát triển theo infra/compose.
+  taskRetryBackoff: 2s,5s,15s,30s,60s

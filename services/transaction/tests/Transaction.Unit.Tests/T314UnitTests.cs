@@ -39,11 +39,12 @@ public sealed class T314UnitTests
     public void FinanceOptions_Missing_AreReported_WithCanChotCodes()
     {
         var missing = new FinanceOptions().MissingSettings();
-        Assert.Equal(3, missing.Count);
+        Assert.Equal(4, missing.Count);
+        Assert.Contains(missing, m => m.StartsWith("Finance:TreasuryName", StringComparison.Ordinal));
         Assert.Contains(missing, m => m.StartsWith("Finance:RevenueAccount", StringComparison.Ordinal) && m.Contains("CC-15", StringComparison.Ordinal));
         Assert.Contains(missing, m => m.StartsWith("Finance:HoldingAccount", StringComparison.Ordinal));
         Assert.Contains(missing, m => m.StartsWith("Finance:OnlineOrderLifetime", StringComparison.Ordinal) && m.Contains("T3.2-ORDER-EXPIRY", StringComparison.Ordinal));
-        Assert.Empty(new FinanceOptions { RevenueAccount = "GL-1", HoldingAccount = "GL-2", OnlineOrderLifetime = TimeSpan.FromHours(1) }.MissingSettings());
+        Assert.Empty(new FinanceOptions { RevenueAccount = "GL-1", HoldingAccount = "GL-2", TreasuryName = "Kho bạc giả lập", OnlineOrderLifetime = TimeSpan.FromHours(1) }.MissingSettings());
     }
 
     [Theory]

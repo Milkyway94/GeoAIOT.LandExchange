@@ -32,12 +32,15 @@ COMPOSE_V2 := $(COMPOSE) --profile v2
 V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit payment-gateway-mock tax-mock notary-mock
 # Cổng web (T2.23): citizen-web, admin-web build từ infra/web/Dockerfile, sau gateway (ingress cùng nguồn).
 V2_WEB := citizen-web admin-web
+# Init của hồ sơ v2: trust-init (gốc CA, TSA) và reporting-init (database ClickHouse reporting, T4.25 V4 lần 1 L1).
+# Chạy trước V2_SERVICES vì service dựng với --no-deps, depends_on service_completed_successfully không có hiệu lực.
+V2_INIT := trust-init,reporting-init
 V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
-	blockchain-service notification-service integration-gateway
+	blockchain-service notification-service integration-gateway reporting-service
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
-	up-v2 up-web down-v2 smoke-v2 web-smoke mocks-fmt-check check
+	up-v2 up-web down-v2 smoke-v2 web-smoke mocks-fmt-check check gateway-route-check seed-templates-dev
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -49,7 +52,9 @@ help:
 	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
 	@echo "make mocks-fmt-check  gofmt -l mọi giả lập infra/mocks (rỗng mới đạt)"
-	@echo "make check            mocks-fmt-check, config, gen-events-check"
+	@echo "make check            mocks-fmt-check, config, gen-events-check, gateway-route-check"
+	@echo "make gateway-route-check  kiểm tĩnh tuyến hai cụm APISIX so với docs/04 bảng 1.9 và contracts/openapi"
+	@echo "make seed-templates-dev  CHỈ cụm dev: soạn (GL 02) rồi phát hành (GL 04, qua API) mẫu thông báo khởi tạo"
 	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID, Kho bạc, CA, Cổng thanh toán, Thuế, công chứng"
 	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
 	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
@@ -60,8 +65,11 @@ help:
 	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (sau khi sửa web/)"
 	@echo "make web-smoke        kiểm cổng web qua hai gateway (trang, /_next/static, API cùng nguồn, /admin không có ở cụm công khai)"
 	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
+	@echo "make besu-<việc>      mạng thử Besu tách riêng (infra/besu): keygen, up, health, drill, backup, down, reset; xem make besu-help"
 	@echo "make down-v2          dừng hồ sơ v2 và xoá volume của dự án"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
+	@echo "make db-migrate-image dựng ảnh gddd/db-migrate (infra/db-migrate, T4.19) thẻ DB_MIGRATE_TAG (mặc định dev)"
+	@echo "make db-migrate-test  kiểm ảnh db-migrate trên PostgreSQL thật: nạp đủ, chạy lại không làm gì, tệp mới, checksum đổi"
 
 config:
 	$(COMPOSE) config -q
@@ -80,9 +88,16 @@ up:
 # Gateway khởi động lại để phân giải lại tên upstream vừa có.
 up-v2: up
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_MOCKS)
-	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh trust-init
+	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh $(V2_INIT)
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_SERVICES)
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_WEB)
+	$(MAKE) --no-print-directory seed-templates-dev COMPOSE_PROJECT=$(COMPOSE_PROJECT) WAIT_TIMEOUT=$(WAIT_TIMEOUT)
+
+# Mẫu thông báo khởi tạo cho cụm MÁY PHÁT TRIỂN (T4.25, V4 lần 1 G-02): -seed-templates soạn bản nháp (người soạn
+# GL 02 của dev seed), rồi GL 04 phát hành qua API thật của gateway quản trị (luật hai người giữ nguyên, có nhật ký
+# kiểm toán). Script từ chối chạy nếu notification-service không ở GDDD_ENV=dev. Chạy lại không đổi gì.
+seed-templates-dev:
+	COMPOSE="$(COMPOSE_V2)" python3 -I infra/compose/scripts/nap-mau-thong-bao.py
 
 up-web:
 	$(COMPOSE_V2) up -d --build --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_WEB)
@@ -131,7 +146,11 @@ mocks-fmt-check:
 	if [ -n "$$out" ]; then echo "gofmt lệch:"; echo "$$out"; exit 1; fi; echo "gofmt infra/mocks: sạch"
 
 # Kiểm tĩnh không cần cụm: định dạng mã giả lập, docker-compose.yml, cấu hình sự kiện khớp hợp đồng.
-check: mocks-fmt-check config gen-events-check
+check: mocks-fmt-check config gen-events-check gateway-route-check
+
+# T4.25 (V4 lần 1 L2): tuyến hai cụm APISIX so với docs/04 bảng 1.9 và contracts/openapi, không cần cụm chạy.
+gateway-route-check:
+	python3 -I infra/gateway/tests/kiem-tra-tuyen-tinh.py
 
 mocks-test: mocks-fmt-check
 	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR) $(TREASURY_MOCK_DIR) $(CA_MOCK_DIR) \
@@ -175,3 +194,19 @@ gen-events:
 
 gen-events-check:
 	python3 -I infra/compose/scripts/sinh-cau-hinh-su-kien.py --check
+
+# Mạng thử Hyperledger Besu (T5.2): dự án Compose riêng trong infra/besu, không thuộc make up / up-v2.
+# Ảnh di chuyển lược đồ (T4.19, CẦN CHỐT: T4.8-MIGRATION-TOOL). Ngữ cảnh dựng là gốc kho, lọc bằng
+# infra/db-migrate/Dockerfile.dockerignore. db-migrate-test tự dựng ảnh riêng rồi xoá sau khi kiểm.
+DB_MIGRATE_TAG ?= dev
+.PHONY: db-migrate-image db-migrate-test
+db-migrate-image:
+	docker build -f infra/db-migrate/Dockerfile -t gddd/db-migrate:$(DB_MIGRATE_TAG) .
+
+db-migrate-test:
+	bash infra/db-migrate/kiem-thu.sh
+
+BESU_TARGETS := besu-help besu-config besu-keygen besu-up besu-down besu-reset besu-health besu-drill besu-backup besu-xoa-khoa
+.PHONY: $(BESU_TARGETS)
+$(BESU_TARGETS):
+	@$(MAKE) --no-print-directory -C infra/besu $(patsubst besu-%,%,$@)

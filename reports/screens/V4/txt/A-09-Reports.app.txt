@@ -1,0 +1,80 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Báo cáo và thống kê
+Báo cáo định kỳ theo biểu mẫu →
+Xuất Excel
+Xuất PDF
+Từ ngày
+Đến ngày
+Địa bàn
+Tất cả địa bàn
+Cần Thơ (cũ)
+Hậu Giang (cũ)
+Sóc Trăng (cũ)
+Loại giao dịch
+Tất cả loại giao dịch
+Chuyển nhượng
+Tặng cho
+Thế chấp
+Thừa kế
+Cho thuê
+Áp dụng
+Đặt lại bộ lọc
+TỔNG GIAO DỊCH (KỲ)
+2
+Kỳ 01/12/2026 – 16/12/2026
+TỔNG GIÁ TRỊ (TỶ ĐỒNG)
+1,0
+THỜI GIAN XỬ LÝ TRUNG BÌNH
+—
+Chưa có nguồn số liệu
+TỶ LỆ SỐ HOÁ THỬA ĐẤT
+—
+Mẫu số chưa chốt
+Xu hướng giao dịch 12 tháng gần nhất
+2
+T12
+Top phường, xã theo số giao dịch
+Top phường, xã theo số giao dịch
+Phường, xã	Số giao dịch	Giá trị (tỷ)	Tăng trưởng
+Phường Giả Lập Một (giả lập)	2	1,0	—
+Xã Giả Lập Hai (giả lập)	0	0,0	—
+Hiển thị 2 / 2 phường, xã
+Thống kê theo loại giao dịch
+Chuyển nhượng
+1 giao dịch · 1,0 tỷ
+Tặng cho
+0 giao dịch · 0,0 tỷ
+Thế chấp
+0 giao dịch · 0,0 tỷ
+Thừa kế
+1 giao dịch · 0,0 tỷ
+Cho thuê
+0 giao dịch · 0,0 tỷ
+Tỷ lệ đạt từng khoản Điều 55
+Có Giấy chứng nhận quyền sử dụng đất
+100,00%
+Đất không có tranh chấp đang được cơ quan có thẩm quyền thụ lý
+100,00%
+Quyền sử dụng đất không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án
+100,00%
+Trong thời hạn sử dụng đất
+100,00%
+
+Không tính hồ sơ dừng vì kiểm bổ sung về hạn chế quyền; kiểm bổ sung không phải khoản của Điều 55.
+
+Báo cáo tổng hợp tự động từ hệ thống lúc 16/12/2026 17:30 · Căn cứ Điều 55 Luật Kinh doanh bất động sản 2023 · Dữ liệu đồng bộ VNPT iLIS

@@ -683,9 +683,13 @@ type IlisCertificate struct {
 	// Ứng với certificate.issued_by.
 	IssuedBy *string `protobuf:"bytes,4,opt,name=issued_by,json=issuedBy,proto3,oneof" json:"issued_by,omitempty"`
 	// Ứng với certificate.status.
-	Status        v1.CertificateStatus `protobuf:"varint,5,opt,name=status,proto3,enum=gddd.landparcel.v1.CertificateStatus" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Status v1.CertificateStatus `protobuf:"varint,5,opt,name=status,proto3,enum=gddd.landparcel.v1.CertificateStatus" json:"status,omitempty"`
+	// Thêm ở task T4.C1 (đề xuất của tài liệu, G-21; docs/05 mục 5.2 "Giấy chứng nhận bị thay"): chỉ có khi
+	// status = REPLACED, số Giấy chứng nhận mới đã thay giấy này; land-parcel-service ghi certificate.replaced_by_id
+	// khi tìm được giấy mới cùng thửa. Vắng khi iLIS không báo (CẦN CHỐT: CC-08).
+	ReplacedByCertificateNo *string `protobuf:"bytes,6,opt,name=replaced_by_certificate_no,json=replacedByCertificateNo,proto3,oneof" json:"replaced_by_certificate_no,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *IlisCertificate) Reset() {
@@ -751,6 +755,13 @@ func (x *IlisCertificate) GetStatus() v1.CertificateStatus {
 		return x.Status
 	}
 	return v1.CertificateStatus(0)
+}
+
+func (x *IlisCertificate) GetReplacedByCertificateNo() string {
+	if x != nil && x.ReplacedByCertificateNo != nil {
+		return *x.ReplacedByCertificateNo
+	}
+	return ""
 }
 
 // Chủ sử dụng theo iLIS.
@@ -973,18 +984,20 @@ const file_gddd_integrationgateway_v1_ilis_service_proto_rawDesc = "" +
 	"\rterm_end_date\x18\t \x01(\v2\x1c.gddd.common.v1.CalendarDateH\x02R\vtermEndDate\x88\x01\x01B\x12\n" +
 	"\x10_admin_unit_codeB\x0f\n" +
 	"\r_address_textB\x10\n" +
-	"\x0e_term_end_date\"\xc8\x02\n" +
+	"\x0e_term_end_date\"\xa9\x03\n" +
 	"\x0fIlisCertificate\x123\n" +
 	"\x13ilis_certificate_id\x18\x01 \x01(\tH\x00R\x11ilisCertificateId\x88\x01\x01\x12%\n" +
 	"\x0ecertificate_no\x18\x02 \x01(\tR\rcertificateNo\x12B\n" +
 	"\vissued_date\x18\x03 \x01(\v2\x1c.gddd.common.v1.CalendarDateH\x01R\n" +
 	"issuedDate\x88\x01\x01\x12 \n" +
 	"\tissued_by\x18\x04 \x01(\tH\x02R\bissuedBy\x88\x01\x01\x12=\n" +
-	"\x06status\x18\x05 \x01(\x0e2%.gddd.landparcel.v1.CertificateStatusR\x06statusB\x16\n" +
+	"\x06status\x18\x05 \x01(\x0e2%.gddd.landparcel.v1.CertificateStatusR\x06status\x12@\n" +
+	"\x1areplaced_by_certificate_no\x18\x06 \x01(\tH\x03R\x17replacedByCertificateNo\x88\x01\x01B\x16\n" +
 	"\x14_ilis_certificate_idB\x0e\n" +
 	"\f_issued_dateB\f\n" +
 	"\n" +
-	"_issued_by\"\xdf\x01\n" +
+	"_issued_byB\x1d\n" +
+	"\x1b_replaced_by_certificate_no\"\xdf\x01\n" +
 	"\fIlisLandUser\x128\n" +
 	"\n" +
 	"owner_kind\x18\x01 \x01(\x0e2\x19.gddd.common.v1.PartyKindR\townerKind\x12\x1b\n" +

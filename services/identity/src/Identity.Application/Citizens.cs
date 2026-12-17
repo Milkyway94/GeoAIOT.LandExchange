@@ -70,10 +70,20 @@ public sealed record ContactCommand(string? Phone, string? Email, IReadOnlyList<
 public sealed record CitizenLoginPolicy
 {
     /// <summary>
-    /// Địa chỉ redirect_uri được chấp nhận (chặn chuyển hướng mở). CẦN CHỐT: T2.2-REDIRECT-URIS — danh sách theo
-    /// client của cổng công dân ở realm citizens (T2.1).
+    /// Danh sách redirect_uri được chấp nhận (chặn chuyển hướng mở): cổng web và ứng dụng điện thoại, mỗi cổng một phần
+    /// tử (docs/04 QT-VR2, QT-VR7). CẦN CHỐT: T2.2-REDIRECT-URIS, CC-228 (ứng dụng: sangddcantho://dang-nhap/xu-ly).
     /// </summary>
     public IReadOnlyList<Uri> AllowedRedirectUris { get; init; } = [];
+
+    /// <summary>
+    /// So khớp tuyệt đối từng phần tử (QT-VR2): cùng chuỗi địa chỉ tuyệt đối, không ký tự đại diện, không nhận phần
+    /// "#" (Uri.Equals bỏ qua fragment nên không dùng Contains).
+    /// </summary>
+    public bool IsAllowed(Uri? redirectUri) =>
+        redirectUri is { IsAbsoluteUri: true } uri
+        && uri.Fragment.Length == 0
+        && !uri.OriginalString.Contains('#', StringComparison.Ordinal)
+        && AllowedRedirectUris.Any(a => a.IsAbsoluteUri && string.Equals(a.AbsoluteUri, uri.AbsoluteUri, StringComparison.Ordinal));
 
     /// <summary>Thời hạn của state giữa hai bước (tham số kỹ thuật, đề xuất của service).</summary>
     public TimeSpan StateTtl { get; init; } = TimeSpan.FromMinutes(10);
@@ -87,6 +97,7 @@ public sealed partial class CitizenService(
     ICitizenTokenReader tokenReader,
     IAuthStateStore states,
     CitizenLoginPolicy policy,
+    IOpenCaseLookup openCases,
     TimeProvider time)
 {
     /// <summary>Chủ đề thông báo hợp lệ (Citizen.notification_topics trong OpenAPI).</summary>
@@ -109,7 +120,7 @@ public sealed partial class CitizenService(
     /// <summary>Bước 1: địa chỉ uỷ quyền của realm công dân kèm state và PKCE S256.</summary>
     public async Task<AuthorizeUrl> BuildAuthorizeUrlAsync(Uri? redirectUri, CancellationToken cancellationToken)
     {
-        if (redirectUri is null || !redirectUri.IsAbsoluteUri || !policy.AllowedRedirectUris.Contains(redirectUri))
+        if (redirectUri is null || !policy.IsAllowed(redirectUri))
         {
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("redirect_uri", "not_allowed")]);
         }
@@ -417,16 +428,18 @@ public sealed partial class CitizenService(
     }
 
     /// <summary>
-    /// Rút lại đồng ý cho mục đích không bắt buộc. Không xoá hồ sơ đã nộp. case_processing không rút được.
-    /// CẦN CHỐT: T2.2-CONSENT-OPEN-CASES — contracts/openapi cho phép rút case_processing khi không còn hồ sơ đang
-    /// xử lý, nhưng chưa có RPC hỏi transaction-service; tạm luôn từ chối (PERMISSION_DENIED).
+    /// Rút lại đồng ý. Không xoá hồ sơ đã nộp: hồ sơ giao dịch là tài liệu lưu trữ nhà nước (QT-PR7). case_processing là
+    /// mục đích bắt buộc, chỉ rút được khi không còn hồ sơ chưa kết thúc (contracts/openapi DELETE /me/consents/{purpose});
+    /// hỏi CaseAccessService.HasOpenCases của transaction-service (task T4.2 thay CẦN CHỐT T2.2-CONSENT-OPEN-CASES).
+    /// Còn hồ sơ thì PERMISSION_DENIED; không hỏi được thì INTEGRATION_UNAVAILABLE, không đoán.
     /// </summary>
     public async Task<Consent> WithdrawConsentAsync(CitizenPrincipal principal, ConsentPurpose purpose, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(principal);
-        if (purpose == ConsentPurpose.CaseProcessing)
+        if (purpose == ConsentPurpose.CaseProcessing
+            && await openCases.HasOpenCasesAsync(principal.Citizen.Id, cancellationToken).ConfigureAwait(false))
         {
-            throw new GdddException(ErrorCodes.PermissionDenied, "Mục đích xử lý hồ sơ là bắt buộc, không rút lại được.");
+            throw new GdddException(ErrorCodes.PermissionDenied, "Còn hồ sơ đang xử lý nên chưa rút được đồng ý xử lý hồ sơ.");
         }
 
         var existing = await store.ConsentsAsync(principal.Citizen.Id, cancellationToken).ConfigureAwait(false);
@@ -435,10 +448,11 @@ public sealed partial class CitizenService(
         var now = time.GetUtcNow();
         consent.Status = ConsentStatus.Withdrawn;
         consent.WithdrawnAt = now;
+        consent.WithdrawReason = "Công dân rút lại đồng ý";
         consent.Version++;
         store.RecordAudit(
             CitizenAudit(principal, "privacy.consent.withdraw", "Công dân rút lại đồng ý xử lý dữ liệu cá nhân",
-                new JsonObject { ["purpose"] = EnumText.Of(purpose) }),
+                new JsonObject { ["purpose"] = EnumText.Of(purpose), ["is_mandatory"] = consent.IsMandatory }),
             principal.Actor,
             principal.Meta.RequestId,
             now);

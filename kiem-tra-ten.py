@@ -99,8 +99,31 @@ SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 
 # Phan loai cac dinh danh hop le khong co trong schema
 ALLOW = {
+ # T5.4: quy tac dau noi Besu (ch05 muc 5.19), truong LedgerLayerStatus, ma thao tac va khoa details
+ # cua nhom ledger.contract.* (ch09 muc 9.5)
+ "besu_revert":"ma quy tac ch05 (T5.4)", "besu_validators_online":"ma quy tac ch05 (T5.4)",
+ "validators_online":"truong LedgerLayerStatus cua GET /admin/ledger/status (OpenAPI blockchain-service)",
+ "writer_add":"ma thao tac ledger.contract.writer_add (ch09 muc 9.5, T5.4)",
+ "writer_remove":"ma thao tac ledger.contract.writer_remove (ch09 muc 9.5, T5.4)",
+ "admin_transfer_start":"ma thao tac ledger.contract.admin_transfer_start (ch09 muc 9.5, T5.4)",
+ "admin_transfer_accept":"ma thao tac ledger.contract.admin_transfer_accept (ch09 muc 9.5, T5.4)",
+ "anchor_contract":"gia tri audit_log.target_type cua nhom ledger.contract.* (ch09 muc 9.5, T5.4)",
+ "contract_address":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.4)",
+ "caller_address":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.C1)",
+ "subject_address":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.C1)",
+ "event_args":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.C1)",
+ "current_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "pending_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "previous_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "new_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "submitter_address":"khoa details cua canh bao ledger_unknown_anchor (ch09 muc 9.5, T5.C1)",
+ "event_id":"truong vo su kien (contracts/events/common/envelope.v1.schema.json), khong phai cot",
+ "ledger_unknown_anchor":"ma canh bao (ch09 muc 9.5, T5.C1)",
+ "log_index":"khoa details, chi so log su kien tren chuoi (ch09 muc 9.5, T5.4)",
  # T2.C8: truong dau noi Kho bac phia san (de xuat theo gia lap infra/mocks/treasury, cho CC-15)
- "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "previous_certificates":"truong cua gia lap infra/mocks/ilis, khong phai cot (ch05 muc 5.2, T4.C1)", "replaced_by_certificate_no":"truong IlisCertificate (.proto) va payload ilis.parcel_snapshot_synced, khong phai cot (ch05 muc 5.2, T4.C1)",
+ "draft_create":"hau to ma thao tac audit template.draft_create (ch09 muc 9.5, T4.C1)", "draft_update":"hau to ma thao tac audit template.draft_update (ch09 muc 9.5, T4.C1)",
+ "owner_ref_masked":"truong payload su kien ilis.parcel_snapshot_synced (contracts/events), khong phai cot; mau che o ch09 muc 9.4 (T4.C0)", "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "beneficiary_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "client_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "expected_amount_vnd":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "request_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "value_date":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
@@ -183,6 +206,7 @@ ALLOW = {
  # ten bang / cot khac
  "admin_unit_provisional":"co danh dau tam thoi o tang ung dung",
  "connector_unavailable":"ma ly do tra cuu thu cong",
+ "filed_after_deadline":"truong suy ra cua Complaint (contracts/openapi, QT-K2, T4.C2), khong phai cot", "return_url":"truong than POST /payment-orders/{id}/transactions (contracts/openapi, QT-F28, T4.C2), khong phai cot", "code_verifier":"tham so PKCE cua OAuth 2.0 (RFC 7636), giu o identity-service theo state, khong phai cot",
  "transaction_lock":"da sua; con lai la ten khai niem",
  "officer_ip_allowlist":"khoa system_setting",
  "block_submit_when_article55_failed":"khoa system_setting",
@@ -224,6 +248,11 @@ ALLOW = {
  "signer_mismatch":"ma failure_reason cua VerifySignature (ch04 muc 3.6), khong phai cot",
  "signer_identity_unverifiable":"ma failure_reason cua VerifySignature (ch04 muc 3.6, T2.C12), khong phai cot",
  "when_present":"gia tri tham so Signatures:CitizenCertificateIdentity (ch04 QT-SIG6), khong phai enum",
+ "platform_name":"bien mau thong bao do notification-service dien tu cau hinh (docs/10 muc 10.8.5, T4.C4), khong phai cot",
+ "platform_short_name":"bien mau thong bao (docs/10 muc 10.8.5, T4.C4), khong phai cot",
+ "registry_office_name":"bien mau thong bao (docs/10 muc 10.8.5, T4.C4), khong phai cot",
+ "support_hotline":"bien mau thong bao (docs/10 muc 10.8.5, T4.C4), khong phai cot",
+ "go_package_prefix":"khoa cau hinh buf.gen.go.yaml (contracts/proto, T0.5-GO-MODULE), khong phai cot",
  "serial_number":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
  "not_before":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
  "not_after":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",

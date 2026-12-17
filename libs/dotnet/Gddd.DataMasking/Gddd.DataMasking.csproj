@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mẫu che dữ liệu dùng chung (docs/09 mục 9.4 "Hàm che dùng chung", task T4.15). -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.DataMasking</RootNamespace>
+  </PropertyGroup>
+</Project>

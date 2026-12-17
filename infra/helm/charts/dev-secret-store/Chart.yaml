@@ -1,0 +1,6 @@
+apiVersion: v2
+name: dev-secret-store
+description: Kho bí mật giả của môi trường dev (External Secrets fake provider), chỉ chứa giá trị mẫu tiền tố dev-. Cấm ngoài dev.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

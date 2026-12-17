@@ -1,0 +1,4 @@
+kafka:
+  # Một broker ở dev (dev-backing). CẦN CHỐT: EV-02.
+  partitions: "1"
+  replicationFactor: "1"

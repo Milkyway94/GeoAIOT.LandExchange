@@ -1,0 +1,80 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Bản đồ chuyển đổi địa chỉ hành chính
+
+Tra địa chỉ ghi trên Giấy chứng nhận cấp trước 01/7/2025 ra phường, xã hiện hành. Ánh xạ đọc theo ngày cấp giấy.
+
+Lịch sử phiên bản danh mục
+BẢN GHI ĐỊA CHỈ CŨ
+7
+Địa chỉ ghi trên GCN cấp trước 01/7/2025
+ĐÃ KHỚP TỰ ĐỘNG
+0
+CẦN CÁN BỘ XỬ LÝ
+0
+ĐƠN VỊ CŨ TÁCH NHIỀU NƠI
+0
+Phải xác định theo tờ bản đồ và số thửa
+Bảng ánh xạ đơn vị hành chính
+Mọi địa bàn hợp nhất
+TP Cần Thơ (cũ)
+Tỉnh Hậu Giang (cũ)
+Tỉnh Sóc Trăng (cũ)
+Mọi trạng thái
+Tự động — khớp mã
+Tự động — khớp tên
+Chờ cán bộ xử lý
+
+Không có bản ánh xạ nào khớp bộ lọc
+
+Đổi địa bàn hoặc trạng thái đối chiếu.
+
+Ca ánh xạ một–nhiều
+0 đơn vị cũ
+
+Không còn ca một–nhiều nào chờ xử lý.
+
+Địa bàn hợp nhất từ 01/7/2025
+TP Cần Thơ (cũ)
+0 đơn vị cấp xã cũ
+Tỉnh Hậu Giang (cũ)
+0 đơn vị cấp xã cũ
+Tỉnh Sóc Trăng (cũ)
+0 đơn vị cấp xã cũ
+Căn cứ áp dụng
+
+Phiên bản danh mục đang áp dụng
+
+NQ 1668/NQ-UBTVQH15 · hiệu lực 01/7/2025
+
+Phường
+1
+Xã
+1
+Đơn vị cấp xã cũ
+0
+Không sửa bản ghi đơn vị hành chính. Mỗi bản ghi có hiệu lực từ và hiệu lực đến; đơn vị cũ được giữ lại để tra cứu.
+Giấy chứng nhận đã cấp giữ nguyên văn địa chỉ gốc. Sàn chỉ gắn thêm ánh xạ sang đơn vị hiện hành.
+Mọi thao tác gán và xác nhận ánh xạ đều vào nhật ký kiểm toán kèm cán bộ thực hiện.
+Khi tra cứu, hệ thống đọc ánh xạ theo ngày cấp Giấy chứng nhận, không theo ngày tra cứu.
+Tra địa chỉ cũ
+Địa chỉ hoặc tên đơn vị cũ trên giấy tờ
+Ngày cấp Giấy chứng nhận
+Tra cứu
+Trỏ sang màn khác
+Tích hợp hệ thống — hàng đợi lỗi đồng bộ →
+Chất lượng dữ liệu địa chính →

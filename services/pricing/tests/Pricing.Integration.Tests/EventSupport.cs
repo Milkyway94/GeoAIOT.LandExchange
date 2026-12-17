@@ -15,7 +15,7 @@ internal static class KafkaReader
             BootstrapServers = bootstrap,
             GroupId = "kiem-thu-" + Guid.NewGuid().ToString("N"),
             AutoOffsetReset = AutoOffsetReset.Earliest,
-            AllowAutoCreateTopics = true,
+            AllowAutoCreateTopics = false,
         }).Build();
         consumer.Subscribe(topic);
         var result = new List<byte[]>();
@@ -23,7 +23,18 @@ internal static class KafkaReader
         await Task.Yield();
         while (result.Count < expected && DateTime.UtcNow < deadline)
         {
-            var message = consumer.Consume(TimeSpan.FromSeconds(1));
+            ConsumeResult<string, byte[]>? message;
+            try
+            {
+                message = consumer.Consume(TimeSpan.FromSeconds(1));
+            }
+            catch (ConsumeException e) when (e.Error.Code == ErrorCode.UnknownTopicOrPart)
+            {
+                // metadata của consumer chưa thấy topic: đợi tiếp tới hết hạn, không bỏ qua lỗi khác
+                await Task.Delay(TimeSpan.FromMilliseconds(250));
+                continue;
+            }
+
             if (message?.Message?.Value is { } value)
             {
                 result.Add(value);

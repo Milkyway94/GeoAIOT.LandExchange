@@ -32,6 +32,7 @@ func TestKafkaIngestToAnchorConfirmed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	since := time.Now()
 	ev := event("kafka", "case_decision", "case_step_change", "batch")
 	for range 2 {
 		if err := producer.Publish(ctx, ev.AggregateID, ev); err != nil {
@@ -39,9 +40,11 @@ func TestKafkaIngestToAnchorConfirmed(t *testing.T) {
 		}
 	}
 
-	service := "blockchain-service-itest-" + kafka.NewEventID()[:8]
+	// Nhóm tiêu thụ riêng (đủ UUID, không cắt 8 ký tự đầu trùng nhau trong 65,5 giây), chỉ đọc bản ghi phát từ lúc
+	// phép thử bắt đầu (G-09, task T4.29).
+	service := "blockchain-service-itest-" + kafka.NewEventID()
 	cc, err := kgo.NewClient(append(kafka.ConsumerOptions(brokers, service, ingest.Topic),
-		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()), kgo.AllowAutoTopicCreation())...)
+		kgo.ConsumeResetOffset(kgo.NewOffset().AfterMilli(since.UnixMilli())), kgo.AllowAutoTopicCreation())...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -104,10 +104,10 @@ const (
 	CrossMismatched    CrossCheck = "mismatched"
 )
 
-// RecordType là enum ledger_record_type: danh sách đóng chín loại bản ghi bắt buộc ghi mốc.
+// RecordType là enum ledger_record_type: danh sách đóng mười ba loại bản ghi bắt buộc ghi mốc (blockchain V008).
 type RecordType string
 
-// Chín loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6).
+// Mười ba loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6, docs/04 QT-LG4b).
 const (
 	RecordCaseApproval           RecordType = "case_approval"
 	RecordCaseRejection          RecordType = "case_rejection"
@@ -118,12 +118,27 @@ const (
 	RecordSyncErrorResolution    RecordType = "sync_error_resolution"
 	RecordRetentionDestruction   RecordType = "retention_destruction"
 	RecordPeriodicReportFinalize RecordType = "periodic_report_finalize"
+	// RecordPrivacyRequestDecision: quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (QT-PR12;
+	// db/blockchain V006, task T4.C0, đề xuất của tài liệu).
+	RecordPrivacyRequestDecision RecordType = "privacy_request_decision"
+	// RecordRetentionLegalHold: quyết định đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ (QT-RT9;
+	// db/blockchain V007, task T4.C1, đề xuất của tài liệu). Ghi theo lô.
+	RecordRetentionLegalHold RecordType = "retention_legal_hold"
+	// RecordSettingChange: thay đổi cấu hình có hiệu lực, phê duyệt hoặc từ chối đề nghị thay đổi cấu hình
+	// (system_setting_history change_kind applied, approved, rejected; QT-S9; db/blockchain V008, task T4.C2, đề
+	// xuất của tài liệu, CẦN CHỐT: CC-233). Ghi theo lô.
+	RecordSettingChange RecordType = "setting_change"
+	// RecordComplaintResponse: văn bản trả lời cuối cùng của phản ánh, khiếu nại, tố cáo (complaint_response
+	// is_final = true; QT-K8; db/blockchain V008, task T4.C2, đề xuất, CẦN CHỐT: CC-233). Ghi theo lô; chỉ mã băm,
+	// không có danh tính người tố cáo.
+	RecordComplaintResponse RecordType = "complaint_response"
 )
 
-// RecordTypes là đúng chín giá trị của ledger_record_type, theo thứ tự trong lược đồ.
+// RecordTypes là đúng mười ba giá trị của ledger_record_type, theo thứ tự trong lược đồ.
 var RecordTypes = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordCaseStepChange,
 	RecordLegalDataChange, RecordRestrictionAdd, RecordRestrictionRemove, RecordSyncErrorResolution,
-	RecordRetentionDestruction, RecordPeriodicReportFinalize}
+	RecordRetentionDestruction, RecordPeriodicReportFinalize, RecordPrivacyRequestDecision, RecordRetentionLegalHold,
+	RecordSettingChange, RecordComplaintResponse}
 
 // ParseRecordType kiểm giá trị ledger_record_type.
 func ParseRecordType(s string) (RecordType, error) {
@@ -134,10 +149,12 @@ func ParseRecordType(s string) (RecordType, error) {
 	return t, nil
 }
 
-// MandatoryImmediate là bốn loại bản ghi luôn ghi mốc tức thời: đúng tập tối thiểu của khoá
+// MandatoryImmediate là năm loại bản ghi luôn ghi mốc tức thời: đúng tập tối thiểu của khoá
 // anchor_immediate mà trigger guard_system_setting giữ (db/transaction, docs/03 mục 10.6, docs/09
 // QT-R5; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Danh sách chỉ được thêm, không được bớt.
-var MandatoryImmediate = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordLegalDataChange, RecordRestrictionAdd}
+// privacy_request_decision vào tập ở task T4.C1 (db/transaction V011, docs/09 mục 9.6).
+var MandatoryImmediate = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordLegalDataChange, RecordRestrictionAdd,
+	RecordPrivacyRequestDecision}
 
 // Layer là một lớp được ghi trong mỗi lô, kèm vai trò của nó ở pha hiện tại.
 type Layer struct {

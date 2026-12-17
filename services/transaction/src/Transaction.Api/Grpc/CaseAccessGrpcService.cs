@@ -50,6 +50,7 @@ public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService
             response.CreatedByCitizenId = creator.ToString("D");
         }
 
+        await FillRetentionStartsAsync(c.Id, c.State, response, context.CancellationToken);
         foreach (var p in parties)
         {
             var item = new CasePartyRef
@@ -77,6 +78,38 @@ public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService
         }
 
         return response;
+    }
+
+    /// <summary>Hành động là quyết định hành chính về nội dung hồ sơ (return không tính, QT-RT8).</summary>
+    public static readonly string[] DecisionActions = ["approve", "reject", "leader_approve"];
+
+    /// <summary>
+    /// completed_at và decision_issued_at (task T4.C1, docs/04 QT-RT8) lấy từ case_state_history, không từ thời điểm gọi.
+    /// completed_at: occurred_at của dòng vào completed, chỉ khi hồ sơ đang ở completed. decision_issued_at: occurred_at của
+    /// dòng gần nhất có action_code approve hoặc reject; tính cả leader_approve (duyệt cấp hai là quyết định cuối cùng, dòng
+    /// approve trước đó chỉ chuyển pending_leader_approval). CẦN CHỐT: T4.5-DECISION-LEADER-APPROVE — chú thích proto chỉ
+    /// nêu approve, reject.
+    /// </summary>
+    private async Task FillRetentionStartsAsync(Guid caseId, Domain.CaseState state, GetCaseAccessContextResponse response, CancellationToken cancellationToken)
+    {
+        if (state == Domain.CaseState.Completed)
+        {
+            var completed = await db.History.AsNoTracking()
+                .Where(h => h.CaseId == caseId && h.ToState == Domain.CaseState.Completed)
+                .OrderByDescending(h => h.Seq).Select(h => (DateTimeOffset?)h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+            if (completed is { } at)
+            {
+                response.CompletedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(at);
+            }
+        }
+
+        var decided = await db.History.AsNoTracking()
+            .Where(h => h.CaseId == caseId && DecisionActions.Contains(h.ActionCode))
+            .OrderByDescending(h => h.Seq).Select(h => (DateTimeOffset?)h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+        if (decided is { } decidedAt)
+        {
+            response.DecisionIssuedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(decidedAt);
+        }
     }
 
     /// <inheritdoc />

@@ -3,9 +3,12 @@ using Gddd.DataScope;
 using Gddd.Document.Application;
 using Gddd.Document.Application.Commands;
 using Gddd.Document.Application.Queries;
+using Gddd.Document.Application.Retention;
 using Gddd.Document.Application.Signing;
+using Gddd.Document.Application.Templates;
 using Gddd.Document.Infrastructure.Grpc;
 using Gddd.Document.Infrastructure.Persistence;
+using Gddd.Document.Infrastructure.Retention;
 using Gddd.Document.Infrastructure.Signatures;
 using Gddd.Document.Infrastructure.Storage;
 using Gddd.Outbox;
@@ -60,6 +63,17 @@ public static class DependencyInjection
         services.AddScoped<VerifyOfficerSignatureHandler>();
         services.AddScoped<GetDownloadUrlHandler>();
         services.AddScoped<DocumentQueries>();
+
+        // Thời hạn lưu trữ, cờ giữ lại và biểu mẫu (task T4.3, T4.13). Loại giấy tờ áp dòng danh mục nào là
+        // document_type.retention_policy_code (QT-RT5a); số tháng là dữ liệu nhập qua API (CẦN CHỐT: QT-RT6).
+        services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.SectionName));
+        services.AddScoped<IRetentionStore, RetentionStore>();
+        services.AddScoped<RetentionCommands>();
+        services.AddScoped<LegalHoldCommands>();
+        services.AddSingleton<RetentionWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<RetentionWorker>());
+        services.AddScoped<ITemplateStore, TemplateStore>();
+        services.AddScoped<TemplateCommands>();
         // CẦN CHỐT: T2.7-SCAN-STORAGE (CC-163) — giới hạn kích thước tệp nhận qua gRPC.
         services.AddSingleton(configuration.GetSection(InternalFileLimits.SectionName).Get<InternalFileLimits>() ?? new InternalFileLimits());
 

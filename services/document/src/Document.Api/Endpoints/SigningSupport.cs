@@ -77,6 +77,31 @@ internal sealed class IdempotencyGuard(IDistributedCache cache, TimeProvider tim
             ["data"] = responseJson,
         });
 
+    /// <summary>
+    /// Chạy <paramref name="work"/> một lần cho mỗi (người gọi, khoá): phát lại phản hồi đã lưu, lỗi thì bỏ dấu đang xử
+    /// lý để client thử lại với cùng khoá.
+    /// </summary>
+    public async Task<IResult> RunAsync(HttpContext http, string scope, string key, byte[] body, int statusCode, Func<Task<string>> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        if (await BeginAsync(http, scope, key, body).ConfigureAwait(false) is { } replay)
+        {
+            return replay;
+        }
+
+        try
+        {
+            var json = await work().ConfigureAwait(false);
+            await CompleteAsync(http, scope, key, body, json).ConfigureAwait(false);
+            return Results.Content(json, "application/json; charset=utf-8", statusCode: statusCode);
+        }
+        catch
+        {
+            await AbortAsync(scope, key).ConfigureAwait(false);
+            throw;
+        }
+    }
+
     /// <summary>Bỏ dấu đang xử lý khi lần xử lý lỗi (client thử lại được với cùng khoá).</summary>
     public Task AbortAsync(string scope, string key) => cache.RemoveAsync(CacheKey(scope, key), CancellationToken.None);
 

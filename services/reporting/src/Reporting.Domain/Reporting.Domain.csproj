@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Quy tắc nghiệp vụ của reporting-service: kết xuất có phê duyệt, kỳ báo cáo định kỳ, ngưỡng chất lượng dữ liệu. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Reporting.Domain</RootNamespace>
+    <AssemblyName>Gddd.Reporting.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reporting.Unit.Tests" />
+  </ItemGroup>
+</Project>

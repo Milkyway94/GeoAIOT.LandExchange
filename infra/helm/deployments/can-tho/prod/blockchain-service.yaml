@@ -1,0 +1,18 @@
+ledger:
+  primaryNetwork: local_hash_chain
+  # Lớp 2 Besu bật theo lộ trình docs/11 mục 11.4a (pha 2): đổi thành besu và khai besu.*, khoá ký trong kho bí mật.
+  secondaryNetwork: none
+  # CẦN CHỐT: T2.3-CHAIN-VERIFY-INTERVAL — đang dùng giá trị máy phát triển.
+  chainVerifyInterval: 1h
+verify:
+  # CẦN CHỐT: T2.3-VC1-FLOOR, T2.3-VC5-DELAY — đang dùng giá trị máy phát triển.
+  responseFloor: 200ms
+  scanDelayStep: 500ms
+  scanDelayMax: 10s
+tsa:
+  # CẦN CHỐT: nhà cung cấp TSA thật (docs/05 mục 5.17).
+  url: https://tsa.can-chot.invalid/tsa
+trustBundle:
+  # Chứng thư gốc TSA thật do bên vận hành cấp (tệp tsa-root.pem).
+  mode: configMap
+  configMapName: gddd-trust-bundle

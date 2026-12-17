@@ -87,6 +87,19 @@ ADDED_AFTER_T07 = (
     "/admin/cases/{id}/complete-registration",  # T3.C1: buoc 7 (de xuat, QT-F15)
     "/admin/escrow/{id}/dispute",  # T3.C1: ghi nhan mo tranh chap tien coc (de xuat, QT-F16, BR-044)
     "/admin/escrow/{id}/dispute/close",  # T3.C1: ghi nhan can cu dong tranh chap (de xuat, QT-F17, BR-045)
+    "/admin/retention-policies/{code}/history",  # T4.C1: lich su phien ban danh muc thoi han (de xuat, QT-RT5)
+    "/admin/retention-legal-holds",  # T4.C1: co giu lai vi ly do phap ly muc ho so (de xuat, QT-RT9)
+    "/admin/retention-legal-holds/{id}/release",  # T4.C1
+    "/admin/document-templates",  # T4.C1: bieu mau hanh chinh o document-service (de xuat, CC-152, QT-TP9)
+    "/admin/document-templates/{code}",  # T4.C1
+    "/admin/document-templates/{code}/drafts",  # T4.C1
+    "/admin/document-templates/{code}/drafts/{draft_id}",  # T4.C1
+    "/admin/document-templates/{code}/drafts/{draft_id}/preview",  # T4.C1
+    "/admin/document-templates/{code}/drafts/{draft_id}/publish",  # T4.C1
+    "/admin/document-templates/{code}/versions/{version_no}/withdraw",  # T4.C1
+    "/admin/settings/{key}/approve",  # T4.C2: phe duyet de nghi thay doi cau hinh (de xuat, QT-S6)
+    "/admin/settings/{key}/reject",  # T4.C2
+    "/admin/periodic-reports/{id}/adjustments",  # T4.C2 phan D: ban dieu chinh ky da chot (de xuat, QT-PP9)
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")

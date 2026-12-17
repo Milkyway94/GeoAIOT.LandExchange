@@ -1,0 +1,25 @@
+# Ứng dụng gốc (app-of-apps, task T4.8): bên vận hành áp tay một lần vào ArgoCD của cụm quản lý
+#   kubectl apply -n argocd -f infra/argocd/root.yaml
+# rồi ArgoCD tự đồng bộ thư mục infra/argocd/bootstrap (AppProject, ba ApplicationSet theo môi trường, operator tầng dữ liệu).
+# CẦN CHỐT: T4.8-GIT-REPO — địa chỉ kho mã nguồn; T4.8-ARGOCD — ArgoCD dùng chung hay mỗi bản triển khai một ArgoCD
+# (NB-09: hai bản triển khai không nhìn thấy dữ liệu của nhau).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gddd-root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://git.can-chot.invalid/gddd/landexchange.git
+    targetRevision: main
+    path: infra/argocd/bootstrap
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true

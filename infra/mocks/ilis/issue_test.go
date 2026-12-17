@@ -165,7 +165,7 @@ func TestIssueCertificateValidation(t *testing.T) {
 	}
 	// Webhook không cấu hình: vẫn cấp, báo disabled; chủ sử dụng mới thay chủ cũ.
 	resp, b := do(t, ts, "POST", "/mock/certificates", nil, `{"ilis_parcel_id":"ILIS-GL-DEV-000002","issued_date":"2026-12-14",`+
-		`"land_users":[{"owner_kind":"citizen","full_name":"Trần Thị B (giả lập)","national_id":"999000000002","national_id_masked":"999******002","is_primary":true}]}`)
+		`"land_users":[{"owner_kind":"citizen","full_name":"Trần Thị B (giả lập)","national_id":"999000000002","national_id_masked":"9990•••••002","is_primary":true}]}`)
 	if resp.StatusCode != 201 || decodeIssue(t, b).Data.Webhook != "disabled" {
 		t.Fatalf("cấp không webhook: %d %s", resp.StatusCode, b)
 	}

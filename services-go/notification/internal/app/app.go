@@ -180,7 +180,7 @@ func (a *App) openRabbit() (*rabbitmq.Publisher, error) {
 
 func (a *App) wireDispatch(dd dedup.Store) error {
 	cfg := a.cfg
-	d := &dispatch.Dispatcher{Templates: a.store, Store: a.store, Logger: a.logger, Senders: map[string]channel.Sender{
+	d := &dispatch.Dispatcher{Templates: a.store, Store: a.store, Logger: a.logger, Deployment: cfg.Deployment(), Senders: map[string]channel.Sender{
 		"zalo": channel.NewZalo(channel.ZaloConfig{BaseURL: cfg.Zalo.BaseURL, AccessToken: cfg.Zalo.AccessToken, Timeout: cfg.Zalo.Timeout}),
 		"sms": channel.NewSMS(channel.SMSConfig{BaseURL: cfg.SMS.BaseURL, Token: cfg.SMS.Token, Brandname: cfg.SMS.Brandname,
 			Timeout: cfg.SMS.Timeout}),
@@ -230,7 +230,7 @@ func (a *App) wireEvents(dd dedup.Store, pub *rabbitmq.Publisher) error {
 	a.relay = &outbox.Relay{Store: a.store, Publisher: prod, Interval: a.cfg.OutboxInterval, BatchSize: a.cfg.OutboxBatch,
 		Logger: a.logger}
 	h := &events.Handler{Cases: events.NewGRPCCases(a.txConn), Contacts: a.identity, Names: a.identity,
-		Templates: a.store, Publisher: pub, Logger: a.logger}
+		Officers: a.identity, Templates: a.store, Publisher: pub, Logger: a.logger}
 	a.events, err = kafka.NewConsumer(a.kafka, kafka.ConsumerConfig{Service: a.cfg.ServiceName, Handler: h.Handle,
 		Dedup: dd, Logger: a.logger})
 	return err
@@ -247,8 +247,8 @@ func (a *App) wireHTTP(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, Citizen: cit, Officer: off, Directory: a.identity,
-		Names: a.identity, Ready: a.ready, Logger: a.logger}
+	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, News: a.store, Citizen: cit, Officer: off, Directory: a.identity,
+		Names: a.identity, Ready: a.ready, Deployment: a.cfg.Deployment(), Logger: a.logger}
 	a.http = &http.Server{Handler: otel.HTTPMiddleware(a.logger, "notification-service", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 	a.listener, err = net.Listen("tcp", a.cfg.HTTPAddr)
@@ -325,6 +325,7 @@ func SeedTemplates(ctx context.Context, cfg config.Config, draftedBy string, log
 			return err
 		}
 		logger.InfoContext(ctx, "nạp mẫu thông báo", slog.String("code", res.Code), slog.Bool("header_added", res.HeaderAdded),
+			slog.Bool("topic_replaced", res.TopicReplaced),
 			slog.String("draft_id", res.DraftID), slog.String("skipped", res.SkippedCause))
 	}
 	return nil

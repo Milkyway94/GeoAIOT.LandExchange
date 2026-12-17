@@ -66,11 +66,11 @@ func TestPickVersioning(t *testing.T) {
 
 func TestRenderByChannelAndVariables(t *testing.T) {
 	v := ver(1, StatusPublished, t0, "Bản 1: {{case_code}}")
-	got, err := v.Render("in_app", map[string]string{"case_code": "HS-2026-000123"})
+	got, err := v.Render("in_app", map[string]string{"case_code": "HS-2026-000123"}, Deployment{})
 	if err != nil || got.Body != "Bản 1: HS-2026-000123" || got.Title != "Hồ sơ HS-2026-000123" {
 		t.Fatalf("in_app: %+v %v", got, err)
 	}
-	got, _ = v.Render("sms", map[string]string{"case_code": "HS-1"})
+	got, _ = v.Render("sms", map[string]string{"case_code": "HS-1"}, Deployment{})
 	if got.Body != "HS HS-1" {
 		t.Fatalf("sms phải dùng short_body: %q", got.Body)
 	}
@@ -99,7 +99,7 @@ func TestRenderByChannelAndVariables(t *testing.T) {
 	}
 	for _, tc := range bad {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := tc.v.Render(tc.ch, tc.vars); !errors.Is(err, tc.err) {
+			if _, err := tc.v.Render(tc.ch, tc.vars, Deployment{}); !errors.Is(err, tc.err) {
 				t.Fatalf("muốn %v, được %v", tc.err, err)
 			}
 		})
@@ -148,7 +148,7 @@ func TestSeeds(t *testing.T) {
 			t.Fatalf("mẫu khởi tạo chỉ là bản nháp v1: %+v", s.Version())
 		}
 	}
-	if strings.Join(codes, ",") != "case_party_linked,case_rejected,case_state_changed,officer_session_revoked,supplement_requested" {
+	if strings.Join(codes, ",") != "case_party_linked,case_rejected,case_state_changed,officer_session_revoked,periodic_report_overdue,privacy_request_due_soon,privacy_request_overdue,supplement_requested" {
 		t.Fatalf("danh sách mẫu khởi tạo: %v", codes)
 	}
 	bad := seeds[0]
@@ -193,17 +193,17 @@ func TestPreviewChannel(t *testing.T) {
 	v := Version{Code: "m", Placeholders: []string{"case_code", "deadline"}, Title: "HS {{case_code}}",
 		Body: "Đầy đủ {{case_code}} {{deadline}}", ShortBody: "Ngắn {{case_code}}"}
 	vars := map[string]string{"case_code": "HS-1", "deadline": "01/01/2027", "thua": "bỏ qua"}
-	if title, body, missing := v.PreviewChannel("in_app", vars); title != "HS HS-1" || body != "Đầy đủ HS-1 01/01/2027" || len(missing) != 0 || missing == nil {
+	if title, body, missing := v.PreviewChannel("in_app", vars, Deployment{}); title != "HS HS-1" || body != "Đầy đủ HS-1 01/01/2027" || len(missing) != 0 || missing == nil {
 		t.Fatalf("in_app: %q %q %v", title, body, missing)
 	}
-	if _, body, _ := v.PreviewChannel("sms", vars); body != "Ngắn HS-1" {
+	if _, body, _ := v.PreviewChannel("sms", vars, Deployment{}); body != "Ngắn HS-1" {
 		t.Fatalf("sms dùng short_body: %q", body)
 	}
 	v.ShortBody = ""
-	if _, body, _ := v.PreviewChannel("zalo", vars); body != "Đầy đủ HS-1 01/01/2027" {
+	if _, body, _ := v.PreviewChannel("zalo", vars, Deployment{}); body != "Đầy đủ HS-1 01/01/2027" {
 		t.Fatalf("không có short_body thì dùng body: %q", body)
 	}
-	if _, _, missing := v.PreviewChannel("in_app", map[string]string{}); strings.Join(missing, ",") != "case_code,deadline" {
+	if _, _, missing := v.PreviewChannel("in_app", map[string]string{}, Deployment{}); strings.Join(missing, ",") != "case_code,deadline" {
 		t.Fatalf("thiếu: %v", missing)
 	}
 }

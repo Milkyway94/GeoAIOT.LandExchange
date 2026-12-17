@@ -1,0 +1,34 @@
+# Di chuyển lược đồ (task T4.8, T4.19). docs/02 mục 6.3: chạy ở bước riêng trước khi phát hành, không chạy khi service
+# khởi động; chạy bằng đúng ảnh dùng chung cho mọi bản triển khai (docs/02 mục 6.4 bước 4).
+# Ảnh gddd/db-migrate dựng từ infra/db-migrate/Dockerfile (T4.19): db/ cùng công cụ gddd-migrate.sh nạp theo
+# db/thu-tu-nap.txt, bảng theo dõi public.gddd_schema_migration (tên tệp + SHA-256), chạy lại chỉ nạp tệp mới, từ chối khi
+# tệp đã nạp bị đổi; nạp hàm MVT geo-tile; đặt mật khẩu svc_*, geo_tile_reader (băm SCRAM phía máy khách) từ secretEnv.
+# CẦN CHỐT: T4.8-MIGRATION-TOOL — công cụ tự viết là đề xuất của tài liệu (lý do ở infra/db-migrate/gddd-migrate.sh);
+# thay bằng Flyway/sqitch thì chỉ đổi ảnh, Job giữ nguyên.
+global: {}
+zone: data
+image:
+  repository: gddd/db-migrate
+  tag: ""
+  digest: ""
+# Nạp dữ liệu giả lập infra/compose/gia-lap (chỉ dev; guard từ chối ở staging, prod).
+seedDevData: false
+secretEnv:
+  - { name: PGUSER, key: admin-user }
+  - { name: PGPASSWORD, key: admin-password }
+  - { name: SVC_IDENTITY_PG_PASSWORD, key: svc-identity-password }
+  - { name: SVC_LAND_PARCEL_PG_PASSWORD, key: svc-land-parcel-password }
+  - { name: SVC_TRANSACTION_PG_PASSWORD, key: svc-transaction-password }
+  - { name: SVC_PRICING_PG_PASSWORD, key: svc-pricing-password }
+  - { name: SVC_BLOCKCHAIN_PG_PASSWORD, key: svc-blockchain-password }
+  - { name: SVC_NOTIFICATION_PG_PASSWORD, key: svc-notification-password }
+  - { name: SVC_REPORTING_PG_PASSWORD, key: svc-reporting-password }
+  - { name: SVC_DOCUMENT_PG_PASSWORD, key: svc-document-password }
+  - { name: SVC_INTEGRATION_GATEWAY_PG_PASSWORD, key: svc-integration-gateway-password }
+  - { name: GEO_TILE_PG_PASSWORD, key: geo-tile-password }
+env:
+  PGHOST: "{{ .Values.global.postgres.host }}"
+  PGPORT: "{{ .Values.global.postgres.port }}"
+  PGDATABASE: "{{ .Values.global.postgres.database }}"
+  PGSSLMODE: "{{ .Values.global.postgres.sslModeLibpq }}"
+  GDDD_SEED_DEV_DATA: "{{ .Values.seedDevData }}"

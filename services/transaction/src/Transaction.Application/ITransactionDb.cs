@@ -81,6 +81,15 @@ public interface ITransactionDb
     /// <summary>transaction.treasury_reconciliation.</summary>
     DbSet<TreasuryReconciliation> Reconciliations { get; }
 
+    /// <summary>transaction.complaint (task T4.5).</summary>
+    DbSet<Complaint> Complaints { get; }
+
+    /// <summary>transaction.complaint_response (task T4.5).</summary>
+    DbSet<ComplaintResponse> ComplaintResponses { get; }
+
+    /// <summary>transaction.system_setting_history (task T4.5, chỉ INSERT).</summary>
+    DbSet<SystemSettingHistory> SettingHistory { get; }
+
     /// <summary>Ngữ cảnh phạm vi hiện hành (bản ghi đối soát chưa gắn hồ sơ chỉ phạm vi toàn thành phố thấy).</summary>
     Gddd.DataScope.DataScopeContext DataScope { get; }
 
@@ -104,4 +113,16 @@ public interface ITransactionDb
     /// xung đột phiên bản sang CONFLICT_STALE_VERSION.
     /// </summary>
     Task SaveAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Khoá dòng hồ sơ (SELECT ... FOR UPDATE) trong giao dịch đang mở, để tuần tự hoá việc ghi lịch sử theo hồ sơ
+    /// (docs/03 mục 2.8). <see cref="SaveAsync"/> tự gọi khi có dòng case_state_history, case_assignment mới.
+    /// </summary>
+    Task LockCasesAsync(IEnumerable<Guid> caseIds, CancellationToken cancellationToken);
+
+    /// <summary>Khoá dòng system_setting theo key (SELECT ... FOR UPDATE) trong giao dịch đang mở (docs/03 mục 2.8).</summary>
+    Task LockSettingAsync(string key, CancellationToken cancellationToken);
+
+    /// <summary>Khoá dòng complaint theo id (SELECT ... FOR UPDATE) trong giao dịch đang mở (docs/03 mục 2.8).</summary>
+    Task LockComplaintAsync(Guid complaintId, CancellationToken cancellationToken);
 }

@@ -142,3 +142,12 @@ func TestParseLevel(t *testing.T) {
 		t.Fatal("New phải trả lỗi khi mức lạ")
 	}
 }
+
+func TestMaskNationalIDUsesSharedPattern(t *testing.T) {
+	if got := MaskNationalID("092012345417"); got != "0920•••••417" {
+		t.Fatalf("MaskNationalID = %q", got)
+	}
+	if got := MaskNationalID("1234567"); got != "•••••••" {
+		t.Fatalf("MaskNationalID 7 chữ số = %q", got)
+	}
+}

@@ -1,0 +1,147 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Biểu mẫu và mẫu thông báo
+
+Mã mẫu đang hiển thị là mã nội bộ của sàn, không phải số hiệu biểu mẫu do cơ quan ban hành.
+
+Thêm mẫu mới
+Danh mục biểu mẫu bắt buộc của Sở chưa được cung cấp.
+Tất cả mẫu
+Biểu mẫu hành chính
+Mẫu thông báo gửi công dân
+Bản nháp
+Đã ngừng áp dụng
+Biểu mẫu hành chính
+0 mẫu
+
+Nhóm mẫu này chưa có mẫu nào
+
+Mẫu được thêm khi Sở cung cấp danh mục.
+
+Số hiệu văn bản ban hành: chờ Sở cung cấp. Sàn không phải một bên trong hợp đồng; mẫu tham khảo chỉ để công dân tải về dùng, không bắt buộc và không được coi là văn bản do cơ quan ban hành.
+
+Mẫu thông báo gửi công dân
+8 mẫu
+Mẫu thông báo gửi công dân
+Tên mẫu và mã mẫu	Loại	Phiên bản	Hiệu lực từ	Người sửa cuối	Trạng thái	Thao tác
+
+Được gắn là một bên của hồ sơ
+case_party_linked
+	Trong ứng dụng	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Hồ sơ bị từ chối
+case_rejected
+	Trong ứng dụng · Zalo · Tin nhắn · Thư điện tử	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Hồ sơ chuyển trạng thái
+case_state_changed
+	Trong ứng dụng · Zalo · Tin nhắn · Thư điện tử	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Phiên làm việc bị buộc đăng xuất
+officer_session_revoked
+	Trong ứng dụng	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Kỳ báo cáo định kỳ quá hạn nộp
+periodic_report_overdue
+	Trong ứng dụng	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Nhắc hạn trả lời yêu cầu của chủ thể dữ liệu
+privacy_request_due_soon
+	Trong ứng dụng	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Yêu cầu của chủ thể dữ liệu quá hạn trả lời
+privacy_request_overdue
+	Trong ứng dụng	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+
+Yêu cầu bổ sung giấy tờ
+supplement_requested
+	Trong ứng dụng · Zalo · Tin nhắn · Thư điện tử	v1	17/12/2026	Lãnh đạo đơn vị GL 02 (giả lập)	
+Đang áp dụng
+	Xem
+Hiển thị 8 mẫu
+
+Mẫu từ chối hồ sơ và mẫu trả lại hồ sơ tách riêng: từ chối về nội dung thì công dân được khiếu nại, còn trả lại vì quá hạn bổ sung thì nộp hồ sơ mới.
+
+Danh mục lý do từ chối chuẩn và căn cứ đi kèm
+
+Chưa có Giấy chứng nhận quyền sử dụng đất
+
+Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023
+
+Đất đang có tranh chấp
+
+Khoản 2 Điều 55 Luật Kinh doanh bất động sản 2023
+
+Quyền sử dụng đất bị kê biên
+
+Khoản 3 Điều 55 Luật Kinh doanh bất động sản 2023
+
+Hết thời hạn sử dụng đất
+
+Khoản 4 Điều 55 Luật Kinh doanh bất động sản 2023
+
+Bị hạn chế quyền do quy hoạch
+
+Luật Đất đai 2024. Kiểm bổ sung thứ năm, không thuộc Điều 55 Luật Kinh doanh bất động sản 2023
+
+Người nộp không phải chủ sử dụng đất
+
+Luật Đất đai 2024
+
+Giấy tờ kèm theo không hợp lệ
+
+Luật Đất đai 2024; quy định về thủ tục hành chính lĩnh vực đất đai
+
+Khai giá không đúng quy định
+
+Luật Đất đai 2024; quy định về quản lý thuế
+
+Mẫu lưu theo phiên bản
+Sửa mẫu không ghi đè bản cũ. Hệ thống tạo phiên bản mới và đặt ngày hiệu lực.
+Mỗi văn bản đã gửi lưu mã mẫu và số phiên bản đã dùng, kèm toàn văn sau khi điền biến.
+Khi công dân khiếu nại, cán bộ mở đúng bản đã gửi, không phải bản mẫu hiện tại.
+Thao tác sửa mẫu vào nhật ký kiểm toán kèm nội dung trước và sau.
+Kênh gửi
+Trong ứng dụng
+8 mẫu
+Zalo
+3 mẫu
+Tin nhắn
+3 mẫu
+Thư điện tử
+3 mẫu
+
+Thông báo trong ứng dụng là kênh bắt buộc và luôn lưu. Tin nhắn và thư điện tử chỉ là kênh nhắc, không chứa nội dung giấy tờ và không chứa số định danh.
+
+Chưa có danh mục của Sở
+Chờ Sở
+
+Danh mục biểu mẫu hành chính bắt buộc kèm số hiệu văn bản ban hành chưa được cung cấp. Tên mẫu đang hiển thị theo nội dung nghiệp vụ; mã mẫu là mã nội bộ của sàn, không phải số hiệu biểu mẫu.

@@ -47,8 +47,10 @@ public static class DependencyInjection
         services.AddScoped<PublicQueries>();
         services.AddScoped<SignatureGate>();
         services.Configure<FinanceOptions>(configuration.GetSection(FinanceOptions.SectionName));
+        services.Configure<PaymentReturnOptions>(configuration.GetSection(PaymentReturnOptions.SectionName));
         // V3 L1 (task T3.14): cảnh báo thiếu tài khoản Kho bạc, thời hạn đơn trực tuyến ngay lúc khởi động.
         services.AddHostedService<FinanceConfigurationCheck>();
+        services.AddHostedService<CaseSettingsCheck>();
         services.AddScoped<FinanceRecorder>();
         services.AddScoped<FinanceQueries>();
         services.AddScoped<PaymentCommands>();
@@ -58,6 +60,8 @@ public static class DependencyInjection
         services.AddScoped<PartyLinker>();
         services.AddScoped<IntegrationResultCommands>();
         services.AddScoped<ISystemScope, SystemScope>();
+        services.AddScoped<SettingCommands>();
+        services.AddScoped<ComplaintCommands>();
         services.TryAddSingleton<INationalIdHasher, NationalIdHasher>();
 
         // Outbox: mọi sự kiện và bản ghi kiểm toán phát qua Gddd.Outbox; không có cờ tắt ghi mốc.
@@ -83,6 +87,8 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
         services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
+        // Trạng thái lớp sổ cái qua AnchorService.GetLedgerStatus (QT-AL8): không đọc được thì không cutover (QT-S2a).
+        services.TryAddScoped<ILedgerStatusSource, GrpcLedgerStatusSource>();
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
         services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
@@ -116,6 +122,9 @@ public static class DependencyInjection
         services.AddHostedService<CaseIntegrationConsumer>();
         services.AddHostedService<CaseTimersService>();
         services.AddHostedService<TreasuryReconcileScheduler>();
+        // Gửi lại SetParcelCaseHold một lần cho hồ sơ đang mở sau khi triển khai (task T4.5, QT-P7).
+        services.Configure<ParcelHoldResyncOptions>(configuration.GetSection(ParcelHoldResyncOptions.SectionName));
+        services.AddHostedService<ParcelHoldResyncService>();
 
         // Phân vùng tháng của listing_view: khi khởi động và mỗi ngày (docs/10 mục 10.6).
         services.Configure<PartitionOptions>(configuration.GetSection(PartitionOptions.SectionName));
@@ -154,6 +163,8 @@ public static class DependencyInjection
         o.MapEnum<ReconciliationStatus>("reconciliation_status", "transaction");
         o.MapEnum<InheritanceBasis>("inheritance_basis", "transaction");
         o.MapEnum<LeaseRentCycle>("lease_rent_cycle", "transaction");
+        o.MapEnum<ComplaintType>("complaint_type", "transaction");
+        o.MapEnum<ComplaintStatus>("complaint_status", "transaction");
     }
 
     private static Uri Require(Uri? value, string name) =>

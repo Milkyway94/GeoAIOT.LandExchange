@@ -100,3 +100,35 @@ reporting/migrations/V004__export_integration_reconciliation.sql
 transaction/migrations/V009__party_unique_fee_roles.sql
 # T3.C3 (hợp đồng sau đợt 3c; đề xuất của tài liệu): Giấy chứng nhận hiện có lúc lập hồ sơ (QT-F15a same_as_current).
 shared/migrations/V005__case_current_certificate.sql
+# T4.C0 (mở Mốc 4, hợp đồng treo sau V3; đề xuất của tài liệu): bản chiếu hồ sơ đang mở của thửa, nguồn
+# MyParcel.open_case (docs/04 QT-P7), ghi qua SetParcelCaseHold.
+land_parcel/migrations/V014__parcel_open_case.sql
+# T4.C0 (gom "Cần sửa hợp đồng" của T4.2; đề xuất của tài liệu): ledger_record_type thêm privacy_request_decision,
+# anchor_immediate thêm loại đó (chưa vào tập tối thiểu).
+blockchain/migrations/V006__privacy_request_decision.sql
+transaction/migrations/V010__anchor_immediate_privacy.sql
+# T4.C1 (hợp đồng sau T4.3 document-service; đề xuất của tài liệu): nối loại giấy tờ với danh mục thời hạn,
+# lịch sử phiên bản danh mục, cờ giữ lại vì lý do pháp lý mức hồ sơ, dấu đã tiêu huỷ trên giấy tờ, chính sách
+# hàng cho retention_due_item và retention_legal_hold; ledger_record_type thêm retention_legal_hold.
+blockchain/migrations/V007__retention_legal_hold.sql
+document/migrations/V007__retention_hold_history.sql
+# T4.C1 bổ sung (từ báo cáo T4.9): privacy_request_decision vào tập bắt buộc ghi mốc tức thời của anchor_immediate.
+transaction/migrations/V011__anchor_immediate_privacy_mandatory.sql
+# T4.C2 (hợp đồng sau T4.5 transaction-service; đề xuất của tài liệu): ledger_record_type thêm setting_change,
+# complaint_response; system_setting_history phân loại applied/proposed/approved/rejected (phê duyệt cấu hình);
+# business_code_sequence thêm loại complaint.
+blockchain/migrations/V008__setting_complaint_ledger.sql
+transaction/migrations/V012__setting_approval_complaint_code.sql
+# T4.C2 phần D (gom báo cáo T4.1 reporting; đề xuất): publication CDC thêm identity.registry_branch và
+# land_parcel.sync_error_queue (danh sách cột không có dữ liệu cá nhân). Chạy bằng siêu người dùng.
+common/migrations/V007__cdc_branch_sync_error.sql
+# T4.C2 phần E (từ báo cáo T4.11; đề xuất): chủ đề thông báo privacy_request, periodic_report cho cán bộ.
+notification/migrations/V005__officer_deadline_topics.sql
+notification/migrations/V006__news_version_pin.sql
+# T4.C3 (trước V4; đề xuất của tài liệu): đặt bộ đếm business_code_sequence('complaint') theo số lớn nhất đã cấp
+# trong từng năm (từ báo cáo T4.16); news_article.is_pinned buộc bằng ghim của phiên bản đang phát hành (QT-NW13).
+transaction/migrations/V013__complaint_code_counter_seed.sql
+notification/migrations/V007__news_pin_follows_version.sql
+# T4.C4 (sau V4 lần 1; đề xuất của tài liệu): cột seq (identity) làm khoá thứ tự ghi cho case_state_history,
+# system_setting_history, case_assignment, complaint_response (docs/03 mục 2.8).
+transaction/migrations/V014__history_write_seq.sql

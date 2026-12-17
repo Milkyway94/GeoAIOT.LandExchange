@@ -43,7 +43,8 @@ public sealed class PaymentCommands(
     CaseStore store,
     CaseWorkflow workflow,
     IPaymentGateway gateway,
-    IOptions<FinanceOptions> finance)
+    IOptions<FinanceOptions> finance,
+    IOptions<PaymentReturnOptions> returnOptions)
 {
     /// <summary>Kênh nộp hợp lệ (chk_txn_channel).</summary>
     public static readonly string[] Channels = ["atm_card", "internet_banking", "qr_code", "e_wallet", "bank_counter", "treasury_counter"];
@@ -91,6 +92,7 @@ public sealed class PaymentCommands(
         }
 
         var account = RequireAccount(finance.Value.RevenueAccount, "revenue_account");
+        RequireSetting(finance.Value.TreasuryName, "treasury_name");
         RequireOnlineLifetime(input.Method);
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
         var order = await NewOrderAsync(c, payer, items.Sum(f => f.AmountVnd), input.Method, account, input.IdempotencyKey, cancellationToken);
@@ -121,13 +123,18 @@ public sealed class PaymentCommands(
             throw new InvalidOperationException("Cấp mã đơn nộp phải nằm trong giao dịch tạo đơn (business_code_sequence).");
         }
 
+        var treasuryName = RequireSetting(finance.Value.TreasuryName, "treasury_name");
         var lifetime = RequireOnlineLifetime(method);
         var year = Gddd.Time.VietnamTime.ToDisplay(workflow.Now()).Year;
         var sequence = await db.NextBusinessCodeAsync(PaymentCodes.OrderCodeKind, year, cancellationToken);
-        var now = workflow.Now();
+        // Task T4.24: đơn nộp đặt cọc đang mở "mới nhất" của hồ sơ chọn theo created_at, nên created_at tăng ngặt theo hồ sơ.
+        var lastOrder = WriteOrderClock.Max(
+            await db.PaymentOrders.IgnoreQueryFilters().Where(o => o.CaseId == c.Id).MaxAsync(o => (DateTimeOffset?)o.CreatedAt, cancellationToken),
+            WriteOrderClock.Max(db.PaymentOrders.Local.Where(o => o.CaseId == c.Id).Select(o => (DateTimeOffset?)o.CreatedAt)));
+        var now = WriteOrderClock.Next(workflow.Now(), lastOrder);
         var order = new PaymentOrder
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(now),
             OrderCode = PaymentCodes.OrderCode(year, sequence),
             CaseId = c.Id,
             PayerPartyId = payer.Id,
@@ -136,7 +143,7 @@ public sealed class PaymentCommands(
             Method = method,
             Status = method == PaymentMethod.OnlineGateway ? PaymentOrderStatus.Created : PaymentOrderStatus.Pending,
             TransferMemo = PaymentCodes.TransferMemo(c.CaseCode, payer.NationalIdMasked),
-            BeneficiaryName = finance.Value.BeneficiaryName,
+            BeneficiaryName = treasuryName,
             BeneficiaryAccount = account,
             OrderKind = orderKind,
             IdempotencyKey = ScopedKey(idempotencyKey),
@@ -155,6 +162,18 @@ public sealed class PaymentCommands(
         return order;
     }
 
+    /// <summary>
+    /// initiated_at của lần nộp mới của đơn (task T4.24): lần nộp chờ "mới nhất" của đơn chọn theo initiated_at (kết quả cổng,
+    /// đối soát Kho bạc), nên initiated_at tăng ngặt theo đơn dù đồng hồ treo tường lùi.
+    /// </summary>
+    private async Task<DateTimeOffset> NextInitiatedAtAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var stored = await db.PaymentTransactions.IgnoreQueryFilters().Where(t => t.PaymentOrderId == orderId)
+            .MaxAsync(t => (DateTimeOffset?)t.InitiatedAt, cancellationToken);
+        var pending = WriteOrderClock.Max(db.PaymentTransactions.Local.Where(t => t.PaymentOrderId == orderId).Select(t => (DateTimeOffset?)t.InitiatedAt));
+        return WriteOrderClock.Next(now, WriteOrderClock.Max(stored, pending));
+    }
+
     /// <summary>POST /payment-orders/{id}/transactions: khởi tạo một lần nộp; cổng trực tuyến trả đường chuyển sang cổng.</summary>
     public async Task<TransactionResult> StartTransactionAsync(Guid orderId, string channel, string? returnUrl, string idempotencyKey, CancellationToken cancellationToken)
     {
@@ -163,6 +182,8 @@ public sealed class PaymentCommands(
         {
             throw Errors.Validation("channel_name", "invalid");
         }
+
+        returnUrl = ResolveReturnUrl(returnUrl);
 
         var order = await store.Children(db.PaymentOrders).FirstOrDefaultAsync(o => o.Id == orderId && o.PayerCitizenId == me, cancellationToken)
             ?? throw Errors.NotFound();
@@ -186,18 +207,19 @@ public sealed class PaymentCommands(
         }
 
         var c = await store.ForCitizenReadAsync(order.CaseId, cancellationToken);
+        var initiatedAt = await NextInitiatedAtAsync(order.Id, now, cancellationToken);
         var txn = new PaymentTransaction
         {
-            Id = Guid.CreateVersion7(),
+            Id = Guid.CreateVersion7(initiatedAt),
             PaymentOrderId = order.Id,
             AmountVnd = order.TotalAmountVnd,
             Method = order.Method,
             ChannelName = channel,
             Status = PaymentTxnStatus.Pending,
             IdempotencyKey = ScopedKey(idempotencyKey),
-            InitiatedAt = now,
-            CreatedAt = now,
-            UpdatedAt = now,
+            InitiatedAt = initiatedAt,
+            CreatedAt = initiatedAt,
+            UpdatedAt = initiatedAt,
         };
         string? redirect = null;
         if (order.Method == PaymentMethod.OnlineGateway)
@@ -250,17 +272,18 @@ public sealed class PaymentCommands(
             .FirstOrDefaultAsync(cancellationToken);
         if (txn is null)
         {
+            var initiatedAt = await NextInitiatedAtAsync(order.Id, now, cancellationToken);
             txn = new PaymentTransaction
             {
-                Id = Guid.CreateVersion7(),
+                Id = Guid.CreateVersion7(initiatedAt),
                 PaymentOrderId = order.Id,
                 AmountVnd = result.AmountVnd > 0 ? result.AmountVnd : order.TotalAmountVnd,
                 Method = PaymentMethod.OnlineGateway,
                 Status = PaymentTxnStatus.Pending,
                 IdempotencyKey = "gateway:" + result.ProviderTxnRef,
-                InitiatedAt = now,
-                CreatedAt = now,
-                UpdatedAt = now,
+                InitiatedAt = initiatedAt,
+                CreatedAt = initiatedAt,
+                UpdatedAt = initiatedAt,
             };
             db.PaymentTransactions.Add(txn);
         }
@@ -327,8 +350,11 @@ public sealed class PaymentCommands(
     }
 
     /// <summary>Thiếu số tài khoản Kho bạc trong cấu hình: chưa nối được, không tự đặt số (CC-15).</summary>
-    public static string RequireAccount(string? account, string field) =>
-        account is { Length: > 0 } a ? a : throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail(field, "not_configured")]);
+    public static string RequireAccount(string? account, string field) => RequireSetting(account, field);
+
+    /// <summary>Giá trị cấu hình Finance bắt buộc khi dùng; thiếu thì 503 INTEGRATION_NOT_CONNECTED (field, not_configured).</summary>
+    public static string RequireSetting(string? value, string field) =>
+        !string.IsNullOrWhiteSpace(value) ? value : throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail(field, "not_configured")]);
 
     /// <summary>
     /// Thời hạn đơn nộp trực tuyến (Finance:OnlineOrderLifetime). Cổng thanh toán bắt buộc expires_at (payment_gateway_service.proto),
@@ -349,6 +375,24 @@ public sealed class PaymentCommands(
 
     // Cột idempotency_key là UNIQUE toàn bảng: gắn nhãn người gọi để hai người dùng cùng một khoá không va nhau.
     private string ScopedKey(string key) => actor.Label + ":" + key;
+
+    /// <summary>
+    /// return_url theo QT-F28: có thì phải khớp tiền tố Payment:AllowedReturnUrlPrefixes (400 VALIDATION_FAILED issue
+    /// not_allowed); vắng thì địa chỉ mặc định của cổng web (Payment:DefaultReturnUrl, cũng phải khớp tiền tố).
+    /// </summary>
+    private string? ResolveReturnUrl(string? returnUrl)
+    {
+        var options = returnOptions.Value;
+        if (returnUrl is null)
+        {
+            var fallback = options.DefaultReturnUrl;
+            return fallback is not null && ReturnUrlPolicy.Check(fallback, options.AllowedReturnUrlPrefixes) is null ? fallback : null;
+        }
+
+        return ReturnUrlPolicy.Check(returnUrl, options.AllowedReturnUrlPrefixes) is { } issue
+            ? throw Errors.Validation("return_url", issue)
+            : returnUrl;
+    }
 }
 
 /// <summary>Ghi kiểm toán nhóm tài chính (đối tượng là hồ sơ hoặc dòng đối soát).</summary>

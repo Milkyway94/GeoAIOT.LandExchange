@@ -1,0 +1,335 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+Cài đặt
+CL
+Cán bộ kiểm khói (giả lập)
+Quản trị hệ thống, Lãnh đạo đơn vị
+Cài đặt hệ thống
+
+Mọi thay đổi cấu hình đều ghi vào nhật ký kiểm toán kèm người thực hiện
+
+Lịch sử thay đổi
+Lưu thay đổi
+Mỗi khoá lưu riêng kèm lý do bằng nút Sửa; hợp đồng chưa có đường lưu cả nhóm.
+Quy tắc nghiệp vụ & SLA
+Danh mục hành chính
+Bảng giá đất & hệ số K
+Biểu mẫu & văn bản
+Thông báo gửi công dân
+Thời hạn xử lý từng bước
+
+Quá thời hạn, hệ thống tự cảnh báo cán bộ phụ trách và lãnh đạo khu vực.
+
+Thời hạn công dân khiếu nại
+
+Tính từ ngày nhận quyết định hành chính
+
+30 ngày
+Sửa
+
+Thời hạn trả lời khiếu nại
+
+30 ngày
+Sửa
+
+Thời hạn trả lời tố cáo
+
+30 ngày
+Sửa
+
+Thời hạn trả lời phản ánh, kiến nghị
+
+15 ngày
+Sửa
+
+Thời hạn giữ tiền đặt cọc
+
+Quá hạn chưa ký hợp đồng thì hệ thống cảnh báo
+
+30 ngày
+Sửa
+
+Thời hạn đề nghị giải ngân tiền cọc
+
+Từ khi ký hợp đồng công chứng thành công đến khi gửi đề nghị giải ngân sang Kho bạc (BR-041)
+
+2 ngày làm việc
+Sửa
+
+Mốc nhắc trước hạn trả lời yêu cầu của chủ thể dữ liệu
+
+Tham số DUY NHẤT của nhóm thời hạn 72 giờ. Mốc nhắc không làm thay đổi due_at. Thời hạn 72 giờ là thời hạn luật định, không có khoá cấu hình nào đặt được.
+
+12 giờ
+Sửa
+
+Thời hạn tiếp nhận hồ sơ
+
+Từ lúc công dân gửi đến khi cơ quan tiếp nhận
+
+1 ngày làm việc
+Sửa
+
+Thời hạn xác thực pháp lý
+
+Kiểm 4 điều kiện Điều 55 và giấy tờ kèm theo
+
+3 ngày làm việc
+Sửa
+
+Thời hạn công bố trên sàn
+
+Đăng tin sau khi đã xác thực
+
+1 ngày làm việc
+Sửa
+
+Thời hạn đăng bộ, sang tên
+
+Cập nhật biến động và cấp Giấy chứng nhận mới
+
+10 ngày làm việc
+Sửa
+
+Thời hạn công dân bổ sung hồ sơ
+
+Quá hạn không phản hồi thì hồ sơ bị trả lại
+
+15 ngày
+Sửa
+
+Lịch ngày làm việc
+
+Dùng để tính thời hạn theo ngày làm việc
+
+Cấu hình dạng bảng
+Ngưỡng kiểm soát
+
+Các mốc khiến hồ sơ phải qua kiểm soát chặt hơn.
+
+Duyệt trước khi kết xuất
+
+Kết xuất vượt số bản ghi này cần lãnh đạo phê duyệt
+
+500 bản ghi
+Cần lãnh đạo duyệt
+Sửa
+
+Cảnh báo gom nhiều thửa
+
+Một cá nhân nhận chuyển nhượng vượt số thửa này trong 12 tháng
+
+5 thửa
+Cần lãnh đạo duyệt
+Sửa
+
+Ngưỡng tải của một cán bộ
+
+Vượt mốc này thì tự cân đối sang cán bộ ít việc hơn
+
+120 hồ sơ
+Sửa
+
+Cảnh báo khai giá thấp
+
+Giá khai thấp hơn bảng giá quá tỷ lệ này thì gắn cờ rủi ro
+
+10 %
+Cần lãnh đạo duyệt
+Sửa
+
+Cảnh báo sang tay nhanh
+
+Cùng thửa đất giao dịch lại trong thời gian ngắn hơn mốc này
+
+6 tháng
+Cần lãnh đạo duyệt
+Sửa
+
+Giá trị cần duyệt hai cấp
+
+Giao dịch vượt ngưỡng phải có lãnh đạo đơn vị duyệt thêm
+
+11.000.000.000 đồng
+Cần lãnh đạo duyệt
+Sửa
+Quy tắc tự động
+
+Những việc hệ thống tự làm, không chờ cán bộ thao tác.
+
+Tự phân công cán bộ theo địa bàn
+
+Hồ sơ được giao cho chi nhánh phụ trách phường, xã nơi có đất
+
+Bật
+Sửa
+
+Tự cân đối tải giữa cán bộ cùng khu vực
+
+Bật
+Sửa
+
+Tự tạm dừng hồ sơ khi thửa đất bị ngăn chặn
+
+Khi có văn bản kê biên, thế chấp hoặc quy hoạch mới ảnh hưởng tới thửa đất
+
+Bật
+Cần lãnh đạo duyệt
+Sửa
+
+Chặn hồ sơ không đủ điều kiện ngay từ bước nộp
+
+Giảm số hồ sơ bị trả về sau
+
+Bật
+Cần lãnh đạo duyệt
+Sửa
+
+Chu kỳ gom lô ghi mốc
+
+600 giây
+Sửa
+
+Điều kiện Điều 55 đang áp dụng
+
+Bật hoặc tắt điều kiện khi hệ thống tự kiểm hồ sơ
+
+Có Giấy chứng nhận quyền sử dụng đất, Đất không có tranh chấp đang được cơ quan có thẩm quyền thụ lý, Quyền sử dụng đất không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án, Trong thời hạn sử dụng đất
+Cần lãnh đạo duyệt
+
+Tự ghi mốc xử lý lên sổ cái điện tử
+
+Bắt buộc, không thể tắt với thao tác duyệt, từ chối và sửa dữ liệu pháp lý.
+
+Ghi mốc ngay: Duyệt hồ sơ, Từ chối hồ sơ, Sửa dữ liệu pháp lý, Quyết định về yêu cầu của chủ thể dữ liệu (bắt buộc); thêm: Đặt ngăn chặn, Gỡ ngăn chặn.
+
+Khoá theo quy chế
+Thêm loại ghi mốc ngay
+Lớp ghi mốc sổ cái
+Phase 1
+
+Blockchain Service đặt sau một giao diện chung theo pattern Adapter: đổi nơi ghi mốc mà không sửa service khác. Chọn một lớp làm primary, lớp còn lại ghi song song hoặc giữ làm bản lưu.
+
+Lớp 1 — Chuỗi băm nội bộ
+
+Primary
+
+Bảng transaction_hash_chain trong PostgreSQL, mỗi bản ghi chứa mã băm của bản ghi trước, kèm ký số PKI và dấu thời gian TSA.
+
+Đang là primary
+
+Lớp 2 — Mạng Hyperledger Besu riêng cấp thành phố
+
+Chưa khả dụng
+
+Bốn validator cộng một boot node không tham gia đồng thuận. Đồng thuận IBFT 2.0, cần tối thiểu ba validator trực tuyến.
+
+Lớp chưa kết nối.
+Đề nghị làm primary
+
+Lớp 3 — NDAChain
+
+Chưa khả dụng
+
+Nền tảng quốc gia, đích đến từ Phase 3. Chưa được cấp quyền ghi mốc — CẦN CHỐT: CC-10.
+
+Lớp chưa kết nối.
+Đề nghị làm primary
+Lớp ghi kép
+Không ghi kép
+Chuỗi băm nội bộ
+Mạng Besu riêng của thành phố
+NDAChain
+
+Không lớp nào được tắt ghi mốc với thao tác duyệt, từ chối và sửa dữ liệu pháp lý. Lớp vừa thôi làm primary chuyển sang lưu trữ: giữ lịch sử và vẫn ghi. Đổi lớp được ghi nhật ký kiểm toán.
+
+Giai đoạn hiện tại: Phase 1
+
+Lớp 1 — Chuỗi băm nội bộ
+Đang là chính
+Ổn định
+
+Ghi mốc gần nhất: 17/12/2026 14:46 · 1 bản ghi chờ ghi mốc, cũ nhất 17/12/2026 14:46
+
+Lớp 2 — Mạng Besu riêng của thành phố
+Theo lộ trình
+Chưa kết nối
+
+Ghi mốc gần nhất: — · Theo lộ trình
+
+Lớp 3 — NDAChain
+Theo lộ trình
+Chưa kết nối
+
+Ghi mốc gần nhất: — · Theo lộ trình
+
+Lịch sử thay đổi cấu hình
+Lịch sử thay đổi cấu hình
+Thời điểm	Người thực hiện	Thay đổi	Lý do	Trạng thái
+17/12/2026 14:37	Cán bộ kiểm khói (giả lập) (Quản trị hệ thống)	Giá trị cần duyệt hai cấp: 12.000.000.000 đồng → 11.000.000.000 đồng	Nghiệm thu V4 lần 2: đề nghị hạ ngưỡng duyệt hai cấp (giả lập).	Lãnh đạo đã duyệt · hiệu lực 17/12/2026
+17/12/2026 14:37	Cán bộ kiểm khói (giả lập) (Quản trị hệ thống)	Giá trị cần duyệt hai cấp: 12.000.000.000 đồng → 11.000.000.000 đồng	Nghiệm thu V4 lần 2: đề nghị hạ ngưỡng duyệt hai cấp (giả lập).	Đề nghị
+17/12/2026 14:36	Cán bộ kiểm khói (giả lập) (Quản trị hệ thống)	Giá trị cần duyệt hai cấp: 10.000.000.000 đồng → 12.000.000.000 đồng	Nghiệm thu V4 lần 2: đề nghị nâng ngưỡng duyệt hai cấp (giả lập).	Lãnh đạo đã duyệt · hiệu lực 17/12/2026
+17/12/2026 14:36	Cán bộ kiểm khói (giả lập) (Quản trị hệ thống)	Giá trị cần duyệt hai cấp: 10.000.000.000 đồng → 12.000.000.000 đồng	Nghiệm thu V4 lần 2: đề nghị nâng ngưỡng duyệt hai cấp (giả lập).	Đề nghị
+17/12/2026 11:23	migration	Loại bản ghi ghi mốc ngay, không chờ lô: Duyệt hồ sơ, Từ chối hồ sơ, Sửa dữ liệu pháp lý, Đặt ngăn chặn, Gỡ ngăn chặn → Duyệt hồ sơ, Từ chối hồ sơ, Sửa dữ liệu pháp lý, Quyết định về yêu cầu của chủ thể dữ liệu, Đặt ngăn chặn, Gỡ ngăn chặn	Migration transaction V010 (T4.C0): thêm privacy_request_decision (quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu), đề xuất.	Đã áp dụng · hiệu lực 17/12/2026
+17/12/2026 11:23	migration	Loại bản ghi ghi mốc ngay, không chờ lô: Duyệt hồ sơ, Từ chối hồ sơ, Sửa dữ liệu pháp lý → Duyệt hồ sơ, Từ chối hồ sơ, Sửa dữ liệu pháp lý, Đặt ngăn chặn, Gỡ ngăn chặn	Migration transaction V004 (T2.C2): thêm restriction_add theo QT-R5 và restriction_remove (đề xuất, CC-160).	Đã áp dụng · hiệu lực 17/12/2026
+Hiển thị 6 / 6 lần thay đổi
+Danh mục hành chính
+
+Phiên bản đang áp dụng
+
+NQ-1668-2025-07-01
+
+Nghị quyết 1668/NQ-UBTVQH15, hiệu lực 01/7/2025, 103 phường và xã
+
+Phường
+1
+Xã
+1
+Chi nhánh VPĐKĐĐ
+0
+
+Danh mục lưu theo phiên bản để tra cứu được địa chỉ cũ trên Giấy chứng nhận cấp trước sáp nhập.
+
+Quản lý bản đồ chuyển đổi địa chỉ →
+Bảng giá đất
+
+Bảng giá hiện hành
+
+Bảng giá giả lập (giả lập)
+
+Áp dụng từ 01/01/2026
+
+Số dòng giá: 2
+
+Chưa có kỳ bảng giá kế tiếp.
+
+Hệ số K — CLN · toàn thành phố
+1
+Hệ số K — ODT · toàn thành phố
+1
+Nhập bảng giá kỳ mới
+Định dạng tệp bảng giá và quy trình nhập chưa chốt; hợp đồng chỉ nhận toàn bộ vùng giá dạng JSON.
+Thay đổi gần đây
+
+Cán bộ kiểm khói (giả lập) (Quản trị hệ thống) · 17/12/2026 14:37
+
+Giá trị cần duyệt hai cấp: 12.000.000.000 đồng → 11.000.000.000 đồng
+
+Cán bộ kiểm khói (giả lập) (Quản trị hệ thống) · 17/12/2026 14:37
+
+Giá trị cần duyệt hai cấp: 12.000.000.000 đồng → 11.000.000.000 đồng
+
+Cán bộ kiểm khói (giả lập) (Quản trị hệ thống) · 17/12/2026 14:36
+
+Giá trị cần duyệt hai cấp: 10.000.000.000 đồng → 12.000.000.000 đồng

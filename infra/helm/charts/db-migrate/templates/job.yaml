@@ -1,0 +1,49 @@
+{{- include "gddd-lib.init" . -}}
+{{- include "gddd-lib.guard" . -}}
+{{- if and .Values.seedDevData (ne .Values.global.environment "dev") -}}
+{{- fail "seedDevData chỉ dùng ở dev: không nạp dữ liệu giả lập vào staging, prod" -}}
+{{- end -}}
+{{- if .Values.seedDevData -}}
+{{- $_ := set .Values "secretEnv" (append .Values.secretEnv (dict "name" "GDDD_NATIONAL_ID_PEPPER" "key" "national-id-pepper")) -}}
+{{- end -}}
+{{- $es := include "gddd-lib.externalsecret" . }}
+{{- if trim $es }}
+{{ $es }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "gddd-lib.fullname" . }}
+  labels:
+    {{- include "gddd-lib.labels" . | nindent 4 }}
+  annotations:
+    # Chạy trước khi đồng bộ các service; lỗi thì dừng đồng bộ (docs/02 mục 6.3).
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "gddd-lib.selectorLabels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: db-migrate
+          image: {{ include "gddd-lib.image" . }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          env:
+            {{- include "gddd-lib.env" . | indent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

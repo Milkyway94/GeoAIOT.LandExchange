@@ -16,6 +16,7 @@ syntax = "proto3";
 package gddd.transaction.v1;
 
 import "gddd/common/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
 
 // Ngữ cảnh kiểm quyền của hồ sơ.
 service CaseAccessService {
@@ -55,6 +56,17 @@ message GetCaseAccessContextResponse {
   repeated CasePartyRef parties = 9;
   // transaction_case.version.
   int32 version = 10;
+  // Thêm ở task T4.C1 (đề xuất của tài liệu, từ báo cáo T4.3; docs/04 QT-RT8): thời điểm hồ sơ vào trạng thái
+  // completed (occurred_at của dòng case_state_history có to_state = completed). Vắng khi hồ sơ chưa hoàn tất.
+  // document-service dùng làm mốc start_event = case_completed của thời hạn lưu trữ.
+  optional google.protobuf.Timestamp completed_at = 11;
+  // Thêm ở task T4.C1 (đề xuất của tài liệu): thời điểm ban hành quyết định hành chính cuối cùng về nội dung hồ
+  // sơ, là occurred_at của dòng case_state_history gần nhất có action_code approve, leader_approve hoặc reject.
+  // Task T4.C2 (từ báo cáo T4.5): tính cả leader_approve, vì với hồ sơ duyệt hai cấp dòng approve chỉ chuyển
+  // pending_leader_approval, quyết định cuối cùng là dòng leader_approve của lãnh đạo. Vắng khi chưa
+  // có quyết định. Trả lại hồ sơ (return, trạng thái returned) không phải quyết định về nội dung, không tính.
+  // document-service dùng làm mốc start_event = decision_issued.
+  optional google.protobuf.Timestamp decision_issued_at = 12;
 }
 
 // Khoá định danh của một bên trong hồ sơ, ứng với một dòng transaction.case_party.

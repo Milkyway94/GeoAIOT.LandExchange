@@ -222,7 +222,7 @@ public sealed class SignatureVerificationRecordTests(DocumentAppFixture app)
         Assert.Equal(1, await CountAsync(signatureId));
 
         // Kể cả siêu người dùng (trigger trg_osv_immutable) và tài khoản svc_document (chỉ SELECT, INSERT).
-        var svc = await app.Database.ConnectionStringForRoleAsync("svc_document");
+        var svc = app.SvcDocumentConnectionString;
         foreach (var connectionString in new[] { app.Database.ConnectionString, svc })
         {
             foreach (var sql in new[]

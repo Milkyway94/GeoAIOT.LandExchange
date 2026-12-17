@@ -13,8 +13,12 @@
 //     gắn với một bên giao dịch (partylinked.go).
 //   - security.session_revoked trên gddd.domain.security: báo chủ tài khoản trong ứng dụng khi
 //     phiên bị người khác thu hồi (revoked_by_self = false), kèm lý do và người thực hiện (QT-SS8).
+//   - privacy_request.due_soon, privacy_request.overdue trên gddd.domain.privacy_request (task T4.11,
+//     QT-PR5, QT-PR6; T4.17): báo cán bộ được giao và lãnh đạo đơn vị trong ứng dụng (deadline.go).
+//   - periodic_report.overdue trên gddd.domain.periodic_report (task T4.17, QT-PP7): báo lãnh đạo đơn vị
+//     trong ứng dụng (deadline.go).
 //
-// Các sự kiện khác trên hai topic bị bỏ qua. Khử trùng theo event_id, thử lại, dead letter
+// Các sự kiện khác trên các topic này bị bỏ qua. Khử trùng theo event_id, thử lại, dead letter
 // gddd.domain.dlt.notification-service do libs/go/kafka.Consumer đảm nhận.
 package events
 
@@ -39,7 +43,8 @@ import (
 )
 
 // Topics là các topic Kafka service tiêu thụ (catalog.yaml kafka_topic).
-var Topics = []string{kafka.TopicForEvent("case.state_changed"), kafka.TopicForEvent("security.session_revoked")}
+var Topics = []string{kafka.TopicForEvent("case.state_changed"), kafka.TopicForEvent("security.session_revoked"),
+	kafka.TopicForEvent("privacy_request.due_soon"), kafka.TopicForEvent("periodic_report.overdue")}
 
 // ErrCaseNotFound là hồ sơ không có: không thử lại.
 var ErrCaseNotFound = errors.New("không có hồ sơ")
@@ -69,7 +74,9 @@ type Handler struct {
 	Cases    CaseRecipients
 	Contacts Contacts
 	// Names: nil thì nhãn người thu hồi lấy từ envelope.actor.label.
-	Names     OfficerNames
+	Names OfficerNames
+	// Officers: tra lãnh đạo đơn vị cho thông báo thời hạn gửi cán bộ (deadline.go).
+	Officers  UnitOfficers
 	Templates TemplateInfo
 	Publisher dispatch.Publisher
 	Logger    *slog.Logger
@@ -117,6 +124,12 @@ func (h *Handler) Handle(ctx context.Context, env kafka.Envelope) error {
 	}
 	if env.EventName == "case.party_linked" {
 		return h.partyLinked(ctx, env)
+	}
+	if env.EventName == "privacy_request.due_soon" || env.EventName == "privacy_request.overdue" {
+		return h.privacyDeadline(ctx, env)
+	}
+	if env.EventName == "periodic_report.overdue" {
+		return h.periodicReportOverdue(ctx, env)
 	}
 	var (
 		p      *planned

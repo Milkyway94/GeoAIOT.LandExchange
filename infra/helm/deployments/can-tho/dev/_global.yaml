@@ -1,0 +1,15 @@
+# can-tho / dev: dữ liệu sinh tự động, không có dữ liệu thật (docs/02 mục 6.1). Namespace gddd-dev.
+global:
+  environment: dev
+  domains:
+    # CẦN CHỐT: T4.8-DOMAIN — tên miền thật. dev chưa có TLS.
+    scheme: http
+    public: cong-dan.dev.can-tho.can-chot.invalid
+    admin: quan-tri.dev.can-tho.can-chot.invalid
+  externalSecrets:
+    storeName: gddd-can-tho-dev
+    keyPrefix: can-tho/dev
+  postgres:
+    sslModeNpgsql: Disable
+    sslModeLibpq: disable
+replicaCount: 1

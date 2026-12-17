@@ -7,10 +7,11 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API — thành phần dùng chung
+  title: Sàn giao dịch đất đai — API — thành phần dùng chung
   version: 1.0.0
   description: |
-    Đặc tả API của Sàn giao dịch đất đai thành phố Cần Thơ.
+    Đặc tả API của Sàn giao dịch đất đai. Một mã nguồn và một hợp đồng cho mọi bản triển khai
+    cấp tỉnh (docs/10 mục 10.8); tên, tên miền, cơ quan là cấu hình của bản triển khai.
     Khớp với docs/04-api.md; mô hình dữ liệu ở docs/03-mo-hinh-du-lieu.md.
 
     Nguyên tắc chi phối đặc tả này:
@@ -52,7 +53,7 @@ info:
       trong mảng riêng supplementary_checks và không cộng vào passed_count.
     - Đường dẫn /api/v1/admin/** chỉ phục vụ trong mạng cơ quan.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
@@ -255,6 +256,14 @@ components:
             type: string
             format: binary
   schemas:
+    PublishableContentStatus:
+      type: string
+      description: Trạng thái nội dung soạn và phát hành (tin tức, mẫu thông báo, biểu mẫu hành chính). Chuyển từ notification-service ở task T4.C1 vì hai service dùng.
+      x-pg-enum: publishable_content_status
+      enum:
+      - draft
+      - published
+      - withdrawn
     CaseType:
       type: string
       x-pg-enum: case_type
@@ -607,7 +616,7 @@ components:
           - string
           - 'null'
           examples:
-          - Phường Tân An
+          - Phường Giả Lập Một (dữ liệu giả lập)
           description: |
             Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
             từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
@@ -630,7 +639,7 @@ components:
           - string
           - 'null'
           examples:
-          - Hậu Giang cũ
+          - Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
           description: |
             Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
             T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
@@ -916,6 +925,16 @@ components:
           type:
           - object
           - 'null'
+          description: |
+            Hồ sơ đang mở trên thửa, null khi không có (QT-P7, task T4.C0, đề xuất của tài liệu).
+            GET /me/parcels và GET /me/parcels/{parcel_code} (land-parcel-service) lấy từ bản chiếu
+            land_parcel.parcel_open_case do SetParcelCaseHold ghi; thửa có nhiều hồ sơ mở thì trả hồ
+            sơ có held_at mới nhất. land-parcel-service chỉ có case_id, case_code: không trả state,
+            step_no, citizen_action_required; giao diện xem trạng thái ở GET /cases/{id}.
+            Trong CitizenCaseDetail.parcel (transaction-service), open_case vắng hoặc null.
+          required:
+          - case_id
+          - case_code
           properties:
             case_id:
               type: string
@@ -924,10 +943,13 @@ components:
               type: string
             state:
               $ref: '#/components/schemas/CaseState'
+              description: Không do land-parcel-service trả (QT-P7).
             step_no:
               type: integer
+              description: Không do land-parcel-service trả (QT-P7).
             citizen_action_required:
               type: boolean
+              description: Không do land-parcel-service trả (QT-P7).
         sync_status:
           $ref: '#/components/schemas/ParcelSyncStatus'
         synced_at:
@@ -1139,14 +1161,24 @@ components:
           - string
           - 'null'
         download_url:
-          type: string
-          description: Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client
+          type:
+          - string
+          - 'null'
+          description: Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client. null khi giấy tờ đã tiêu huỷ (destroyed_at khác null; task T4.C1, đề xuất, QT-RT11).
         download_url_expires_at:
           type: string
           format: date-time
         uploaded_at:
           type: string
           format: date-time
+        destroyed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: |
+            Thêm ở task T4.C1 (đề xuất; document V007). Tệp đã tiêu huỷ theo quyết định ở retention_due_item: dòng
+            giữ lại làm dấu vết, download_url null, mọi đường tải hoặc thao tác trên tệp trả 410 DOCUMENT_DESTROYED.
         version:
           type: integer
     VerificationCheckPublic:

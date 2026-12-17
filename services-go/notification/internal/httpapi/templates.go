@@ -158,7 +158,7 @@ func (h *Handler) templateError(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, store.ErrStaleVersion):
 		err = apperr.New(apperr.ConflictStaleVersion)
 	case errors.Is(err, store.ErrSelfPublish):
-		err = apperr.New(apperr.PublishSelfApprovalForbidden)
+		err = selfPublishError()
 	case errors.Is(err, store.ErrNotDraft), errors.Is(err, store.ErrNotPublished):
 		err = apperr.New(apperr.CaseInvalidTransition, apperr.WithReason(err.Error()))
 	case errors.As(err, &iu):
@@ -296,6 +296,14 @@ type draftBody struct {
 	SampleData json.RawMessage `json:"sample_data"`
 }
 
+// selfPublishError là lỗi luật hai người soạn và phát hành của tin tức (QT-NW2) và mẫu thông báo (QT-TP2):
+// 403 PUBLISH_SELF_APPROVAL_FORBIDDEN, details [{"field":"drafted_by","issue":"same_as_drafter"}] (docs/04 mục 1.5,
+// task T4.C3).
+func selfPublishError() error {
+	return apperr.New(apperr.PublishSelfApprovalForbidden,
+		apperr.WithDetails(apperr.FieldDetail{Field: "drafted_by", Issue: "same_as_drafter"}))
+}
+
 func fieldError(field, issue string) error {
 	return apperr.New(apperr.ValidationFailed, apperr.WithDetails(apperr.FieldDetail{Field: field, Issue: issue}))
 }
@@ -361,7 +369,12 @@ func decodeSample(raw json.RawMessage) (map[string]any, error) {
 
 // decodeStrict đọc JSON, không nhận trường lạ; thân rỗng được khi allowEmpty.
 func decodeStrict(r *http.Request, v any, allowEmpty bool) error {
-	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
+	return decodeLimited(r, v, allowEmpty, maxBody)
+}
+
+// decodeLimited như decodeStrict với giới hạn thân limit byte.
+func decodeLimited(r *http.Request, v any, allowEmpty bool, limit int64) error {
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
 	if err != nil {
 		return apperr.New(apperr.ValidationFailed, apperr.WithReason("thân yêu cầu quá lớn hoặc không đọc được"))
 	}
@@ -496,7 +509,7 @@ func (h *Handler) previewDraft(w http.ResponseWriter, r *http.Request, _ caller)
 		h.templateError(w, r, err)
 		return
 	}
-	title, full, missing := v.ToTemplate(t).PreviewChannel(ch, vars)
+	title, full, missing := v.ToTemplate(t).PreviewChannel(ch, vars, h.Deployment)
 	if len(missing) > 0 {
 		details := make([]apperr.FieldDetail, 0, len(missing))
 		for _, m := range missing {

@@ -36,9 +36,10 @@ public sealed record CaseDocumentDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? OcrConfidence,
     string ReviewStatus,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? ReviewNote,
-    string DownloadUrl,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? DownloadUrl,
     DateTimeOffset DownloadUrlExpiresAt,
     DateTimeOffset UploadedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateTimeOffset? DestroyedAt,
     int Version)
 {
     /// <summary>Dựng từ kết quả lệnh tải lên.</summary>
@@ -58,9 +59,11 @@ public sealed record CaseDocumentDto(
             null,
             EnumText.ToText(d.ReviewStatus),
             d.ReviewNote,
-            view.DownloadUrl.AbsoluteUri,
+            // QT-RT11: giấy tờ đã tiêu huỷ không có liên kết tải.
+            d.IsDestroyed ? null : view.DownloadUrl.AbsoluteUri,
             view.DownloadUrlExpiresAt,
             d.UploadedAt,
+            d.DestroyedAt,
             d.Version);
     }
 }
@@ -118,4 +121,15 @@ public sealed record HealthDto(string Status);
 [JsonSerializable(typeof(DataEnvelope<SigningRequestDto>))]
 [JsonSerializable(typeof(DataEnvelope<SignerBindingDto>))]
 [JsonSerializable(typeof(PageEnvelope<SignerBindingDto>))]
+[JsonSerializable(typeof(DataEnvelope<RetentionPolicyDto>))]
+[JsonSerializable(typeof(PageEnvelope<RetentionPolicyDto>))]
+[JsonSerializable(typeof(DataEnvelope<RetentionDueItemDto>))]
+[JsonSerializable(typeof(PageEnvelope<RetentionDueItemDto>))]
+[JsonSerializable(typeof(PageEnvelope<RetentionPolicyVersionDto>))]
+[JsonSerializable(typeof(DataEnvelope<RetentionLegalHoldDto>))]
+[JsonSerializable(typeof(PageEnvelope<RetentionLegalHoldDto>))]
+[JsonSerializable(typeof(DataEnvelope<DocumentTemplateDto>))]
+[JsonSerializable(typeof(PageEnvelope<DocumentTemplateDto>))]
+[JsonSerializable(typeof(DataEnvelope<DocumentTemplateVersionDto>))]
+[JsonSerializable(typeof(DataEnvelope<DocumentTemplatePreviewDto>))]
 public sealed partial class DocumentJsonContext : JsonSerializerContext;

@@ -63,6 +63,9 @@ public sealed class LandParcelDbContext(
     public DbSet<SyncErrorQueueEntry> SyncErrors => Set<SyncErrorQueueEntry>();
 
     /// <inheritdoc />
+    public DbSet<ParcelOpenCase> OpenCases => Set<ParcelOpenCase>();
+
+    /// <inheritdoc />
     public DbContext Context => this;
 
     /// <inheritdoc />
@@ -127,6 +130,17 @@ public sealed class LandParcelDbContext(
             b.ToTable("certificate", Schema);
             b.HasKey(e => e.Id);
             b.Property(e => e.AreaM2).HasColumnName("area_m2").HasPrecision(14, 2);
+
+            // Khoá tự tham chiếu replaced_by_id (V002): khai báo để EF chèn giấy mới trước giấy cũ trỏ tới nó khi
+            // cả hai cùng đến trong một ảnh dữ liệu iLIS (T4.13, G-21).
+            b.HasOne<Certificate>().WithMany().HasForeignKey(e => e.ReplacedById).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // V014 (task T4.C0): bản chiếu hồ sơ đang mở; chính sách hàng như certificate (lớp 2), không có cột địa bàn.
+        modelBuilder.Entity<ParcelOpenCase>(b =>
+        {
+            b.ToTable("parcel_open_case", Schema);
+            b.HasKey(e => new { e.ParcelId, e.CaseId });
         });
 
         modelBuilder.Entity<ParcelOwner>(b =>

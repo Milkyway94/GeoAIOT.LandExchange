@@ -63,7 +63,7 @@
           "owner_kind": "citizen",
           "full_name": "Nguyễn Văn A (giả lập)",
           "national_id": "999000000001",
-          "national_id_masked": "999******001",
+          "national_id_masked": "9990•••••001",
           "share_ratio": null,
           "is_primary": true
         }
@@ -135,7 +135,7 @@
           "owner_kind": "citizen",
           "full_name": "Trần Thị B (giả lập)",
           "national_id": "999000000002",
-          "national_id_masked": "999******002",
+          "national_id_masked": "9990•••••002",
           "share_ratio": 0.5,
           "is_primary": true
         },
@@ -143,7 +143,7 @@
           "owner_kind": "citizen",
           "full_name": "Lê Văn C (giả lập)",
           "national_id": "999000000003",
-          "national_id_masked": "999******003",
+          "national_id_masked": "9990•••••003",
           "share_ratio": 0.5,
           "is_primary": false
         }
@@ -227,7 +227,7 @@
           "owner_kind": "citizen",
           "full_name": "Phạm Văn D (giả lập)",
           "national_id": "999000000004",
-          "national_id_masked": "999******004",
+          "national_id_masked": "9990•••••004",
           "share_ratio": null,
           "is_primary": true
         },
@@ -235,7 +235,7 @@
           "owner_kind": "citizen",
           "full_name": "Phạm Thị E (giả lập)",
           "national_id": "999000000005",
-          "national_id_masked": "999******005",
+          "national_id_masked": "9990•••••005",
           "share_ratio": null,
           "is_primary": false
         }
@@ -307,7 +307,7 @@
           "owner_kind": "citizen",
           "full_name": "Võ Văn G (giả lập)",
           "national_id": "999000000006",
-          "national_id_masked": "999******006",
+          "national_id_masked": "9990•••••006",
           "share_ratio": null,
           "is_primary": true
         }
@@ -379,7 +379,7 @@
           "owner_kind": "citizen",
           "full_name": "Đặng Thị H (giả lập)",
           "national_id": "999000000007",
-          "national_id_masked": "999******007",
+          "national_id_masked": "9990•••••007",
           "share_ratio": null,
           "is_primary": true
         }
@@ -451,7 +451,7 @@
           "owner_kind": "citizen",
           "full_name": "Huỳnh Văn K (giả lập)",
           "national_id": "999000000008",
-          "national_id_masked": "999******008",
+          "national_id_masked": "9990•••••008",
           "share_ratio": null,
           "is_primary": true
         }
@@ -523,7 +523,7 @@
           "owner_kind": "citizen",
           "full_name": "Bùi Thị L (giả lập)",
           "national_id": "999000000009",
-          "national_id_masked": "999******009",
+          "national_id_masked": "9990•••••009",
           "share_ratio": null,
           "is_primary": true
         }
@@ -595,7 +595,7 @@
           "owner_kind": "organization",
           "full_name": "Công ty Giả Lập M",
           "national_id": "999000000010",
-          "national_id_masked": "999******010",
+          "national_id_masked": "9990•••••010",
           "share_ratio": null,
           "is_primary": true
         }

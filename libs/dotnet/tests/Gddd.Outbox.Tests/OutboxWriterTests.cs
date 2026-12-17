@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Gddd.Testing;
 using Microsoft.EntityFrameworkCore;
 
 namespace Gddd.Outbox.Tests;
@@ -205,12 +207,34 @@ public sealed class AuditRecorderTests
     [InlineData(LedgerRecordType.CaseStepChange, AnchorMode.Batch)]
     [InlineData(LedgerRecordType.RestrictionAdd, AnchorMode.Immediate)]
     [InlineData(LedgerRecordType.RestrictionRemove, AnchorMode.Batch)]
+    [InlineData(LedgerRecordType.PrivacyRequestDecision, AnchorMode.Immediate)]
+    [InlineData(LedgerRecordType.RetentionLegalHold, AnchorMode.Batch)]
+    [InlineData(LedgerRecordType.SettingChange, AnchorMode.Batch)]
+    [InlineData(LedgerRecordType.ComplaintResponse, AnchorMode.Batch)]
     public void Mandatory_immediate_types_are_always_immediate(LedgerRecordType type, AnchorMode expected)
     {
         var record = new LedgerRecord(type, Guid.CreateVersion7(), "case_state_history", new string('b', 64));
 
         // Truyền tập bổ sung rỗng: không có cách nào bớt loại bắt buộc.
         Assert.Equal(expected, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType>()));
+    }
+
+    [Fact]
+    public void Ledger_record_type_text_matches_latest_db_enum()
+    {
+        // Bản CREATE TYPE cuối cùng trong db/blockchain/migrations thắng (blockchain V008 thêm setting_change, complaint_response).
+        var latest = Directory.GetFiles(Path.Combine(RepoPaths.Db, "blockchain", "migrations"), "V*.sql")
+            .Order(StringComparer.Ordinal)
+            .Select(File.ReadAllText)
+            .Select(sql => Regex.Match(
+                sql, @"CREATE TYPE ledger_record_type AS ENUM \(([^;]*)\);", RegexOptions.Singleline))
+            .Where(m => m.Success)
+            .Last();
+        var fromDb = Regex.Matches(latest.Groups[1].Value, "'([a-z_]+)'")
+            .Select(m => m.Groups[1].Value)
+            .ToArray();
+
+        Assert.Equal(fromDb, Enum.GetValues<LedgerRecordType>().Select(AuditRecorder.ToText).ToArray());
     }
 
     [Fact]

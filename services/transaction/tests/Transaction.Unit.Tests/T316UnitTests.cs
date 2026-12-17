@@ -1,3 +1,4 @@
+using Gddd.DataMasking;
 using Transaction.Domain;
 
 namespace Transaction.Unit.Tests;

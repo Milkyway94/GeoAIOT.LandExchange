@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/design";
+import { getRuntimeConfig } from "@/lib/runtimeConfig";
 
 /**
  * Nút chuyển sang trang đăng nhập realm cán bộ (Keycloak, PKCE). Sàn không có ô mật khẩu nào:
@@ -9,8 +10,8 @@ import { Button } from "@/design";
  */
 export function OfficerLoginButton() {
   const [error, setError] = useState<string | null>(null);
-  // CẦN CHỐT: T2.1 — địa chỉ issuer realm cán bộ của bản triển khai (NEXT_PUBLIC_OFFICER_OIDC_ISSUER).
-  const configured = Boolean(process.env.NEXT_PUBLIC_OFFICER_OIDC_ISSUER);
+  // CẦN CHỐT: T2.1 — địa chỉ issuer realm cán bộ của bản triển khai (OFFICER_OIDC_ISSUER, đọc lúc chạy).
+  const configured = Boolean(getRuntimeConfig().officerOidcIssuer);
   if (!configured) {
     return <p className="state__text">Bản triển khai này chưa cấu hình địa chỉ đăng nhập của hệ thống xác thực cán bộ.</p>;
   }

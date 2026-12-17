@@ -37,8 +37,8 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("mặc định sai: %+v", c)
 	}
 	types, _ := c.ImmediateTypes()
-	if len(types) != 4 || !types[ledger.RecordRestrictionAdd] {
-		t.Fatal("bốn loại tức thời mặc định, gồm restriction_add")
+	if len(types) != 5 || !types[ledger.RecordRestrictionAdd] || !types[ledger.RecordPrivacyRequestDecision] {
+		t.Fatal("năm loại tức thời mặc định, gồm restriction_add và privacy_request_decision (transaction V011)")
 	}
 }
 
@@ -100,8 +100,84 @@ func TestExampleFileLoads(t *testing.T) {
 	}
 }
 
+// besuEnv là đủ khoá đầu nối Besu (task T5.3).
+func besuEnv(env map[string]string) map[string]string {
+	env["GDDD_BESU_RPC_URL"] = "http://127.0.0.1:28545"
+	env["GDDD_BESU_CHAIN_ID"] = "92612"
+	env["GDDD_BESU_CONTRACT_ADDRESS"] = "0x1111111111111111111111111111111111111111"
+	env["GDDD_BESU_SIGNER_KEY_FILE"] = "/run/secrets/besu-signer-key"
+	env["GDDD_BESU_CONFIRMATIONS"] = "1"
+	env["GDDD_BESU_RPC_RETRY_BACKOFF"] = "1s,2s,4s"
+	return env
+}
+
+// Besu là lớp ghi thì đủ khoá kết nối là bắt buộc; số xác nhận và lịch thử lại có mặc định đề xuất của
+// tài liệu (T5.4, CẦN CHỐT: CC-214) nhưng vẫn kiểm giá trị.
+func TestBesuKeysRequiredWhenBesuWrites(t *testing.T) {
+	for _, k := range []string{"GDDD_BESU_RPC_URL", "GDDD_BESU_CHAIN_ID", "GDDD_BESU_CONTRACT_ADDRESS", "GDDD_BESU_SIGNER_KEY_FILE"} {
+		env := besuEnv(base())
+		env["GDDD_LEDGER_SECONDARY_NETWORK"] = "besu"
+		delete(env, k)
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), k) {
+			t.Fatalf("thiếu %s phải bị từ chối: %v", k, err)
+		}
+	}
+	for k, v := range map[string]string{"GDDD_BESU_CONFIRMATIONS": "0", "GDDD_BESU_RPC_RETRY_BACKOFF": "abc",
+		"GDDD_BESU_OPS_RPC_URL": "khong-phai-url", "GDDD_BESU_BLOCK_PERIOD": "0s", "GDDD_BESU_RECONCILE_INTERVAL": "0s"} {
+		env := besuEnv(base())
+		env["GDDD_LEDGER_SECONDARY_NETWORK"] = "besu"
+		env[k] = v
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), k) {
+			t.Fatalf("%s=%s phải bị từ chối: %v", k, v, err)
+		}
+	}
+	env := besuEnv(base())
+	env["GDDD_BESU_CONTRACT_ADDRESS"] = "khong-phai-dia-chi"
+	if _, err := load(env); err == nil {
+		t.Fatal("địa chỉ hợp đồng sai phải bị từ chối kể cả khi Besu chưa ghi")
+	}
+	if _, err := load(base()); err != nil {
+		t.Fatalf("Besu không ghi thì không cần khoá Besu: %v", err)
+	}
+}
+
+// Mặc định đề xuất của docs/05 mục 5.19 (task T5.4): besu_finality_depth 1, besu_retry 3 lần 1s/2s/4s
+// (CẦN CHỐT: CC-214); chu kỳ khối 5 giây của mạng thử (CC-216); RPC vận hành tuỳ chọn.
+func TestBesuDefaults(t *testing.T) {
+	env := besuEnv(base())
+	delete(env, "GDDD_BESU_CONFIRMATIONS")
+	delete(env, "GDDD_BESU_RPC_RETRY_BACKOFF")
+	env["GDDD_LEDGER_SECONDARY_NETWORK"] = "besu"
+	c, err := load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Besu.Confirmations != 1 || !reflect.DeepEqual(c.Besu.RPCRetryBackoff, []string{"1s", "2s", "4s"}) {
+		t.Fatalf("mặc định besu_finality_depth, besu_retry sai: %d %v", c.Besu.Confirmations, c.Besu.RPCRetryBackoff)
+	}
+	if c.Besu.BlockPeriod.String() != "5s" || c.Besu.OpsRPCURL != "" || c.Besu.ContractDeployBlock != 0 || c.TransactionGRPCAddr != "" {
+		t.Fatalf("mặc định khác: %+v", c.Besu)
+	}
+}
+
+// Cutover Pha 2b chỉ là đổi hai khoá chọn lớp: Besu primary, lớp 1 tự thành archive và vẫn ghi.
+func TestCutoverIsConfigOnly(t *testing.T) {
+	env := besuEnv(base())
+	env["GDDD_LEDGER_PRIMARY_NETWORK"] = "besu"
+	env["GDDD_LEDGER_SECONDARY_NETWORK"] = "none"
+	c, err := load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, _ := c.Layers()
+	if len(l) != 2 || l[0] != (ledger.Layer{Network: ledger.NetworkBesu, Role: ledger.RolePrimary}) ||
+		l[1] != (ledger.Layer{Network: ledger.NetworkLocalHashChain, Role: ledger.RoleArchive}) {
+		t.Fatalf("được %v", l)
+	}
+}
+
 func TestLayersPhase2a(t *testing.T) {
-	env := base()
+	env := besuEnv(base())
 	env["GDDD_LEDGER_SECONDARY_NETWORK"] = "besu"
 	c, err := load(env)
 	if err != nil {
@@ -119,5 +195,18 @@ func TestRejectsDroppingRestrictionAdd(t *testing.T) {
 	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change"
 	if _, err := load(env); err == nil {
 		t.Fatal("bớt restriction_add phải bị từ chối")
+	}
+}
+
+// T4.11 (transaction V011): privacy_request_decision thuộc tập bắt buộc tức thời; bớt nó là bị từ chối.
+func TestRejectsDroppingPrivacyRequestDecision(t *testing.T) {
+	env := base()
+	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change,restriction_add"
+	if _, err := load(env); err == nil {
+		t.Fatal("bớt privacy_request_decision phải bị từ chối")
+	}
+	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision,retention_legal_hold"
+	if _, err := load(env); err != nil {
+		t.Fatalf("thêm loại vẫn được: %v", err)
 	}
 }

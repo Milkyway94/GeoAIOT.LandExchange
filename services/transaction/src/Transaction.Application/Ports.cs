@@ -5,8 +5,16 @@ namespace Transaction.Application;
 // Cổng ra tới các service khác. Hiện thực ở Infrastructure bằng client gRPC có thời hạn (deadline); lỗi đọc lại
 // bằng GrpcErrors.FromRpcException (contracts/proto/LOI.md), không phản hồi thì INTEGRATION_UNAVAILABLE.
 
-/// <summary>Giấy chứng nhận (land_parcel.certificate).</summary>
-public sealed record CertificateInfo(Guid Id, string CertificateNo, string Status, DateOnly? IssuedDate);
+/// <summary>Giấy chứng nhận (land_parcel.certificate). Bốn trường sau thêm ở task T4.5 cho OfficerCaseParcelDetail (QT-CD2).</summary>
+public sealed record CertificateInfo(
+    Guid Id,
+    string CertificateNo,
+    string Status,
+    DateOnly? IssuedDate,
+    string? IssuedBy = null,
+    string? IssuedAddressText = null,
+    string? IssuedAdminUnitCode = null,
+    decimal? AreaM2 = null);
 
 /// <summary>Văn bản ngăn chặn (land_parcel.parcel_restriction).</summary>
 public sealed record RestrictionInfo(
@@ -49,7 +57,12 @@ public sealed record ParcelInfo(
     ParcelTradeStatus TradeStatus,
     ParcelSyncStatus SyncStatus,
     bool IsDigitized,
-    IReadOnlyList<CertificateInfo> Certificates);
+    IReadOnlyList<CertificateInfo> Certificates,
+    string AddressResolutionStatus = "confirmed",
+    string? LegacyAddressText = null,
+    string? LegacyAdminUnitCode = null,
+    string? TradeStatusReason = null,
+    int Version = 1);
 
 /// <summary>Đọc thửa đất, ngăn chặn, chủ sử dụng, đơn vị hành chính (LandParcelService).</summary>
 public interface IParcelDirectory
@@ -186,14 +199,42 @@ public interface INationalIdHasher
 public interface IParcelCaseHold
 {
     /// <summary>Trả trade_status sau lời gọi (null khi phản hồi không mang giá trị).</summary>
-    Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken);
+    Task<ParcelTradeStatus?> SetAsync(ParcelCaseHoldRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Thân SetParcelCaseHoldRequest (task T4.C0): có hồ sơ thì luôn gửi kèm <paramref name="CaseCode"/> và
+/// <paramref name="CaseEnded"/> để land-parcel-service ghi trade_status_reason và bản chiếu parcel_open_case (QT-P7, QT-R8).
+/// </summary>
+/// <param name="ParcelId">shared.land_parcel.id.</param>
+/// <param name="HasOpenCase">Thửa còn ít nhất một hồ sơ chưa kết thúc.</param>
+/// <param name="CaseId">Hồ sơ gây ra lời gọi; null khi không gắn hồ sơ nào.</param>
+/// <param name="CaseCode">transaction_case.case_code của <paramref name="CaseId"/>.</param>
+/// <param name="CaseEnded">false: hồ sơ đang mở; true: hồ sơ vừa kết thúc; null: không đổi bản chiếu.</param>
+public sealed record ParcelCaseHoldRequest(Guid ParcelId, bool HasOpenCase, Guid? CaseId = null, string? CaseCode = null, bool? CaseEnded = null);
+
+/// <summary>Trạng thái một lớp sổ cái (GET /admin/ledger/status của blockchain-service).</summary>
+/// <param name="Network">anchor_network.</param>
+/// <param name="Status">healthy, degraded, down hoặc not_connected.</param>
+/// <param name="PendingCount">Số bản ghi chờ ghi mốc trên lớp.</param>
+public sealed record LedgerLayerStatus(string Network, string Status, long PendingCount);
+
+/// <summary>
+/// Đọc trạng thái lớp sổ cái để kiểm điều kiện cutover (docs/04 QT-S2a, QT-S2c) qua gRPC AnchorService.GetLedgerStatus
+/// (QT-AL8). Không đọc được thì null, nghĩa là không xác nhận được điều kiện, và yêu cầu đổi lớp primary bị từ chối
+/// LEDGER_CUTOVER_NOT_READY (thà không cutover còn hơn cutover mù).
+/// </summary>
+public interface ILedgerStatusSource
+{
+    /// <summary>Trạng thái của lớp; null khi không đọc được.</summary>
+    Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken);
 }
 
 /// <summary>Cán bộ nhận được phân công (AccessService.OfficerName).</summary>
 public sealed record OfficerNameInfo(Guid Id, string FullName, string? UnitName, Guid? RegistryBranchId);
 
-/// <summary>Chi nhánh Văn phòng Đăng ký đất đai (AccessService.ResolveRegistryBranch).</summary>
-public sealed record RegistryBranchInfo(Guid Id, string BranchCode, string Name, string? Address);
+/// <summary>Chi nhánh Văn phòng Đăng ký đất đai (AccessService.ResolveRegistryBranch; phone thêm ở task T4.C2).</summary>
+public sealed record RegistryBranchInfo(Guid Id, string BranchCode, string Name, string? Address, string? Phone = null);
 
 /// <summary>Danh bạ cán bộ và chi nhánh của identity-service (AccessService, task T2.C3).</summary>
 public interface IOfficerDirectory

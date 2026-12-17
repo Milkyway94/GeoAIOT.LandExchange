@@ -1,0 +1,12 @@
+# Bản triển khai trien-khai-mau, môi trường dev: ApplicationSet gddd-dev đọc tệp này (git generator).
+deployment: trien-khai-mau
+environment: dev
+project: gddd
+targetRevision: main
+# CẦN CHỐT: T4.8-CLUSTER — cụm đích (địa chỉ API server đăng ký trong ArgoCD).
+server: https://kubernetes.default.svc
+# dev: một namespace (docs/02 mục 6.1).
+namespaces:
+  public: gddd-mau-dev
+  internal: gddd-mau-dev
+  data: gddd-mau-dev

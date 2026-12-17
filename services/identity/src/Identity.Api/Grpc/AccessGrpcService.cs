@@ -35,6 +35,18 @@ public sealed class AccessGrpcService(
     }
 
     /// <inheritdoc />
+    /// <remarks>Task T4.C2 phần E: người nhận thông báo cấp thành phố; phản hồi không có thông tin liên hệ.</remarks>
+    public override async Task<ListCityWideOfficersByRoleResponse> ListCityWideOfficersByRole(ListCityWideOfficersByRoleRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var officers = await directory.ListCityWideByRoleAsync(request.RoleCode, context.CancellationToken).ConfigureAwait(false);
+        var response = new ListCityWideOfficersByRoleResponse();
+        response.Officers.AddRange(officers.Select(ToName));
+        return response;
+    }
+
+    /// <inheritdoc />
     public override async Task<BatchGetOfficerNamesResponse> BatchGetOfficerNames(BatchGetOfficerNamesRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -129,6 +141,12 @@ public sealed class AccessGrpcService(
         if (branch.Address is { } address)
         {
             response.Address = address;
+        }
+
+        // Task T4.C2: số điện thoại công khai của chi nhánh (RegistryBranchContact); vắng khi chưa nạp.
+        if (branch.Phone is { } phone)
+        {
+            response.Phone = phone;
         }
 
         return response;

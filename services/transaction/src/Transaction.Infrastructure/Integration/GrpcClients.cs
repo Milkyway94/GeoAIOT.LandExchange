@@ -164,7 +164,18 @@ public sealed class GrpcParcelDirectory(Lp.LandParcelService.LandParcelServiceCl
         ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(p.TradeStatus),
         ProtoEnums.To<Lp.ParcelSyncStatus, ParcelSyncStatus>(p.SyncStatus),
         p.IsDigitized,
-        [.. certificates.Select(c => new CertificateInfo(Guid.Parse(c.Id), c.CertificateNo, ProtoEnums.Text(c.Status), ProtoEnums.Date(c.IssuedDate)))]);
+        [.. certificates.Select(c => new CertificateInfo(
+            Guid.Parse(c.Id), c.CertificateNo, ProtoEnums.Text(c.Status), ProtoEnums.Date(c.IssuedDate),
+            c.HasIssuedBy ? c.IssuedBy : null,
+            c.HasIssuedAddressText ? c.IssuedAddressText : null,
+            c.HasIssuedAdminUnitCode ? c.IssuedAdminUnitCode : null,
+            c.HasAreaM2 ? ProtoEnums.Dec(c.AreaM2) : null))],
+        // QT-CD2 (task T4.C0): address_resolution_status bắt buộc trong OfficerCaseParcelDetail.
+        p.AddressResolutionStatus,
+        p.HasLegacyAddressText ? p.LegacyAddressText : null,
+        p.HasLegacyAdminUnitCode ? p.LegacyAdminUnitCode : null,
+        p.HasTradeStatusReason ? p.TradeStatusReason : null,
+        p.Version);
 }
 
 /// <summary>IReferencePriceSource qua gddd.pricing.v1.PricingService.</summary>
@@ -372,15 +383,27 @@ public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient c
 public sealed class GrpcParcelCaseHold(Lp.LandParcelService.LandParcelServiceClient client, IOptions<ServiceEndpointsOptions> options) : IParcelCaseHold
 {
     /// <inheritdoc />
-    public async Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
+    public async Task<ParcelTradeStatus?> SetAsync(ParcelCaseHoldRequest request, CancellationToken cancellationToken)
     {
-        var request = new Lp.SetParcelCaseHoldRequest { ParcelId = parcelId.ToString("D"), HasOpenCase = hasOpenCase };
-        if (caseId is { } id)
+        ArgumentNullException.ThrowIfNull(request);
+        var message = new Lp.SetParcelCaseHoldRequest { ParcelId = request.ParcelId.ToString("D"), HasOpenCase = request.HasOpenCase };
+        if (request.CaseId is { } id)
         {
-            request.CaseId = id.ToString("D");
+            message.CaseId = id.ToString("D");
         }
 
-        var r = await GrpcCall.RunAsync(o => client.SetParcelCaseHoldAsync(request, o), options.Value.Timeout, cancellationToken);
+        // Task T4.C0: case_code (trade_status_reason) và case_ended (bản chiếu parcel_open_case, QT-P7).
+        if (!string.IsNullOrWhiteSpace(request.CaseCode))
+        {
+            message.CaseCode = request.CaseCode;
+        }
+
+        if (request.CaseEnded is { } ended)
+        {
+            message.CaseEnded = ended;
+        }
+
+        var r = await GrpcCall.RunAsync(o => client.SetParcelCaseHoldAsync(message, o), options.Value.Timeout, cancellationToken);
         return r.TradeStatus == Lp.ParcelTradeStatus.Unspecified ? null : ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(r.TradeStatus);
     }
 }
@@ -412,7 +435,7 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
             options.Value.Timeout, cancellationToken, true);
         return r is null || !Guid.TryParse(r.RegistryBranchId, out var id)
             ? null
-            : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null);
+            : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null, r.HasPhone ? r.Phone : null);
     }
     /// <inheritdoc />
     public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
@@ -421,5 +444,42 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
         request.OfficerIds.Add(officerId.ToString("D"));
         var r = await GrpcCall.RunAsync(o => client.BatchGetOfficerNamesAsync(request, o), options.Value.Timeout, cancellationToken);
         return r.Officers.FirstOrDefault(x => Guid.TryParse(x.OfficerId, out var id) && id == officerId)?.FullName;
+    }
+}
+
+/// <summary>
+/// ILedgerStatusSource qua gddd.blockchain.v1.AnchorService.GetLedgerStatus (task T4.C2, docs/04 QT-AL8): cùng nguồn với
+/// GET /admin/ledger/status. Không đọc được (UNAVAILABLE, DEADLINE_EXCEEDED, lỗi khác) hoặc không có lớp yêu cầu thì trả
+/// null: điều kiện cutover không xác nhận được, nên đổi ledger_primary_network bị từ chối LEDGER_CUTOVER_NOT_READY (QT-S2a).
+/// </summary>
+public sealed class GrpcLedgerStatusSource(Bc.AnchorService.AnchorServiceClient client, IOptions<ServiceEndpointsOptions> options) : ILedgerStatusSource
+{
+    /// <inheritdoc />
+    public async Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken)
+    {
+        Bc.GetLedgerStatusResponse r;
+        try
+        {
+            r = await GrpcCall.RunAsync(o => client.GetLedgerStatusAsync(new Bc.GetLedgerStatusRequest(), o), options.Value.Timeout, cancellationToken);
+        }
+        catch (GdddException)
+        {
+            return null;
+        }
+
+        return Map(r, network);
+    }
+
+    /// <summary>Chọn lớp <paramref name="network"/> trong phản hồi; UNSPECIFIED hoặc vắng thì null (không xác nhận được).</summary>
+    public static LedgerLayerStatus? Map(Bc.GetLedgerStatusResponse response, string network)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        var layer = response.Layers.FirstOrDefault(l => ProtoEnums.Text(l.Network) == network);
+        if (layer is null || layer.Status == Bc.IntegrationStatus.Unspecified)
+        {
+            return null;
+        }
+
+        return new LedgerLayerStatus(network, ProtoEnums.Text(layer.Status), layer.PendingCount);
     }
 }

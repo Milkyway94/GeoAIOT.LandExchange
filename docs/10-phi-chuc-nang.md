@@ -364,7 +364,7 @@ Nguyên tắc kèm theo, bắt buộc: **mỗi yêu cầu của người dùng c
 | Chứng thư | Ngày hết hạn chứng thư TLS, chứng thư kết nối đối tác, chứng thư số của cán bộ | Còn dưới 30 ngày |
 | Kafka | Độ trễ tiêu thụ (consumer lag) theo từng topic, trạng thái Debezium connector, độ trễ khe sao chép logic của PostgreSQL | Khe sao chép logic tồn đọng tăng liên tục 15 phút (khe tồn đọng làm PostgreSQL giữ WAL và đầy ổ đĩa, nên đây là cảnh báo nghiêm trọng); Debezium connector ở trạng thái lỗi là cảnh báo ngay |
 | ETL sang ClickHouse | Thời điểm chạy thành công gần nhất, thời lượng mỗi lần chạy, số bản ghi nạp | Không có lần chạy thành công trong chu kỳ `[CẦN CHỐT]` theo độ trễ báo cáo chốt ở `ADR-004` |
-| Mạng sổ cái Besu | Số validator đang online, chiều cao khối mới nhất và độ lệch chiều cao giữa các node, số khối sinh ra trong 10 phút gần nhất, số kết nối peer của mỗi node, dung lượng ổ đĩa mỗi node | Dưới 3 validator online là cảnh báo mức cao nhất (mạng dừng ghi); một node lệch chiều cao khối quá `[CẦN CHỐT: bao nhiêu khối?]` là node đó mất đồng bộ; ổ đĩa node trên 75% dung lượng |
+| Mạng sổ cái Besu | Số validator đang online, chiều cao khối mới nhất và độ lệch chiều cao giữa các node, số khối sinh ra trong 10 phút gần nhất, số kết nối peer của mỗi node, dung lượng ổ đĩa mỗi node | Dưới 3 validator online là cảnh báo mức cao nhất (mạng dừng ghi); một node lệch chiều cao khối quá `[CẦN CHỐT]` `CC-216` khối là node đó mất đồng bộ (đề xuất của tài liệu, task T5.4: 5 khối, tức 25 giây với chu kỳ khối 5 giây của mạng thử, giá trị `BESU_MAX_HEIGHT_LAG` của `infra/besu`; chưa đo trên mạng bốn cơ quan); ổ đĩa node trên 75% dung lượng. Nguồn số validator online của `GET /api/v1/admin/ledger/status`: [tích hợp](05-tich-hop.md) mục 5.19 quy tắc `besu_validators_online` |
 | Ghi mốc tức thời | Thời gian từ lúc sự kiện thuộc danh sách `anchor_immediate` xảy ra đến lúc `blockchain_anchor.status = confirmed` | `[CẦN CHỐT]` — ngưỡng này phải chốt cùng ngưỡng ở dòng "Ghi mốc sổ cái" trên |
 | Truy vết phân tán | Tỷ lệ yêu cầu có đủ chuỗi truy vết qua các service, số chặng gọi chéo service của một thao tác | Thao tác duyệt hồ sơ có số chặng gọi chéo vượt mức đã thiết kế là dấu hiệu gọi vòng giữa các service |
 
@@ -432,6 +432,10 @@ Những chỉ số này phản ánh công việc chứ không phản ánh máy, 
 - **Phân vùng DEFAULT** cho mỗi bảng: nếu tác vụ không chạy, dòng rơi vào `<bảng>_default` thay vì lỗi ghi. Nhật ký kiểm toán không được mất dòng nào.
 - **Cảnh báo**: phân vùng DEFAULT có dòng là sự cố vận hành, cảnh báo mức cao (mục 10.6 "Nguyên tắc cảnh báo"); số tháng đã có phân vùng phía trước dưới hai cũng cảnh báo.
 - **Xử lý tay khi DEFAULT có dòng**: khi đó create_monthly_partition cho tháng trùng khoảng báo lỗi check_violation (PostgreSQL không cho tạo phân vùng khi DEFAULT đang giữ dòng thuộc khoảng mới), hàm không tự chuyển dòng. Người quản trị cụm, có biên bản: trong một giao dịch, tách bảng DEFAULT, tạo phân vùng tháng, chép dòng sang, gắn lại DEFAULT rỗng. Với `audit_log` phải kiểm lại chuỗi băm sau khi chép (mục [bảo mật](09-bao-mat.md) 9.5 "Chống sửa").
+
+### Tài khoản CDC `gddd_cdc` ở môi trường thật
+
+Đề xuất của tài liệu (task T4.C2 phần D, từ báo cáo T4.1). Migration `common` V002, V003 tạo vai trò `gddd_cdc` ở dạng `NOLOGIN` và không chứa mật khẩu. Ở môi trường thật, bước triển khai (không phải migration) mở đăng nhập: mật khẩu sinh và lưu trong kho bí mật của bản triển khai (điểm 16 mục 10.8.1, [bảo mật](09-bao-mat.md) mục 9.12), một tác vụ triển khai chạy bằng tài khoản quản trị cụm đọc bí mật đó và chạy `ALTER ROLE gddd_cdc WITH LOGIN PASSWORD ...` (cùng câu lệnh với `infra/etl/debezium/mo-dang-nhap-cdc.sh` ở máy phát triển), Debezium đọc cùng bí mật qua biến môi trường hoặc tệp gắn vào container. Không ghi mật khẩu vào Git, Helm values hay nhật ký; xoay mật khẩu bằng cùng tác vụ rồi khởi động lại Debezium. Việc dựng tác vụ này thuộc `platform-infra` (`infra/helm/`, task T4.8).
 
 ### Cấu hình cụm PostgreSQL ảnh hưởng tới ánh xạ lỗi
 
@@ -555,9 +559,41 @@ Yêu cầu với bộ dữ liệu này:
 
 `[CẦN CHỐT]` Địa phương thứ hai dùng cho bộ dữ liệu kiểm thử là một tỉnh giả lập hoàn toàn, hay mô phỏng theo một tỉnh cụ thể mà chủ đầu tư đã nhắm tới? Ai trả lời: chủ đầu tư. Nếu đã có tỉnh cụ thể thì bộ dữ liệu nên mô phỏng theo cơ cấu hành chính thật của tỉnh đó, vì như vậy vừa kiểm được khả năng nhân bản vừa chuẩn bị sẵn cho lần triển khai thật; nếu chưa có thì bộ dữ liệu giả lập phải cố ý khác Cần Thơ ở đủ các điểm nêu tại mục 10.8.3.
 
+### 10.8.5 Khoá cấu hình nhận diện theo bản triển khai
+
+Đề xuất của tài liệu (task T4.C4, từ báo cáo V4 lần 1 lỗi L4; hiện thực ở T4.20, T4.26, T4.27, T4.28, T4.29, T4.30). Yêu cầu nền ở đầu mục 10.8 và `NB-04` là quyết định đã có; bảng dưới chỉ là cách hiện thực đề xuất cho điểm 9 và điểm 10 của mục 10.8.1.
+
+**Nguyên tắc:**
+
+1. Không giá trị riêng địa phương nào (tên tỉnh, thành phố, tên cơ quan, số chi nhánh, địa chỉ, tổng đài, mã và tên tỉnh cũ trước sắp xếp, khung bản đồ, tên Kho bạc, lược đồ liên kết sâu của ứng dụng) viết cứng trong mã nguồn, kể cả làm giá trị mặc định trong mã. Giá trị nằm ở lớp phủ cấu hình của bản triển khai: `infra/helm/deployments/<bản>/` (khối `global.locality` cho web), tệp biến của ứng dụng điện thoại (`mobile/env/<bản>.env`), biến môi trường hoặc `appsettings` của bản triển khai cho service.
+2. Thiếu khoá thì **hiển thị trung tính** ("Sàn giao dịch đất đai", "Văn phòng Đăng ký đất đai"; tổng đài, địa chỉ không hiển thị; khung bản đồ toàn quốc), không bịa giá trị. Ngoại lệ là khoá đi vào chứng từ tài chính: thiếu thì từ chối thao tác (bên dưới), không in chứng từ thiếu tên đơn vị nhận.
+3. Tên khoá giống nhau giữa web, ứng dụng điện thoại và `notification-service` để một bộ giá trị dùng cho cả ba; ứng dụng điện thoại thêm tiền tố `EXPO_PUBLIC_` theo quy ước của Expo, `notification-service` thêm tiền tố `GDDD_` theo quy ước cấu hình của service Go.
+4. Một ảnh container (web, service) và một mã nguồn ứng dụng điện thoại cho mọi bản triển khai (`NB-02`): web đọc khoá **lúc chạy**, không lúc build; ứng dụng điện thoại đọc lúc build vì mỗi bản phát hành lên cửa hàng ứng dụng là một gói riêng (`CC-231`).
+
+| Thành phần | Khoá | Định dạng | Thiếu thì |
+|---|---|---|---|
+| Web (cổng công dân, cổng quản trị), đọc lúc chạy (`web/src/lib/runtimeConfig.ts`) | `LOCALITY_NAME` | Tên địa phương, ví dụ "thành phố <tên>" | Tên sàn, tên Sở không kèm địa phương |
+| | `REGISTRY_OFFICE_NAME` | Tên Văn phòng Đăng ký đất đai | "Văn phòng Đăng ký đất đai" ghép `LOCALITY_NAME` nếu có |
+| | `SUPPORT_HOTLINE` | Tổng đài hỗ trợ (`CC-111`) | Không hiển thị |
+| | `SUPPORT_ADDRESS` | Địa chỉ cơ quan, nơi tiếp công dân | Không hiển thị |
+| | `LEGACY_PROVINCES` | `mã:tên,mã:tên` — địa bàn cấp tỉnh trước sắp xếp, mã khớp `admin_unit.legacy_province_code` | Rỗng; mã gặp trong dữ liệu mà không có tên thì hiện "Mã <mã>" |
+| | `MAP_INITIAL_VIEW` | `kinh độ,vĩ độ,mức thu phóng` (chỉ cổng công dân) | Khung toàn quốc |
+| | `MAP_INITIAL_BOUNDS` | `tây,nam,đông,bắc` (chỉ cổng công dân) | Suy từ `MAP_INITIAL_VIEW`; không có cả hai thì toàn quốc |
+| Ứng dụng điện thoại, đọc lúc build (`mobile/src/lib/locality.ts`, `mobile/app.config.ts`) | `EXPO_PUBLIC_LOCALITY_NAME`, `EXPO_PUBLIC_REGISTRY_OFFICE_NAME`, `EXPO_PUBLIC_SUPPORT_HOTLINE`, `EXPO_PUBLIC_SUPPORT_ADDRESS`, `EXPO_PUBLIC_LEGACY_PROVINCES`, `EXPO_PUBLIC_MAP_INITIAL_VIEW`, `EXPO_PUBLIC_MAP_INITIAL_BOUNDS` | Như dòng web cùng tên | Như web |
+| | `EXPO_PUBLIC_APP_SCHEME` | Lược đồ liên kết sâu (`redirect_uri` VNeID, địa chỉ quay về sau Cổng thanh toán; `CC-228`, `CC-229`) | Mã nguồn hiện còn mặc định là lược đồ của bản triển khai đầu tiên (`DEFAULT_APP_SCHEME`); việc còn lại của ứng dụng điện thoại: bỏ mặc định riêng địa phương (giá trị trung tính, hoặc dừng build khi thiếu khoá) |
+| | `APP_SLUG`, `APP_BUNDLE_ID` | Slug Expo, định danh gói iOS/Android (`CC-231`) | Giá trị trung tính của mã nguồn |
+| `transaction-service` | `Finance:TreasuryName` | Tên Kho bạc Nhà nước nhận tiền, in trên đơn nộp tiền và đặt cọc | Không có mặc định trong mã: cảnh báo lúc khởi động; tạo đơn nộp tiền, đặt cọc trả `503 INTEGRATION_NOT_CONNECTED` |
+| `pricing-service`, `reporting-service` | `Gddd:LegacyProvinceNames` | Ánh xạ mã → tên địa bàn cấp tỉnh trước sắp xếp (khoá là mã, giá trị là tên) | Rỗng; hiển thị mã |
+| `notification-service` (task T4.29) | `GDDD_LOCALITY_NAME`, `GDDD_LOCALITY_SHORT_NAME`, `GDDD_REGISTRY_OFFICE_NAME`, `GDDD_SUPPORT_HOTLINE` | Điền bốn biến cố định của mẫu thông báo `{{platform_name}}`, `{{platform_short_name}}`, `{{registry_office_name}}`, `{{support_hotline}}` (service điền từ cấu hình, mẫu không chứa giá trị riêng địa phương). Tên ngắn dùng cho SMS, Zalo; rỗng thì dùng tên đầy đủ. Không quá 200 ký tự, không chứa `{{` hay ký tự điều khiển | Giá trị trung tính ("Sàn giao dịch đất đai", "Sàn GDĐĐ", "Văn phòng Đăng ký đất đai", "tổng đài hỗ trợ của Văn phòng Đăng ký đất đai") |
+
+Khoá cấu hình trên khác `system_setting.province_name` (cấu hình nghiệp vụ đọc qua `GET /admin/settings`). Hai nguồn cùng nói tên địa phương là trùng lặp có chủ ý ở giai đoạn này: khoá triển khai cần có trước khi cơ sở dữ liệu sẵn sàng (trang đăng nhập, mẫu thông báo lúc khởi động). Gộp về một nguồn hay không là việc của lần rà soát sau, không chặn nghiệm thu `NB-04`.
+
+Hợp đồng (`contracts/openapi/`, `contracts/proto/`, `contracts/events/`) cũng không mang con số hay tên riêng của địa phương trong mô tả; ví dụ dữ liệu ghi rõ là giả lập (task T4.C4). Còn lại chưa trung tính: tên gốc module Go và `ErrorInfo.domain` `gddd-cantho` (`CẦN CHỐT: T0.5-GO-MODULE`, đổi cùng lúc với `go_package_prefix`).
+
 ## Lịch sử thay đổi
 
 | Ngày | Thay đổi | Căn cứ |
 |---|---|---|
 | 10/12/2026 | Cập nhật các chỗ nhắc stack theo bản Technical Design của chủ đầu tư (xác nhận 10/12/2026): vai trò của Kafka và RabbitMQ ở bảng dự phòng; thêm Elasticsearch 8 và Keycloak tự host vào bảng dự phòng, RPO và RTO, sao lưu, giám sát; chỉ số đăng nhập cán bộ lấy từ Keycloak | [Kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1 và 13.3; [kiến trúc](02-kien-truc.md) `ADR-006`, `ADR-015`, `ADR-016`; task `T0.1` |
 | 10/12/2026 | Thêm mục "Cấu hình cụm PostgreSQL ảnh hưởng tới ánh xạ lỗi" (giữ tham số lc_messages mặc định), đề xuất của tài liệu | Hiện thực `libs/dotnet/Gddd.Errors` task `T1.2b`; task `T1.C4` |
+| 16/12/2026 | Thêm mục 10.8.5 "Khoá cấu hình nhận diện theo bản triển khai" (web, ứng dụng điện thoại, `transaction-service`, `pricing-service`, `reporting-service`, `notification-service`), đề xuất của tài liệu | Báo cáo V4 lần 1 lỗi L4; task `T4.C4` |

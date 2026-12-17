@@ -299,8 +299,8 @@ func (AnchorCrossCheckStatus) EnumDescriptor() ([]byte, []int) {
 	return file_gddd_blockchain_v1_enums_proto_rawDescGZIP(), []int{4}
 }
 
-// Postgres: ledger_record_type. Danh sách đóng chín loại bản ghi bắt buộc ghi mốc
-// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc chín loại này.
+// Postgres: ledger_record_type. Danh sách đóng mười ba loại bản ghi bắt buộc ghi mốc
+// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc mười ba loại này.
 type LedgerRecordType int32
 
 const (
@@ -314,21 +314,35 @@ const (
 	LedgerRecordType_LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION    LedgerRecordType = 7
 	LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION    LedgerRecordType = 8
 	LedgerRecordType_LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE LedgerRecordType = 9
+	// Thêm ở task T4.C0 (đề xuất, blockchain V006): quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu.
+	LedgerRecordType_LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION LedgerRecordType = 10
+	// Thêm ở task T4.C1 (đề xuất, blockchain V007): đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ.
+	LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD LedgerRecordType = 11
+	// Thêm ở task T4.C2 (đề xuất, blockchain V008, CC-233): thay đổi cấu hình có hiệu lực, phê duyệt hoặc từ chối
+	// đề nghị thay đổi cấu hình (dòng system_setting_history change_kind applied, approved, rejected; QT-S6).
+	LedgerRecordType_LEDGER_RECORD_TYPE_SETTING_CHANGE LedgerRecordType = 12
+	// Thêm ở task T4.C2 (đề xuất, blockchain V008, CC-233): văn bản trả lời cuối cùng của phản ánh, khiếu nại,
+	// tố cáo (complaint_response có is_final = true; QT-K8).
+	LedgerRecordType_LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE LedgerRecordType = 13
 )
 
 // Enum value maps for LedgerRecordType.
 var (
 	LedgerRecordType_name = map[int32]string{
-		0: "LEDGER_RECORD_TYPE_UNSPECIFIED",
-		1: "LEDGER_RECORD_TYPE_CASE_APPROVAL",
-		2: "LEDGER_RECORD_TYPE_CASE_REJECTION",
-		3: "LEDGER_RECORD_TYPE_CASE_STEP_CHANGE",
-		4: "LEDGER_RECORD_TYPE_LEGAL_DATA_CHANGE",
-		5: "LEDGER_RECORD_TYPE_RESTRICTION_ADD",
-		6: "LEDGER_RECORD_TYPE_RESTRICTION_REMOVE",
-		7: "LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION",
-		8: "LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION",
-		9: "LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE",
+		0:  "LEDGER_RECORD_TYPE_UNSPECIFIED",
+		1:  "LEDGER_RECORD_TYPE_CASE_APPROVAL",
+		2:  "LEDGER_RECORD_TYPE_CASE_REJECTION",
+		3:  "LEDGER_RECORD_TYPE_CASE_STEP_CHANGE",
+		4:  "LEDGER_RECORD_TYPE_LEGAL_DATA_CHANGE",
+		5:  "LEDGER_RECORD_TYPE_RESTRICTION_ADD",
+		6:  "LEDGER_RECORD_TYPE_RESTRICTION_REMOVE",
+		7:  "LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION",
+		8:  "LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION",
+		9:  "LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE",
+		10: "LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION",
+		11: "LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD",
+		12: "LEDGER_RECORD_TYPE_SETTING_CHANGE",
+		13: "LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE",
 	}
 	LedgerRecordType_value = map[string]int32{
 		"LEDGER_RECORD_TYPE_UNSPECIFIED":              0,
@@ -341,6 +355,10 @@ var (
 		"LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION":    7,
 		"LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION":    8,
 		"LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE": 9,
+		"LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION": 10,
+		"LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD":     11,
+		"LEDGER_RECORD_TYPE_SETTING_CHANGE":           12,
+		"LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE":       13,
 	}
 )
 
@@ -439,6 +457,64 @@ func (AuditActionCategory) EnumDescriptor() ([]byte, []int) {
 	return file_gddd_blockchain_v1_enums_proto_rawDescGZIP(), []int{6}
 }
 
+// Postgres: integration_status. Trạng thái một lớp sổ cái trong GetLedgerStatus (docs/04 QT-AL3: bốn giá trị,
+// không có failing). Thêm ở task T4.C2. Enum Postgres định nghĩa ở db/land_parcel (trạng thái đầu nối); dùng
+// chung giá trị, không phải cột của blockchain-service.
+type IntegrationStatus int32
+
+const (
+	IntegrationStatus_INTEGRATION_STATUS_UNSPECIFIED   IntegrationStatus = 0
+	IntegrationStatus_INTEGRATION_STATUS_HEALTHY       IntegrationStatus = 1
+	IntegrationStatus_INTEGRATION_STATUS_DEGRADED      IntegrationStatus = 2
+	IntegrationStatus_INTEGRATION_STATUS_DOWN          IntegrationStatus = 3
+	IntegrationStatus_INTEGRATION_STATUS_NOT_CONNECTED IntegrationStatus = 4
+)
+
+// Enum value maps for IntegrationStatus.
+var (
+	IntegrationStatus_name = map[int32]string{
+		0: "INTEGRATION_STATUS_UNSPECIFIED",
+		1: "INTEGRATION_STATUS_HEALTHY",
+		2: "INTEGRATION_STATUS_DEGRADED",
+		3: "INTEGRATION_STATUS_DOWN",
+		4: "INTEGRATION_STATUS_NOT_CONNECTED",
+	}
+	IntegrationStatus_value = map[string]int32{
+		"INTEGRATION_STATUS_UNSPECIFIED":   0,
+		"INTEGRATION_STATUS_HEALTHY":       1,
+		"INTEGRATION_STATUS_DEGRADED":      2,
+		"INTEGRATION_STATUS_DOWN":          3,
+		"INTEGRATION_STATUS_NOT_CONNECTED": 4,
+	}
+)
+
+func (x IntegrationStatus) Enum() *IntegrationStatus {
+	p := new(IntegrationStatus)
+	*p = x
+	return p
+}
+
+func (x IntegrationStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (IntegrationStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_gddd_blockchain_v1_enums_proto_enumTypes[7].Descriptor()
+}
+
+func (IntegrationStatus) Type() protoreflect.EnumType {
+	return &file_gddd_blockchain_v1_enums_proto_enumTypes[7]
+}
+
+func (x IntegrationStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use IntegrationStatus.Descriptor instead.
+func (IntegrationStatus) EnumDescriptor() ([]byte, []int) {
+	return file_gddd_blockchain_v1_enums_proto_rawDescGZIP(), []int{7}
+}
+
 var File_gddd_blockchain_v1_enums_proto protoreflect.FileDescriptor
 
 const file_gddd_blockchain_v1_enums_proto_rawDesc = "" +
@@ -471,7 +547,7 @@ const file_gddd_blockchain_v1_enums_proto_rawDesc = "" +
 	"(ANCHOR_CROSS_CHECK_STATUS_NOT_APPLICABLE\x10\x01\x12%\n" +
 	"!ANCHOR_CROSS_CHECK_STATUS_PENDING\x10\x02\x12%\n" +
 	"!ANCHOR_CROSS_CHECK_STATUS_MATCHED\x10\x03\x12(\n" +
-	"$ANCHOR_CROSS_CHECK_STATUS_MISMATCHED\x10\x04*\xb6\x03\n" +
+	"$ANCHOR_CROSS_CHECK_STATUS_MISMATCHED\x10\x04*\xe6\x04\n" +
 	"\x10LedgerRecordType\x12\"\n" +
 	"\x1eLEDGER_RECORD_TYPE_UNSPECIFIED\x10\x00\x12$\n" +
 	" LEDGER_RECORD_TYPE_CASE_APPROVAL\x10\x01\x12%\n" +
@@ -482,7 +558,12 @@ const file_gddd_blockchain_v1_enums_proto_rawDesc = "" +
 	"%LEDGER_RECORD_TYPE_RESTRICTION_REMOVE\x10\x06\x12,\n" +
 	"(LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION\x10\a\x12,\n" +
 	"(LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION\x10\b\x12/\n" +
-	"+LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE\x10\t*\xf0\x02\n" +
+	"+LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE\x10\t\x12/\n" +
+	"+LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION\x10\n" +
+	"\x12+\n" +
+	"'LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD\x10\v\x12%\n" +
+	"!LEDGER_RECORD_TYPE_SETTING_CHANGE\x10\f\x12)\n" +
+	"%LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE\x10\r*\xf0\x02\n" +
 	"\x13AuditActionCategory\x12%\n" +
 	"!AUDIT_ACTION_CATEGORY_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aAUDIT_ACTION_CATEGORY_AUTH\x10\x01\x12'\n" +
@@ -492,7 +573,13 @@ const file_gddd_blockchain_v1_enums_proto_rawDesc = "" +
 	"#AUDIT_ACTION_CATEGORY_CONFIG_CHANGE\x10\x05\x12+\n" +
 	"'AUDIT_ACTION_CATEGORY_PERMISSION_CHANGE\x10\x06\x12%\n" +
 	"!AUDIT_ACTION_CATEGORY_INTEGRATION\x10\a\x12%\n" +
-	"!AUDIT_ACTION_CATEGORY_DATA_ACCESS\x10\bB\xcd\x01\n" +
+	"!AUDIT_ACTION_CATEGORY_DATA_ACCESS\x10\b*\xbb\x01\n" +
+	"\x11IntegrationStatus\x12\"\n" +
+	"\x1eINTEGRATION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aINTEGRATION_STATUS_HEALTHY\x10\x01\x12\x1f\n" +
+	"\x1bINTEGRATION_STATUS_DEGRADED\x10\x02\x12\x1b\n" +
+	"\x17INTEGRATION_STATUS_DOWN\x10\x03\x12$\n" +
+	" INTEGRATION_STATUS_NOT_CONNECTED\x10\x04B\xcd\x01\n" +
 	"\x16com.gddd.blockchain.v1B\n" +
 	"EnumsProtoP\x01Z=gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1;blockchainv1\xa2\x02\x03GBX\xaa\x02\x12Gddd.Blockchain.V1\xca\x02\x12Gddd\\Blockchain\\V1\xe2\x02\x1eGddd\\Blockchain\\V1\\GPBMetadata\xea\x02\x14Gddd::Blockchain::V1b\x06proto3"
 
@@ -508,7 +595,7 @@ func file_gddd_blockchain_v1_enums_proto_rawDescGZIP() []byte {
 	return file_gddd_blockchain_v1_enums_proto_rawDescData
 }
 
-var file_gddd_blockchain_v1_enums_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_gddd_blockchain_v1_enums_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
 var file_gddd_blockchain_v1_enums_proto_goTypes = []any{
 	(AnchorMode)(0),             // 0: gddd.blockchain.v1.AnchorMode
 	(AnchorStatus)(0),           // 1: gddd.blockchain.v1.AnchorStatus
@@ -517,6 +604,7 @@ var file_gddd_blockchain_v1_enums_proto_goTypes = []any{
 	(AnchorCrossCheckStatus)(0), // 4: gddd.blockchain.v1.AnchorCrossCheckStatus
 	(LedgerRecordType)(0),       // 5: gddd.blockchain.v1.LedgerRecordType
 	(AuditActionCategory)(0),    // 6: gddd.blockchain.v1.AuditActionCategory
+	(IntegrationStatus)(0),      // 7: gddd.blockchain.v1.IntegrationStatus
 }
 var file_gddd_blockchain_v1_enums_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -536,7 +624,7 @@ func file_gddd_blockchain_v1_enums_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_blockchain_v1_enums_proto_rawDesc), len(file_gddd_blockchain_v1_enums_proto_rawDesc)),
-			NumEnums:      7,
+			NumEnums:      8,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   0,

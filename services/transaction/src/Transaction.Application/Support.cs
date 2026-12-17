@@ -33,6 +33,10 @@ public static class Errors
     public static GdddException RejectReason(string issue, Exception? innerException = null) =>
         new(ErrorCodes.CaseRejectReasonRequired, details: [Detail("reject_reason_code", issue)], innerException: innerException);
 
+    /// <summary>CASE_INVALID_TRANSITION cho thao tác không đổi trạng thái nhưng không nhận ở trạng thái hiện tại.</summary>
+    public static GdddException ActionNotAllowedInState(Domain.CaseState current) =>
+        new(ErrorCodes.CaseInvalidTransition, details: [Detail("state", "current", Domain.EnumText.Of(current))]);
+
     /// <summary>CASE_INVALID_TRANSITION kèm trạng thái hiện tại.</summary>
     public static GdddException InvalidTransition(Domain.CaseState from, Domain.CaseState to) =>
         new(ErrorCodes.CaseInvalidTransition, details:

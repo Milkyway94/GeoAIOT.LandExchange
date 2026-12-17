@@ -9,7 +9,7 @@ namespace Gddd.Outbox;
 public sealed record EventDefinition(string Name, int Version, string AggregateType, string KafkaTopic, string PartitionKey);
 
 /// <summary>
-/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 52 sự kiện; bốn sự kiện kết quả liên thông thêm ở T3.C1, case.party_linked thêm ở T3.C2).
+/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 55 sự kiện; bốn sự kiện kết quả liên thông thêm ở T3.C1, case.party_linked thêm ở T3.C2, privacy_request.due_soon và .overdue thêm ở T4.C0, periodic_report.overdue thêm ở T4.C2).
 /// Kiểm thử EventCatalogTests đọc catalog.yaml và so từng dòng; hợp đồng đổi mà bảng này không đổi
 /// thì kiểm thử thất bại. Không thêm sự kiện ở đây trước khi catalog.yaml có sự kiện đó.
 /// </summary>
@@ -77,6 +77,9 @@ public static class EventCatalog
         new("complaint.submitted", 1, "complaint", "gddd.domain.complaint", "payload.complaint_id"),
         new("complaint.answered", 1, "complaint", "gddd.domain.complaint", "payload.complaint_id"),
         new("complaint.due_soon", 1, "complaint", "gddd.domain.complaint", "payload.complaint_id"),
+        new("privacy_request.due_soon", 1, "data_subject_request", "gddd.domain.privacy_request", "payload.request_id"),
+        new("privacy_request.overdue", 1, "data_subject_request", "gddd.domain.privacy_request", "payload.request_id"),
+        new("periodic_report.overdue", 1, "periodic_report", "gddd.domain.periodic_report", "payload.periodic_report_id"),
         new("sync.started", 1, "sync_job", "gddd.domain.sync", "payload.sync_job_id"),
         new("sync.completed", 1, "sync_job", "gddd.domain.sync", "payload.sync_job_id"),
         new("sync.failed", 1, "sync_job", "gddd.domain.sync", "payload.sync_job_id"),

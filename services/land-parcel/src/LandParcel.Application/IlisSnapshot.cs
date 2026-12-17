@@ -42,7 +42,16 @@ public sealed record IlisSnapshotParcel(
     DateOnly? TermEndDate);
 
 /// <summary>Một phần tử payload.certificates.</summary>
-public sealed record IlisSnapshotCertificate(string? IlisCertificateId, string CertificateNo, DateOnly? IssuedDate, CertificateStatus Status);
+/// <param name="IlisCertificateId">ilis_certificate_id.</param>
+/// <param name="CertificateNo">certificate_no.</param>
+/// <param name="IssuedDate">issued_date.</param>
+/// <param name="Status">status.</param>
+/// <param name="ReplacedByCertificateNo">
+/// replaced_by_certificate_no (T4.C1, G-21, docs/05 mục 5.2): số Giấy chứng nhận mới đã thay giấy này; chỉ có khi
+/// status = replaced. Vắng hoặc null khi iLIS không báo (CẦN CHỐT: CC-08).
+/// </param>
+public sealed record IlisSnapshotCertificate(
+    string? IlisCertificateId, string CertificateNo, DateOnly? IssuedDate, CertificateStatus Status, string? ReplacedByCertificateNo = null);
 
 /// <summary>Một phần tử payload.land_users (băm và che, không có họ tên đầy đủ).</summary>
 public sealed record IlisSnapshotLandUser(PartyKind OwnerKind, string? OwnerRefHash, string? OwnerRefMasked, string OwnerNameMasked, decimal? ShareRatio);

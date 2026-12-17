@@ -20,15 +20,23 @@ import "@/features/public/land-price/land-price.css";
 import "@/features/public/news/content.css";
 import "@/features/cases/cases.css";
 import "@/features/login/login.css";
+import { localityText } from "@/lib/locality";
+import { readRuntimeConfig } from "@/lib/runtimeConfig";
 import { Providers } from "./providers";
+import { RuntimeConfigProvider } from "./RuntimeConfigProvider";
 
-export const metadata: Metadata = {
-  title: {
-    default: "Sàn giao dịch đất đai TP. Cần Thơ",
-    template: "%s — Sàn giao dịch đất đai TP. Cần Thơ",
-  },
-  description: "Sàn giao dịch quyền sử dụng đất do Sở Nông nghiệp và Môi trường TP. Cần Thơ vận hành.",
-};
+// Dựng động mỗi request để cấu hình bản triển khai (src/lib/runtimeConfig.ts) đọc process.env lúc chạy, không nhúng
+// giá trị lúc build vào trang dựng sẵn (task T4.20: một ảnh web cho mọi bản triển khai).
+export const dynamic = "force-dynamic";
+
+// Tên sàn và cơ quan theo địa phương của bản triển khai, đọc lúc chạy (task T4.27, src/lib/locality.ts).
+export function generateMetadata(): Metadata {
+  const t = localityText(readRuntimeConfig(process.env));
+  return {
+    title: { default: t.siteName, template: `%s — ${t.siteName}` },
+    description: `Sàn giao dịch quyền sử dụng đất do ${t.agencyName} vận hành.`,
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -39,7 +47,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="vi" data-theme="light">
       <body data-theme="light">
-        <Providers>{children}</Providers>
+        <RuntimeConfigProvider config={readRuntimeConfig(process.env)}>
+          <Providers>{children}</Providers>
+        </RuntimeConfigProvider>
       </body>
     </html>
   );

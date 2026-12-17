@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Reporting.Application/Reporting.Application.csproj" />
+    <ProjectReference Include="../../src/Reporting.Infrastructure/Reporting.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

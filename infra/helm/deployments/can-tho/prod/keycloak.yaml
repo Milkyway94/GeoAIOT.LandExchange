@@ -1,0 +1,11 @@
+keycloak:
+  mode: production
+  # CẦN CHỐT: T4.8-KEYCLOAK-DB.
+  dbUrl: jdbc:postgresql://postgres:5432/keycloak?sslmode=require
+  # CẦN CHỐT: T4.8-KC-PROXY-CIDR — dải tài liệu RFC 5737 (không tin nguồn nào) đến khi có dải pod thật.
+  proxyTrustedAddresses: 192.0.2.0/24
+# CẦN CHỐT: CC-04 — VNeID thật: client, issuer, địa chỉ kênh sau. Giá trị dưới là chỗ giữ, không phân giải được.
+vneid:
+  clientId: can-chot-cc-04
+  issuer: https://vneid.can-chot.invalid
+  internalUrl: https://vneid.can-chot.invalid

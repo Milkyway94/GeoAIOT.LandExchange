@@ -3,7 +3,9 @@
 import type { Map as MlMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { formatPriceShort } from "@/lib/format";
-import { INITIAL_VIEW, MAP_LAYERS, type Bounds, type LayerKey, type PinTone, type TileConfig } from "./mapConfig";
+import { withLocality } from "@/lib/locality";
+import { getRuntimeConfig } from "@/lib/runtimeConfig";
+import { initialView, MAP_LAYERS, type Bounds, type LayerKey, type PinTone, type TileConfig } from "./mapConfig";
 
 export interface PricePin {
   lon: number;
@@ -35,7 +37,7 @@ interface Props {
 
 type Status = "loading" | "ready" | "failed";
 
-// Lớp nền: NEXT_PUBLIC_MAP_STYLE_URL nếu có; chưa có thì nền xám trơn, không gọi dịch vụ bản đồ bên ngoài.
+// Lớp nền: MAP_STYLE_URL (đọc lúc chạy, src/lib/runtimeConfig.ts) nếu có; chưa có thì nền xám trơn, không gọi dịch vụ bản đồ bên ngoài.
 // CẦN CHỐT: BASEMAP — nguồn bản đồ nền (tự host hay dịch vụ của Sở).
 const BASE_STYLE: StyleSpecification = {
   version: 8,
@@ -92,12 +94,12 @@ export function MapCanvas({ tiles, layers, pins, focus, onBoundsChange, onPinSel
       try {
         const ml = await import("maplibre-gl");
         if (cancelled || !box.current) return;
-        const styleUrl = process.env.NEXT_PUBLIC_MAP_STYLE_URL;
+        const styleUrl = getRuntimeConfig().mapStyleUrl;
         map = new ml.Map({
           container: box.current,
           style: styleUrl || BASE_STYLE,
-          center: INITIAL_VIEW.center,
-          zoom: INITIAL_VIEW.zoom,
+          center: initialView().center,
+          zoom: initialView().zoom,
           attributionControl: false,
         });
         map.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
@@ -165,7 +167,7 @@ export function MapCanvas({ tiles, layers, pins, focus, onBoundsChange, onPinSel
 
   return (
     <div className="mp-canvas">
-      <div ref={box} className="mp-canvas__map" aria-label="Bản đồ đất đai TP. Cần Thơ" role="region" />
+      <div ref={box} className="mp-canvas__map" aria-label={withLocality("Bản đồ đất đai")} role="region" />
       {status === "loading" ? <div className="mp-canvas__msg">Đang tải bản đồ…</div> : null}
       {status === "failed" ? (
         <div className="mp-canvas__msg" role="status">

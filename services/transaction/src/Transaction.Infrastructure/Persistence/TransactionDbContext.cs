@@ -95,6 +95,15 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     public DbSet<TreasuryReconciliation> Reconciliations => Set<TreasuryReconciliation>();
 
     /// <inheritdoc />
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+
+    /// <inheritdoc />
+    public DbSet<ComplaintResponse> ComplaintResponses => Set<ComplaintResponse>();
+
+    /// <inheritdoc />
+    public DbSet<SystemSettingHistory> SettingHistory => Set<SystemSettingHistory>();
+
+    /// <inheritdoc />
     public DbContext Context => this;
 
     /// <inheritdoc />
@@ -125,11 +134,81 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     }
 
     /// <inheritdoc />
+    public async Task LockCasesAsync(IEnumerable<Guid> caseIds, CancellationToken cancellationToken)
+    {
+        RequireTransaction();
+        foreach (var id in caseIds.Distinct().Order())
+        {
+            await Database.ExecuteSqlAsync($"SELECT 1 FROM shared.transaction_case WHERE id = {id} FOR UPDATE", cancellationToken);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task LockSettingAsync(string key, CancellationToken cancellationToken)
+    {
+        RequireTransaction();
+        await Database.ExecuteSqlAsync($"SELECT 1 FROM \"transaction\".system_setting WHERE key = {key} FOR UPDATE", cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task LockComplaintAsync(Guid complaintId, CancellationToken cancellationToken)
+    {
+        RequireTransaction();
+        await Database.ExecuteSqlAsync($"SELECT 1 FROM \"transaction\".complaint WHERE id = {complaintId} FOR UPDATE", cancellationToken);
+    }
+
+    // Thứ tự khoá cố định (hồ sơ, khiếu nại, khoá cấu hình; trong mỗi loại theo giá trị tăng dần) để hai lệnh không chờ nhau vòng.
+    private async Task LockHistoryParentsAsync(HistoryParents parents, CancellationToken cancellationToken)
+    {
+        await LockCasesAsync(parents.CaseIds, cancellationToken);
+        foreach (var id in parents.ComplaintIds.Order())
+        {
+            await LockComplaintAsync(id, cancellationToken);
+        }
+
+        foreach (var key in parents.SettingKeys.Order(StringComparer.Ordinal))
+        {
+            await LockSettingAsync(key, cancellationToken);
+        }
+    }
+
+    private void RequireTransaction()
+    {
+        if (Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Khoá dòng cha (SELECT ... FOR UPDATE) phải chạy trong giao dịch tường minh.");
+        }
+    }
+
+    // Cột seq (transaction V014): GENERATED ALWAYS AS IDENTITY, ứng dụng không gửi giá trị khi INSERT, không sửa khi UPDATE.
+    private static void WriteSequence(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<long> property)
+    {
+        property.HasColumnName("seq").UseIdentityAlwaysColumn();
+        property.Metadata.SetBeforeSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+        property.Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+    }
+
+    /// <inheritdoc />
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         try
         {
+            var parents = HistoryParents.From(ChangeTracker);
+            if (parents.IsEmpty)
+            {
+                await SaveChangesAsync(cancellationToken);
+                return;
+            }
+
+            // docs/03 mục 2.8 quy tắc 2: seq cấp lúc INSERT, nên khoá dòng cha trước khi ghi dòng lịch sử để thứ tự seq trong
+            // một khoá nhóm trùng thứ tự commit. Khoá và INSERT cùng một giao dịch.
+            await using var transaction = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+            await LockHistoryParentsAsync(parents, cancellationToken);
             await SaveChangesAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
         catch (DbUpdateConcurrencyException ex)
         {
@@ -237,6 +316,7 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             // Khoá ngoại khai cho EF để thứ tự ghi đúng: hồ sơ trước bảng con (chính sách hàng EXISTS theo hồ sơ).
             b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
             b.ToTable("case_state_history", Schema);
+            WriteSequence(b.Property(e => e.Seq));
             b.HasKey(e => e.Id);
             b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.ChangedFields).HasColumnType("jsonb");
@@ -248,6 +328,7 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             // Khoá ngoại khai cho EF để thứ tự ghi đúng: hồ sơ trước bảng con (chính sách hàng EXISTS theo hồ sơ).
             b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
             b.ToTable("case_assignment", Schema);
+            WriteSequence(b.Property(e => e.Seq));
             b.HasKey(e => e.Id);
             b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.Version).IsConcurrencyToken();
@@ -320,6 +401,41 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             b.ToTable("system_setting", Schema);
             b.HasKey(e => e.Key);
             b.Property(e => e.Value).HasColumnType("jsonb");
+            b.Property(e => e.MinValue).HasColumnType("numeric");
+            b.Property(e => e.MaxValue).HasColumnType("numeric");
+            b.Property(e => e.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SystemSettingHistory>(b =>
+        {
+            b.ToTable("system_setting_history", Schema);
+            WriteSequence(b.Property(e => e.Seq));
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.OldValue).HasColumnType("jsonb");
+            b.Property(e => e.NewValue).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<Complaint>(b =>
+        {
+            // Khoá ngoại khai cho EF để thứ tự ghi đúng (chính sách hàng EXISTS theo hồ sơ).
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("complaint", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<ComplaintResponse>(b =>
+        {
+            b.HasOne<Complaint>().WithMany().HasForeignKey(e => e.ComplaintId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("complaint_response", Schema);
+            WriteSequence(b.Property(e => e.Seq));
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
         });
 
         modelBuilder.Entity<LandParcelRow>(b =>

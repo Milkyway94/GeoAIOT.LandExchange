@@ -1,0 +1,32 @@
+{
+  "name": "gddd-postgres",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+    "plugin.name": "pgoutput",
+    "database.hostname": "${DEBEZIUM_PG_HOST}",
+    "database.port": "5432",
+    "database.dbname": "${DEBEZIUM_PG_DB}",
+    "database.user": "gddd_cdc",
+    "database.password": "${DEBEZIUM_PG_PASSWORD}",
+    "topic.prefix": "gddd",
+    "slot.name": "gddd_cdc_slot",
+    "publication.name": "gddd_cdc_publication",
+    "publication.autocreate.mode": "disabled",
+    "table.include.list": "shared\\.land_parcel,shared\\.transaction_case,land_parcel\\.admin_unit,land_parcel\\.admin_unit_mapping,land_parcel\\.land_type,land_parcel\\.parcel_restriction,identity\\.registry_branch_coverage,transaction\\.case_state_history,transaction\\.verification_check,transaction\\.case_risk_flag,transaction\\.case_assignment,transaction\\.listing,transaction\\.fee_item,transaction\\.payment_transaction,transaction\\.escrow_deposit,transaction\\.escrow_movement,identity\\.registry_branch,land_parcel\\.sync_error_queue",
+    "column.exclude.list": "shared\\.land_parcel\\.(address_text|legacy_address_text),shared\\.transaction_case\\.(notary_organization_name|notarized_contract_no|partial_description|created_by_citizen_id|created_via_delegation_id),land_parcel\\.admin_unit\\.(centroid|boundary),transaction\\.case_state_history\\.(client_ip|reason_text|changed_fields|actor_citizen_id|signed_document_key),transaction\\.payment_transaction\\.raw_callback,transaction\\.listing\\.(description|address_display|contact_phone_masked),transaction\\.case_assignment\\.note,transaction\\.escrow_movement\\.note,transaction\\.escrow_deposit\\.(treasury_account|dispute_note),transaction\\.fee_item\\.waive_reason,land_parcel\\.sync_error_queue\\.(error_message|platform_value|external_value|resolution_note|ilis_parcel_id|admin_unit_candidate_codes|reconcile_request_id|requested_by_citizen_id|request_payload_sha256|resolution_audit_log_id)",
+    "snapshot.mode": "initial",
+    "decimal.handling.mode": "string",
+    "time.precision.mode": "adaptive",
+    "tombstones.on.delete": "false",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "true",
+    "topic.creation.default.replication.factor": "${DEBEZIUM_TOPIC_REPLICATION}",
+    "topic.creation.default.partitions": "1",
+    "topic.creation.default.cleanup.policy": "delete",
+    "topic.creation.default.retention.ms": "604800000",
+    "heartbeat.interval.ms": "60000"
+  }
+}

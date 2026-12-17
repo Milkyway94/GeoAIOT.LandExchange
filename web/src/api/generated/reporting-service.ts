@@ -48,6 +48,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -92,6 +93,8 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         put?: never;
@@ -135,6 +138,8 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         put?: never;
@@ -186,6 +191,8 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         delete?: never;
@@ -201,7 +208,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng */
+        /**
+         * Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng
+         * @description Mã quyền data_quality.read, trong phạm vi dữ liệu. Hiện thực T4.1 trả 503 INTEGRATION_NOT_CONNECTED sau khi kiểm
+         *     quyền (danh sách bản ghi lệch nằm ở land-parcel-service, kênh đọc chưa có; CẦN CHỐT: CC-234). Lược đồ data khai ở
+         *     task T4.C3 (đề xuất của tài liệu) để client dựng sẵn; số liệu chỉ đếm theo issue_code, severity, status của
+         *     DataQualityIssue, không có trường nhận dạng thửa hay chủ sử dụng.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -218,12 +232,14 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["DataQualitySummary"];
                         };
                     };
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         put?: never;
@@ -268,6 +284,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -322,6 +339,7 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         post?: never;
@@ -344,6 +362,11 @@ export interface paths {
          * Tạo yêu cầu kết xuất
          * @description Thân theo cột reporting.report_export_request (task T2.C3, đề xuất). Vượt export_approval_records
          *     thì status = pending_approval (QT-RP3).
+         *     Task T4.C2 phần D (đề xuất của tài liệu, theo hiện thực T4.1): luôn trả 201 vì yêu cầu kết xuất đã được tạo;
+         *     khi status = pending_approval thì meta.code = EXPORT_APPROVAL_REQUIRED và không có tệp. Bản trước của QT-RP3
+         *     ghi 202, đã sửa theo. Kết xuất chi tiết (audit_trail, case_list, integration_call_log,
+         *     treasury_reconciliation) trả 503 INTEGRATION_NOT_CONNECTED tới khi CC-180 chốt kênh dữ liệu. format = pdf
+         *     chưa hỗ trợ (CẦN CHỐT T4.1-PDF-LIB): 400 VALIDATION_FAILED, issue not_supported.
          *
          */
         post: {
@@ -404,6 +427,13 @@ export interface paths {
                                 estimated_record_count?: number | null;
                                 includes_personal_data?: boolean;
                             };
+                            meta?: {
+                                /**
+                                 * @description Có khi status = pending_approval (QT-RP3).
+                                 * @enum {string}
+                                 */
+                                code?: "EXPORT_APPROVAL_REQUIRED";
+                            };
                         };
                     };
                 };
@@ -411,6 +441,8 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+                503: components["responses"]["ReportingSourceNotConnected"];
             };
         };
         delete?: never;
@@ -452,6 +484,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -471,7 +504,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Phê duyệt kết xuất vượt 500 bản ghi */
+        /**
+         * Phê duyệt kết xuất vượt 500 bản ghi
+         * @description Quyền report.export.approve. Từ chối bắt buộc note. Task T4.C2 phần D, ghi lại hiện thực T4.1.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -483,7 +519,12 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @enum {string} */
+                        decision: "approve" | "reject";
+                        /** @description Lý do, bắt buộc khi decision = reject. */
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
@@ -503,6 +544,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         delete?: never;
@@ -544,6 +586,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -588,6 +631,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -642,6 +686,7 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         post?: never;
@@ -685,6 +730,7 @@ export interface paths {
                 };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -728,10 +774,79 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/periodic-reports/{id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lập bản điều chỉnh của một kỳ đã chốt
+         * @description Task T4.C2 phần D (đề xuất của tài liệu, docs/04 QT-PP3, QT-PP9; từ báo cáo T4.1). Kỳ gốc phải ở finalized
+         *     và chưa có bản điều chỉnh đang lập (khác: 422 CASE_INVALID_TRANSITION). Tạo dòng periodic_report mới cùng
+         *     schedule_code, period_label, period_from, period_to, phạm vi, due_at của kỳ gốc, adjusts_report_id = id,
+         *     adjust_reason, status = preparing; kỳ gốc giữ nguyên số liệu và chữ ký. Bản điều chỉnh đi tiếp prepare,
+         *     finalize như kỳ thường (người chốt khác người lập, ký số, ghi mốc periodic_report_finalize); khi bản điều
+         *     chỉnh được chốt, kỳ gốc chuyển adjusted. Bản điều chỉnh không chuyển overdue (không có hạn nộp riêng,
+         *     QT-PP8 còn CẦN CHỐT). Quyền periodic_report.prepare. Ghi kiểm toán.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description periodic_report.adjust_reason (chk_pr_adjust). */
+                        adjust_reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Đã tạo bản điều chỉnh */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: Record<string, never>;
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -749,13 +864,22 @@ export interface paths {
         put?: never;
         /**
          * Chốt kỳ và ký phát hành
-         * @description Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc.
+         * @description Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc. Thiếu signature: 403 AUTH_SIGNATURE_REQUIRED
+         *     (QT-PP2); chữ ký không hợp lệ: 403 AUTH_SIGNATURE_INVALID; người chốt là người lập: 403
+         *     PUBLISH_SELF_APPROVAL_FORBIDDEN (QT-PP1). Task T4.C2 phần D, ghi lại hiện thực T4.1.
          *
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -763,7 +887,9 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        signature: components["schemas"]["Signature"];
+                    };
                 };
             };
             responses: {
@@ -783,6 +909,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         delete?: never;
@@ -800,11 +927,19 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lập hoặc chỉnh số liệu một kỳ */
+        /**
+         * Lập hoặc chỉnh số liệu một kỳ
+         * @description Số liệu tính từ kho báo cáo tại thời điểm gọi; kỳ đã chốt trả 422 CASE_INVALID_TRANSITION (QT-PP3). If-Match
+         *     là version của kỳ. Task T4.C2 phần D, ghi lại hiện thực T4.1.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -812,7 +947,10 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Ghi chú của người lập, lưu cùng số liệu. */
+                        notes?: string | null;
+                    };
                 };
             };
             responses: {
@@ -832,6 +970,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         delete?: never;
@@ -847,10 +986,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện */
+        /**
+         * Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện
+         * @description Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+         *     thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+         *     invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+         *     INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+         *     AdminReportQueries, báo cáo T4.7).
+         *     Mỗi điều kiện Điều 55 một dòng (đúng bốn khoản); kiểm bổ sung thứ năm "không bị hạn chế quyền" không thuộc báo cáo này.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                    /** @description Lọc theo hình thức giao dịch; nhiều giá trị cách nhau bằng dấu phẩy. Giá trị lạ trả 400 VALIDATION_FAILED issue invalid_value. Thêm ở task T4.C3 (đề xuất của tài liệu, theo hiện thực T4.1). */
+                    case_type?: components["parameters"]["ReportCaseTypeFilter"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -864,12 +1019,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["Article55PassRateReport"];
+                            meta: components["schemas"]["ReportMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -888,7 +1046,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp
+         * Thống kê theo phường, xã; theo khu vực đăng ký (chi nhánh); theo địa bàn trước sắp xếp
          * @description Ba cách nhóm theo địa bàn là tham số group_by của endpoint này, không phải
          *     ba endpoint. legacy_province_code lọc về một địa bàn trước sắp xếp. Dùng ở
          *     A-01 (khối giao dịch theo địa bàn, top phường và xã) và A-09.
@@ -939,6 +1097,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -956,10 +1115,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Theo loại giao dịch */
+        /**
+         * Theo loại giao dịch
+         * @description Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+         *     thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+         *     invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+         *     INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+         *     AdminReportQueries, báo cáo T4.7).
+         *     Từ chối (rejected) và trả lại (returned) đếm riêng.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                    /** @description Lọc theo hình thức giao dịch; nhiều giá trị cách nhau bằng dấu phẩy. Giá trị lạ trả 400 VALIDATION_FAILED issue invalid_value. Thêm ở task T4.C3 (đề xuất của tài liệu, theo hiện thực T4.1). */
+                    case_type?: components["parameters"]["ReportCaseTypeFilter"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -973,12 +1148,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["CaseTypeReport"];
+                            meta: components["schemas"]["ReportMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -996,10 +1174,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng */
+        /**
+         * Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng
+         * @description Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+         *     thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+         *     invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+         *     INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+         *     AdminReportQueries, báo cáo T4.7).
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                    /** @description Lọc theo hình thức giao dịch; nhiều giá trị cách nhau bằng dấu phẩy. Giá trị lạ trả 400 VALIDATION_FAILED issue invalid_value. Thêm ở task T4.C3 (đề xuất của tài liệu, theo hiện thực T4.1). */
+                    case_type?: components["parameters"]["ReportCaseTypeFilter"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1013,12 +1206,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["CaseVolumeReport"];
+                            meta: components["schemas"]["ReportMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1086,6 +1282,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1103,10 +1300,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Thu ngân sách theo khoản và theo tháng */
+        /**
+         * Thu ngân sách theo khoản và theo tháng
+         * @description Mã quyền report.read, trong phạm vi dữ liệu (QT-RP5). period_from, period_to bắt buộc theo hiện thực T4.1:
+         *     thiếu thì 400 VALIDATION_FAILED issue required, period_to trước period_from hoặc kỳ quá 3660 ngày thì issue
+         *     invalid_range (CẦN CHỐT kỳ mặc định, xem PeriodFrom). Kho báo cáo chưa có lần tổng hợp nào thì 502
+         *     INTEGRATION_UNAVAILABLE. Lược đồ data khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực reporting-service
+         *     AdminReportQueries, báo cáo T4.7).
+         *     Không lọc theo case_type: khoản thu (fee_item đã nộp) nhóm theo fee_type và tháng nộp (paid_at, giờ Việt Nam);
+         *     service bỏ qua case_type nếu truyền, nên tham số không khai ở đây.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1120,12 +1332,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["RevenueReport"];
+                            meta: components["schemas"]["ReportMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1178,6 +1393,7 @@ export interface paths {
                     };
                 };
                 429: components["responses"]["RateLimited"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1236,6 +1452,7 @@ export interface paths {
                 };
                 400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1253,7 +1470,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tải dữ liệu mở dạng CSV */
+        /**
+         * Tải dữ liệu mở dạng CSV
+         * @description Tệp CSV UTF-8, tên gia-giao-dich-da-cong-bo.csv, cùng bộ lọc và cùng ngưỡng công bố với GET /market-prices.
+         *     Sửa ở task T4.C2 phần D: bản trước khai application/json, service trả text/csv.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1266,15 +1488,15 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        "Content-Disposition"?: string;
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            data?: Record<string, never>;
-                        };
+                        "text/csv": string;
                     };
                 };
                 429: components["responses"]["RateLimited"];
+                502: components["responses"]["ReportingUpstreamUnavailable"];
             };
         };
         put?: never;
@@ -1403,7 +1625,7 @@ export interface components {
             by_legacy_province: (components["schemas"]["DigitizationTotals"] & {
                 /** @description Cột admin_unit.legacy_province_code. CẦN CHỐT mã chính thức của ba địa bàn cũ (docs/03). */
                 legacy_province_code: string;
-                /** @example Cần Thơ (cũ) */
+                /** @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập) */
                 legacy_province_name: string;
                 ward_count: number;
                 commune_count: number;
@@ -1428,7 +1650,7 @@ export interface components {
             admin_unit?: components["schemas"]["AdminUnitRef"] | null;
             registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
             legacy_province_code?: string | null;
-            /** @example Sóc Trăng (cũ) */
+            /** @example Tỉnh Giả Lập B (cũ, dữ liệu giả lập) */
             legacy_province_name?: string | null;
             ward_count?: number | null;
             commune_count?: number | null;
@@ -1499,6 +1721,106 @@ export interface components {
             occurrence_count?: number;
             status?: components["schemas"]["SyncErrorStatus"];
             blocks_transaction?: boolean;
+        };
+        /** @description data của GET /admin/reports/case-volume (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1). */
+        CaseVolumeReport: {
+            /** Format: int64 */
+            case_count: number;
+            /**
+             * Format: int64
+             * @description Tổng giá trị (đồng) theo giá khai; null khi định nghĩa giá trị chưa bật (cấu hình reporting-service).
+             */
+            total_value_vnd: number | null;
+            /** @description Chuỗi theo tháng trong kỳ, tháng theo giờ Asia/Ho_Chi_Minh. */
+            monthly: {
+                /** @description yyyy-MM */
+                month: string;
+                /** Format: int64 */
+                case_count: number;
+                /** Format: int64 */
+                total_value_vnd: number | null;
+            }[];
+        };
+        /** @description data của GET /admin/reports/by-case-type (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1). */
+        CaseTypeReport: {
+            items: {
+                case_type: components["schemas"]["CaseType"];
+                /** Format: int64 */
+                case_count: number;
+                /** Format: int64 */
+                total_value_vnd: number | null;
+                /** Format: int64 */
+                completed_count: number;
+                /**
+                 * Format: int64
+                 * @description Hồ sơ bị từ chối về nội dung (rejected).
+                 */
+                rejected_count: number;
+                /**
+                 * Format: int64
+                 * @description Hồ sơ bị trả lại vì quá hạn bổ sung (returned), khác rejected.
+                 */
+                returned_count: number;
+            }[];
+        };
+        /** @description data của GET /admin/reports/article55-pass-rate (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1). Mỗi
+         *     phần tử một điều kiện Điều 55, không gộp; kết quả chính thức cuối cùng của mỗi hồ sơ.
+         *      */
+        Article55PassRateReport: {
+            conditions: {
+                condition_code: components["schemas"]["VerificationConditionCode"];
+                /** Format: int64 */
+                pass_count: number;
+                /** Format: int64 */
+                fail_count: number;
+                /** Format: int64 */
+                pending_count: number;
+                /** Format: int64 */
+                manual_check_count: number;
+                /** @description pass / (pass + fail) × 100, làm tròn hai chữ số; null khi chưa có kết quả đạt hoặc không đạt. */
+                pass_rate_pct: number | null;
+                /**
+                 * Format: int64
+                 * @description Số hồ sơ bị từ chối có điều kiện này không đạt.
+                 */
+                rejected_case_count: number;
+            }[];
+        };
+        /** @description data của GET /admin/reports/revenue (task T4.C3, đề xuất của tài liệu, theo hiện thực T4.1). */
+        RevenueReport: {
+            /** Format: int64 */
+            total_amount_vnd: number;
+            /** @description Một dòng cho mỗi cặp (fee_type, tháng nộp). */
+            items: {
+                /** @enum {string} */
+                fee_type: "personal_income_tax" | "registration_fee" | "appraisal_fee" | "change_registration_fee" | "notary_fee" | "other" | "mortgage_registration_fee";
+                /** @description yyyy-MM theo giờ Asia/Ho_Chi_Minh của paid_at */
+                month: string;
+                /** Format: int64 */
+                amount_vnd: number;
+                /** Format: int64 */
+                item_count: number;
+            }[];
+        };
+        /** @description data của GET /admin/data-quality/summary (task T4.C3, đề xuất của tài liệu; endpoint còn trả 503 tới khi CC-234
+         *     chốt kênh đọc). Đếm bản ghi lệch còn mở (status open, investigating) trong phạm vi dữ liệu của cán bộ.
+         *      */
+        DataQualitySummary: {
+            open_issue_count: number;
+            /** @description Số bản ghi lệch còn mở đang khoá giao dịch thửa (blocks_transaction). */
+            blocking_issue_count: number;
+            by_issue_code: {
+                issue_code: components["schemas"]["SyncErrorCode"];
+                /** @enum {string} */
+                severity: "low" | "medium" | "high";
+                open_count: number;
+                blocks_transaction: boolean;
+            }[];
+            /** @description Số bản ghi lệch phát hiện mới theo tháng (detected_at, giờ Asia/Ho_Chi_Minh). */
+            trend?: {
+                month: string;
+                detected_count: number;
+            }[];
         };
         /** @description Đổi ngưỡng KHÔNG đánh giá lại các bản ghi lệch đã mở: ngưỡng áp cho lần
          *     đối chiếu sau. Đánh giá lại hàng loạt là một tác vụ riêng, phải do quản
@@ -1612,7 +1934,7 @@ export interface components {
              *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
              *     (task T2.C1). Trường vẫn luôn có mặt.
              *
-             * @example Phường Tân An
+             * @example Phường Giả Lập Một (dữ liệu giả lập)
              */
             name: string | null;
             /** @enum {string} */
@@ -1627,7 +1949,7 @@ export interface components {
              *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
              *     suy tên. CẦN CHỐT: CC-99.
              *
-             * @example Hậu Giang cũ
+             * @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
              */
             legacy_province_name?: string | null;
         };
@@ -1762,6 +2084,25 @@ export interface components {
             retry_count?: number | null;
             last_error?: string | null;
         };
+        /** @description Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
+         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
+         *     chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
+         *     của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
+         *     (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+         *     xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+         *     ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+         *     với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+         *     nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+         *     đúng người gọi (docs/04 QT-SIG6).
+         *      */
+        Signature: {
+            /** @description SigningRequest.signature_id do nhà cung cấp cấp. */
+            signature_id: string;
+            /** @description SigningRequest.certificate_serial. */
+            certificate_serial: string;
+            /** Format: date-time */
+            signed_at?: string;
+        };
         /**
          * @description Enum case_type trong specs/schema.sql. Chuyển nhượng; tặng cho; thế chấp;
          *     thừa kế; cho thuê quyền sử dụng đất.
@@ -1778,6 +2119,22 @@ export interface components {
          * @enum {string}
          */
         CaseType: "transfer" | "gift" | "mortgage" | "inheritance" | "lease";
+        /**
+         * @description Bốn điều kiện tại Điều 55 Luật Kinh doanh bất động sản 2023 — điều này có
+         *     ĐÚNG BỐN KHOẢN và enum này có đúng bốn giá trị, ứng một đối một.
+         *     Khoản 1 có Giấy chứng nhận quyền sử dụng đất; khoản 2 đất không có tranh
+         *     chấp đang được cơ quan có thẩm quyền thụ lý; khoản 3 quyền sử dụng đất
+         *     không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án;
+         *     khoản 4 trong thời hạn sử dụng đất.
+         *
+         *     within_term chỉ kiểm THỜI HẠN SỬ DỤNG ĐẤT, nguồn ilis. Không đưa quy hoạch
+         *     thu hồi đất, hành lang bảo vệ công trình hay bất kỳ hạn chế quyền nào vào
+         *     điều kiện này (QT-V55-4). "Không bị hạn chế quyền" là kiểm bổ sung thứ năm,
+         *     căn cứ Luật Đất đai 2024, KHÔNG thuộc Điều 55: xem SupplementaryCheck.
+         *
+         * @enum {string}
+         */
+        VerificationConditionCode: "has_certificate" | "no_dispute" | "no_seizure" | "within_term";
         LandTypeRef: {
             /** @example ODT */
             code: string;
@@ -1793,6 +2150,32 @@ export interface components {
         };
     };
     responses: {
+        /** @description 502 INTEGRATION_UNAVAILABLE (task T4.C2 phần D, ghi lại hiện thực T4.1, đề xuất): kho báo cáo ClickHouse không
+         *     phản hồi hoặc quá thời gian chờ; kho chưa có lần tổng hợp ETL nào (etl_run rỗng: không trả số 0 thay cho
+         *     "chưa có số liệu"); hoặc lời gọi nội bộ (quyền, phạm vi dữ liệu, cấu hình, kiểm chữ ký số, kho đối tượng) lỗi.
+         *     Thử lại sau được.
+         *      */
+        ReportingUpstreamUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 503 INTEGRATION_NOT_CONNECTED (task T4.C2 phần D, đề xuất): kênh dữ liệu từ service nguồn chưa có. Áp cho
+         *     kết xuất chi tiết audit_trail, case_list, integration_call_log, treasury_reconciliation (CC-180 còn mở) và
+         *     cho danh sách, chi tiết, xử lý bản ghi lệch của chất lượng dữ liệu khi kho chưa có bảng sync_error_queue
+         *     từ CDC (docs/04 QT-DQ7). Không thử lại tự động.
+         *      */
+        ReportingSourceNotConnected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Dữ liệu đầu vào không hợp lệ */
         ValidationError: {
             headers: {
@@ -1871,11 +2254,17 @@ export interface components {
         PeriodFrom: string;
         /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
         PeriodTo: string;
+        /** @description Lọc theo hình thức giao dịch; nhiều giá trị cách nhau bằng dấu phẩy. Giá trị lạ trả 400 VALIDATION_FAILED issue invalid_value. Thêm ở task T4.C3 (đề xuất của tài liệu, theo hiện thực T4.1). */
+        ReportCaseTypeFilter: components["schemas"]["CaseType"][];
         Page: number;
         PageSize: number;
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
         /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
         Sort: string;
     };

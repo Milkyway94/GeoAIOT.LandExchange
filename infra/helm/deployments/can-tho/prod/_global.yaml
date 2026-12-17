@@ -1,0 +1,20 @@
+# can-tho / prod: vận hành, dữ liệu thật. Ba namespace gddd-prod-public, gddd-prod-internal, gddd-prod-data (docs/02 mục 6.1).
+# Không có giả lập (chart mock từ chối dựng ở prod), không có kho bí mật giả, không có dev-backing.
+global:
+  environment: prod
+  domains:
+    scheme: https
+    # CẦN CHỐT: T4.8-DOMAIN — tên miền thật của cổng công dân, cổng quản trị.
+    public: cong-dan.can-tho.can-chot.invalid
+    admin: quan-tri.can-tho.can-chot.invalid
+  externalSecrets:
+    # CẦN CHỐT: T4.8-SECRET-STORE, CC-91 — kho bí mật (hệ quản lý khoá) của bản triển khai.
+    storeName: gddd-can-tho-prod
+    keyPrefix: can-tho/prod
+  postgres:
+    # CẦN CHỐT: T4.8-DB-TLS.
+    sslModeNpgsql: Require
+    sslModeLibpq: require
+# CẦN CHỐT: T4.8-REPLICAS — 2 là đề xuất kỹ thuật tối thiểu để cập nhật cuốn chiếu không gián đoạn và có PDB, không phải
+# số tính từ tải (docs/10 mục 10.2 chưa có tham số quy mô).
+replicaCount: 2

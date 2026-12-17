@@ -18,6 +18,10 @@ import (
 //
 // Không nạp bằng migration vì db/ thuộc contract-owner (docs/13 mục 13.4).
 //
+// Mẫu khởi tạo không viết cứng giá trị riêng của địa phương: tên sàn, văn phòng đăng ký, tổng đài là biến của bản
+// triển khai (deployment.go), service điền từ cấu hình lúc gửi (M-22). Lệnh nạp không sửa mẫu đã có phiên bản, nên
+// đổi câu chữ ở đây chỉ áp cho cụm mới; cụm đã có phiên bản đổi câu chữ bằng bản nháp mới qua /admin/templates.
+//
 // CẦN CHỐT: T2.4-TEMPLATE-CONTENT — câu chữ là đề xuất, chờ Văn phòng Đăng ký đất đai duyệt.
 //
 //go:embed seed/*.json
@@ -36,6 +40,10 @@ type Seed struct {
 	ShortBody    string            `json:"short_body"`
 	SampleData   map[string]string `json:"sample_data"`
 	ChangeNote   string            `json:"change_note"`
+	// ReplacesTopic là chủ đề tạm mà lần nạp trước đã ghi vào đầu mục (T4.11 ghi case_state cho hai mẫu hạn yêu
+	// cầu của chủ thể dữ liệu vì chk_nt_topic chưa có privacy_request). Đầu mục đã có mang đúng giá trị này thì
+	// lệnh nạp đổi sang Topic (db/notification V005, task T4.17); không đụng nội dung phiên bản. Rỗng: không đổi.
+	ReplacesTopic string `json:"replaces_topic,omitempty"`
 }
 
 // Version trả nội dung bản nháp của mẫu khởi tạo.
@@ -49,11 +57,14 @@ func (s Seed) Validate() error {
 	if err := ValidateHeader(s.Code, s.Name, s.Topic, s.Channels); err != nil {
 		return err
 	}
+	if s.ReplacesTopic != "" && (s.ReplacesTopic == s.Topic || !slices.Contains(Topics, s.ReplacesTopic)) {
+		return fmt.Errorf("%w: mẫu %s có replaces_topic %q không hợp lệ", ErrInvalidDraftFields, s.Code, s.ReplacesTopic)
+	}
 	if err := ValidateContent(s.Version(), s.Channels); err != nil {
 		return fmt.Errorf("mẫu %s: %w", s.Code, err)
 	}
 	// Mẫu khởi tạo phải có sample_data đủ và đúng biến để xem thử ngay sau khi nạp.
-	if _, _, _, err := s.Version().Preview(s.SampleData); err != nil {
+	if _, _, _, err := s.Version().Preview(s.SampleData, Deployment{}); err != nil {
 		return fmt.Errorf("%w: mẫu %s, sample_data: %v", ErrInvalidDraftFields, s.Code, err)
 	}
 	return nil

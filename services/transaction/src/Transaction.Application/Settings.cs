@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Gddd.Errors;
 using Microsoft.EntityFrameworkCore;
 using Transaction.Domain;
 
@@ -35,8 +36,16 @@ public sealed record CaseSettings
     /// <summary>working_calendar.</summary>
     public WorkingCalendar Calendar { get; init; } = WorkingCalendar.Default;
 
-    /// <summary>two_level_approval_vnd.</summary>
-    public long TwoLevelApprovalVnd { get; init; } = 10_000_000_000;
+    /// <summary>Khoá system_setting của ngưỡng duyệt hai cấp (BR-060).</summary>
+    public const string TwoLevelApprovalKey = "two_level_approval_vnd";
+
+    /// <summary>
+    /// two_level_approval_vnd (đồng, số nguyên dương). Không có mặc định trong mã (NB-04, docs/10 mục 10.8.5 nguyên tắc 1):
+    /// giá trị là cấu hình của bản triển khai trong system_setting. Khoá thiếu hoặc sai dạng thì null; duyệt hồ sơ trả
+    /// 503 INTEGRATION_NOT_CONNECTED (<see cref="RequireTwoLevelApprovalVnd"/>), cờ high_value không đánh giá, service cảnh
+    /// báo lúc khởi động. CẦN CHỐT: T4.31-TWO-LEVEL-MISSING — hành vi khi thiếu khoá chưa có trong tài liệu.
+    /// </summary>
+    public long? TwoLevelApprovalVnd { get; init; }
 
     /// <summary>price_underreport_pct.</summary>
     public decimal PriceUnderreportPct { get; init; } = 10m;
@@ -98,7 +107,7 @@ public sealed record CaseSettings
             EscrowHoldDays = Int(rows, "escrow_hold_days", d.EscrowHoldDays),
             AppealWindowDays = Int(rows, "appeal_window_days", d.AppealWindowDays),
             Calendar = WorkingCalendar.Parse(rows.GetValueOrDefault("working_calendar")),
-            TwoLevelApprovalVnd = (long)Dec(rows, "two_level_approval_vnd", d.TwoLevelApprovalVnd),
+            TwoLevelApprovalVnd = PositiveLong(rows, TwoLevelApprovalKey),
             PriceUnderreportPct = Dec(rows, "price_underreport_pct", d.PriceUnderreportPct),
             QuickResaleMonths = Int(rows, "quick_resale_months", d.QuickResaleMonths),
             LandAccumulationParcels = Int(rows, "land_accumulation_parcels_12m", d.LandAccumulationParcels),
@@ -117,6 +126,17 @@ public sealed record CaseSettings
                 .OfType<Gddd.Outbox.LedgerRecordType>().ToHashSet(),
         };
     }
+
+    /// <summary>Ngưỡng duyệt hai cấp; thiếu cấu hình thì 503 INTEGRATION_NOT_CONNECTED (two_level_approval_vnd, not_configured).</summary>
+    public long RequireTwoLevelApprovalVnd() =>
+        TwoLevelApprovalVnd ?? throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail(TwoLevelApprovalKey, "not_configured")]);
+
+    /// <summary>Đọc giá trị dạng văn bản JSON của khoá two_level_approval_vnd: số nguyên dương, ngược lại null.</summary>
+    public static long? ParseTwoLevelApprovalVnd(string? raw) =>
+        raw is null ? null : PositiveLong(new Dictionary<string, string> { [TwoLevelApprovalKey] = raw }, TwoLevelApprovalKey);
+
+    private static long? PositiveLong(Dictionary<string, string> rows, string key) =>
+        Parse(rows, key) is { ValueKind: JsonValueKind.Number } e && e.TryGetInt64(out var v) && v > 0 ? v : null;
 
     private static JsonElement? Parse(Dictionary<string, string> rows, string key)
     {

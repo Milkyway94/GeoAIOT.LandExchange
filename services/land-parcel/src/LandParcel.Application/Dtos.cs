@@ -102,8 +102,8 @@ public sealed record AdminUnitCandidateDto(AdminUnitRefDto AdminUnit, string? Re
 
 /// <summary>
 /// Thửa đất cho công dân (MyParcel) và cán bộ (AdminParcel, AdminParcelDetail). Phần của cán bộ để null
-/// ở phản hồi công dân. reference_price (pricing-service), open_case và case_history (transaction-service)
-/// không thuộc dữ liệu của service này nên không có ở đây.
+/// ở phản hồi công dân. reference_price (pricing-service) và case_history (transaction-service) không thuộc dữ
+/// liệu của service này nên không có ở đây. open_case chỉ có ở MyParcel, lấy từ bản chiếu parcel_open_case (QT-P7).
 /// </summary>
 public sealed record ParcelDto(
     Guid Id,
@@ -130,7 +130,14 @@ public sealed record ParcelDto(
     string? LegacyAddressText = null,
     AdminUnitRefDto? LegacyAdminUnit = null,
     IReadOnlyList<CertificateDto>? Certificates = null,
-    IReadOnlyList<AdminUnitCandidateDto>? AdminUnitCandidates = null);
+    IReadOnlyList<AdminUnitCandidateDto>? AdminUnitCandidates = null,
+    OpenCaseDto? OpenCase = null);
+
+/// <summary>
+/// MyParcel.open_case (docs/04 QT-P7, task T4.C0): hồ sơ đang mở có held_at mới nhất của thửa. Chỉ case_id, case_code;
+/// land-parcel-service không giữ state, step_no, citizen_action_required.
+/// </summary>
+public sealed record OpenCaseDto(Guid CaseId, string CaseCode);
 
 /// <summary>Một đơn vị hành chính trong danh mục (kể cả bản ghi lịch sử).</summary>
 public sealed record AdminUnitDto(

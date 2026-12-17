@@ -68,6 +68,12 @@ var AlertCatalog = map[string]AlertSpec{
 	"webhook_signature_invalid": {Title: "Webhook có chữ ký không hợp lệ",
 		Detail: "Webhook nhận vào có chữ ký sai (QT-F6, QT-IL9)", Severity: "warning", Producer: "integration-gateway",
 		Category: "integration", Result: alertResult},
+	// Lô lạ trên hợp đồng ghi mốc (docs/09 mục 9.5, thêm ở task T5.C1, đề xuất); bên phát là chính service này.
+	"ledger_unknown_anchor": {Title: "Lô trên hợp đồng ghi mốc không có bản ghi tại sàn",
+		Detail: "Đối chiếu ngược hợp đồng ghi mốc thấy một lô có trên hợp đồng (anchorCount, anchorGroupIdAt) mà " +
+			"không có dòng blockchain_anchor cùng network, anchor_group_id: có tài khoản khác ghi lên hợp đồng, " +
+			"xử lý như sự cố an toàn thông tin theo mục 9.10", Severity: "critical", Producer: "blockchain-service",
+		Category: "integration", Result: alertResult},
 }
 
 // SpecOf trả dòng danh mục của alert_code. Mã chưa có trong danh mục vẫn được ghi (không bỏ một cảnh

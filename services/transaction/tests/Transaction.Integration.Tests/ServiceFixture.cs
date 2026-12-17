@@ -53,6 +53,11 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakePrices Prices { get; } = new();
 
+    public FakeLedgerStatus Ledger { get; } = new();
+
+    /// <summary>Payment:DefaultReturnUrl của kiểm thử (QT-F28).</summary>
+    public const string DefaultReturnUrl = "https://dichvucong.gia-lap.invalid/ho-so/mac-dinh";
+
     /// <summary>Thời hạn đơn nộp trực tuyến chỉ dùng cho kiểm thử (DỮ LIỆU GIẢ LẬP; CẦN CHỐT: T3.2-ORDER-EXPIRY chưa có số thật).</summary>
     public const string OnlineOrderLifetime = "1.00:00:00";
 
@@ -63,6 +68,9 @@ public sealed class ServiceFixture : IAsyncLifetime
     public const string RevenueAccount = "GL-7111-0000-0001";
 
     public const string HoldingAccount = "GL-3761-0000-4417";
+
+    /// <summary>Tên Kho bạc thụ hưởng giả lập (Finance:TreasuryName, DỮ LIỆU GIẢ LẬP, không phải đơn vị thật).</summary>
+    public const string TreasuryName = "Kho bạc Nhà nước Giả Lập";
 
     /// <summary>Muối băm số định danh chỉ dùng cho kiểm thử.</summary>
     public const string NationalIdPepper = "pepper-chi-dung-cho-kiem-thu";
@@ -100,7 +108,12 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
         builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
+        builder.UseSetting("Finance:TreasuryName", TreasuryName);
         builder.UseSetting("Finance:OnlineOrderLifetime", OnlineOrderLifetime);
+        // QT-F28 (task T4.16): tiền tố return_url, DỮ LIỆU GIẢ LẬP.
+        builder.UseSetting("Payment:AllowedReturnUrlPrefixes:0", "https://dichvucong.gia-lap.invalid/");
+        builder.UseSetting("Payment:AllowedReturnUrlPrefixes:1", "ung-dung-gia-lap://ho-so/");
+        builder.UseSetting("Payment:DefaultReturnUrl", DefaultReturnUrl);
         foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity", "IntegrationGateway" })
         {
             builder.UseSetting("Services:" + name, "http://" + name.ToLowerInvariant() + ".invalid");
@@ -129,6 +142,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IOfficerDirectory>(Directory);
             services.RemoveAll<IAnchorStatusSource>();
             services.AddSingleton<IAnchorStatusSource>(Anchors);
+            services.RemoveAll<ILedgerStatusSource>();
+            services.AddSingleton<ILedgerStatusSource>(Ledger);
             services.RemoveAll<ISignatureVerifier>();
             services.AddSingleton<ISignatureVerifier>(Signatures);
             // Bốn client gRPC thật của integration-gateway trỏ vào máy chủ giả trong tiến trình.

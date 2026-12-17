@@ -106,7 +106,11 @@ public sealed class GrpcErrorsTests
         Assert.All(LoiTables.Exceptions.Keys, c => Assert.True(ErrorCatalog.IsKnown(c), c));
         Assert.All(ErrorCatalog.All, d =>
         {
-            var expected = LoiTables.Exceptions.TryGetValue(d.Code, out var e) ? e : LoiTables.ByHttp[d.HttpStatus];
+            if (!LoiTables.Exceptions.TryGetValue(d.Code, out var expected))
+            {
+                Assert.True(LoiTables.ByHttp.TryGetValue(d.HttpStatus, out expected), $"{d.Code} (HTTP {d.HttpStatus}) không có dòng trong LOI.md mục 3");
+            }
+
             Assert.True(expected == d.GrpcStatus, $"{d.Code}: Gddd.Errors {d.GrpcStatus}, LOI.md {expected}");
         });
     }

@@ -1,0 +1,88 @@
+Bỏ qua điều hướng
+Cổng quản trị
+Sở NN&MT
+Tổng quan
+Hồ sơ giao dịch
+Xác thực pháp lý
+Ngăn chặn & hạn chế
+Thửa đất & GCN
+Tài chính & đặt cọc
+Người dùng
+Báo cáo & thống kê
+Nhật ký kiểm toán
+Tích hợp hệ thống
+LL
+Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)
+Lãnh đạo đơn vị
+Báo cáo định kỳ theo biểu mẫu
+
+Báo cáo phải nộp theo biểu mẫu của cơ quan cấp trên: có kỳ, có hạn, có người lập và có dấu vết đã nộp.
+
+Lập báo cáo kỳ mới
+Kỳ báo cáo do lịch kỳ tạo sẵn; lập từng kỳ bằng nút trong bảng.
+KỲ BÁO CÁO ĐANG THEO DÕI
+0
+ĐÃ NỘP
+0
+CHƯA LẬP
+0
+QUÁ HẠN
+0
+
+Danh mục biểu mẫu báo cáo và số hiệu từng biểu mẫu chưa được cung cấp. Cột biểu mẫu để trống; bố cục báo cáo đang theo cấu trúc nội bộ và sẽ thay bằng biểu mẫu chính thức khi có. Hạn nộp đang hiển thị theo mốc do Sở tạm đặt trong hệ thống, không phải hạn đã được xác nhận.
+
+Kỳ báo cáo
+Mọi kỳ
+Kỳ tháng
+Kỳ quý
+Kỳ sáu tháng
+Kỳ năm
+Mọi trạng thái
+Chưa lập
+Đã lập, chưa nộp
+Đã nộp
+Quá hạn
+Đã đính chính
+
+Không có kỳ báo cáo nào khớp bộ lọc
+
+Đổi bộ lọc kỳ hoặc trạng thái để xem kỳ khác.
+
+Cách nộp
+Chưa chốt
+
+Ba phương án đang để ngỏ. Chọn phương án nào ảnh hưởng tới phần kết xuất và chữ ký số, nên cần chốt trước khi làm phần này.
+
+Xuất tệp rồi nộp
+
+Sàn xuất tệp theo biểu mẫu, cán bộ ký số và nộp qua hệ thống của cơ quan cấp trên. Ít phụ thuộc nhất.
+
+Nhập tay vào hệ thống của cơ quan cấp trên
+
+Sàn chỉ hiển thị số liệu để cán bộ nhập lại. Rủi ro sai số khi nhập.
+
+Kết nối trực tiếp
+
+Sàn gọi thẳng sang hệ thống nhận báo cáo. Cần tài liệu kỹ thuật và quyền truy cập, hiện chưa có.
+
+Khác gì màn Báo cáo & thống kê
+
+Màn này là báo cáo phải nộp: có kỳ, có hạn, có người lập và có dấu vết đã nộp.
+
+Màn Báo cáo và thống kê là báo cáo quản trị, xem bất kỳ lúc nào, không có hạn nộp.
+
+Hai màn dùng cùng một nguồn số liệu. Báo cáo định kỳ chốt số theo mốc kỳ và không đổi sau khi lập.
+
+Mở màn Báo cáo & thống kê →
+Quy tắc chốt số liệu
+Kỳ tháng chốt số đến ngày cuối tháng; kỳ quý chốt số đến ngày cuối quý.
+Báo cáo đã nộp khoá, chỉ đọc. Cần sửa thì lập bản đính chính, không sửa bản cũ.
+Mọi lần lập và nộp đều vào nhật ký kiểm toán.
+Báo cáo tháng giả lập V4 · Kỳ tháng · hạn 10 ngày sau chốt
+Kỳ đang quá hạn
+
+Không có kỳ nào quá hạn.
+
+Nguyên nhân thường gặp: giao dịch nộp tiền chưa đối soát được với Kho bạc đang nằm ở hàng đợi lỗi đồng bộ.
+
+Mở hàng đợi lỗi đồng bộ →

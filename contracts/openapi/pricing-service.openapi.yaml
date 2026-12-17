@@ -4,24 +4,33 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API pricing-service
+  title: Sàn giao dịch đất đai — API pricing-service
   version: 1.0.0
   description: |
     Đường dẫn công khai và quản trị do pricing-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
     Định tuyến: docs/04-api.md mục 1.9.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
 servers:
-- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng công dân, môi trường vận hành
-- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
-- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Môi trường kiểm thử nghiệp vụ
+- url: https://{citizen_host}/api/v1
+  description: Cổng công dân, môi trường vận hành. Tên miền theo bản triển khai (docs/10 mục 10.8)
+  variables:
+    citizen_host:
+      default: cong-dan.ban-trien-khai.invalid
+- url: https://{admin_host}/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan. Tên miền theo bản triển khai
+  variables:
+    admin_host:
+      default: quan-tri.ban-trien-khai.invalid
+- url: https://{staging_host}/api/v1
+  description: Môi trường kiểm thử nghiệp vụ. Tên miền theo bản triển khai
+  variables:
+    staging_host:
+      default: kiem-thu.ban-trien-khai.invalid
 security:
 - citizenToken: []
 tags:
@@ -57,6 +66,9 @@ paths:
       tags:
       - land-prices
       summary: Hệ số K theo loại đất và địa bàn
+      description: |
+        Mã quyền config.land_price. Lược đồ phần tử khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực pricing-service
+        KCoefficientDto, báo cáo T4.7).
       security:
       - officerToken: []
       parameters:
@@ -69,11 +81,14 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AdminKCoefficient'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -127,6 +142,9 @@ paths:
       tags:
       - land-prices
       summary: Danh sách kỳ bảng giá
+      description: |
+        Mã quyền config.land_price. Lược đồ phần tử khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực pricing-service
+        PeriodDto, báo cáo T4.7).
       security:
       - officerToken: []
       parameters:
@@ -139,11 +157,14 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AdminLandPricePeriod'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -549,7 +570,7 @@ components:
         period_name:
           type: string
           examples:
-          - Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026
+          - Bảng giá đất áp dụng từ 01/01/2026 (dữ liệu giả lập)
         valid_from:
           type: string
           format: date
@@ -562,6 +583,79 @@ components:
           type:
           - string
           - 'null'
+    AdminLandPricePeriod:
+      type: object
+      description: Một kỳ bảng giá ở GET /admin/land-prices/periods (task T4.C3, đề xuất của tài liệu, theo PeriodDto của pricing-service).
+      required:
+      - period_id
+      - period_name
+      - valid_from
+      - valid_to
+      - legal_basis
+      - price_row_count
+      properties:
+        period_id:
+          type: string
+          format: uuid
+        period_name:
+          type: string
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: null là kỳ đang áp dụng.
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        price_row_count:
+          type: integer
+          minimum: 0
+          description: Số dòng giá của kỳ.
+    AdminKCoefficient:
+      type: object
+      description: Một hệ số K ở GET /admin/k-coefficients (task T4.C3, đề xuất của tài liệu, theo KCoefficientDto của pricing-service; cột pricing.k_coefficient).
+      required:
+      - id
+      - land_type_code
+      - admin_unit_code
+      - coefficient
+      - valid_from
+      - valid_to
+      - legal_basis
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        land_type_code:
+          type: string
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: null là áp dụng toàn thành phố.
+        coefficient:
+          type: number
+          description: numeric(6,4), ghi dạng số JSON chính xác.
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
     LandPriceMeta:
       type: object
       description: |

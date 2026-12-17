@@ -259,7 +259,7 @@ S = `SELECT`, I = `INSERT`, U = `UPDATE`, D = `DELETE`. Không ai được `TRUN
 | Tài khoản | Schema được `USAGE` | Quyền trên bảng |
 |---|---|---|
 | `svc_identity` | `identity` | S I U mọi bảng; S I trên `admin_ip_allowlist_history`, `data_subject_request_action` (bất biến); D trên `role_permission`, `officer_data_scope`, `officer_assigned_case_type`, `registry_branch_coverage` |
-| `svc_land_parcel` | `land_parcel`, `shared` | S I U trên `admin_unit`, `admin_unit_mapping`, `land_type`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `outbox_event`, `shared.land_parcel`; S trên `sync_error_queue` (màn hình chất lượng dữ liệu) |
+| `svc_land_parcel` | `land_parcel`, `shared` | S I U trên `admin_unit`, `admin_unit_mapping`, `land_type`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `outbox_event`, `shared.land_parcel`; S trên `sync_error_queue` (màn hình chất lượng dữ liệu); S I D trên `parcel_open_case` (V014, T4.C0) |
 | `svc_integration_gateway` | `land_parcel` | S I U trên `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`, `integration_outbox_event`, `integration_webhook_receipt`; S I trên `integration_call_log` |
 | `svc_transaction` | `transaction`, `shared` | S I U mọi bảng của `transaction` trừ dưới; S I trên `case_state_history`, `escrow_movement`, `system_setting_history` (bất biến), `listing_view`; D chỉ trên `case_party`; S I U trên `shared.transaction_case`, `shared.transaction_type_compatibility`; S trên `shared.land_parcel` |
 | `svc_pricing` | `pricing` | S I U mọi bảng |
@@ -297,14 +297,17 @@ chính sách hàng hay không, trong tệp của chính nó.
 
 ### Chính sách hàng
 
-`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 28 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
+`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 34 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3; đếm lại trên cơ sở
+dữ liệu nạp thật ở T4.C1, bản trước ghi 28): `shared`:
 `land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`,
-`sync_error_queue` (T2.C2, hai chính sách);
-`document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
+`sync_error_queue` (T2.C2, hai chính sách), `parcel_open_case` (T4.C0, hai chính sách);
+`document`: `case_document`, `officer_signature_verification` (T2.C8), `signer_certificate_binding`,
+`signing_request` (T2.C11), `retention_due_item`, `retention_legal_hold` (T4.C1, hai chính sách mỗi bảng); `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
 `case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
 `verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
 `fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`,
-`complaint`, `complaint_response`, `supplementary_check` (T2.C3). 38 chính sách (35 trước T2.C2, cộng 2 của `sync_error_queue`, cộng 1 của `supplementary_check`).
+`complaint`, `complaint_response`, `supplementary_check` (T2.C3). 52 chính sách trên cơ sở dữ liệu nạp thật sau T4.C1
+(48 trước T4.C1; bản trước ghi 38 là số sau T2.C3).
 
 Chưa bật ở: `identity` (công dân, cán bộ, uỷ quyền — đọc qua `identity-service`), `listing_view`,
 `notification`, `outbox_event`, `parcel_geometry`, bảng cấu hình và nhật ký. `FORCE` làm chủ bảng
@@ -751,3 +754,80 @@ nộp (`FeeEstimator.PayerRole`, `FeeEstimator.PartyRole`, `FinanceQueries.Payer
 chấp ghi `registered_at` mà không ghi `registration_no` nay bị chặn (`docs/04` `QT-F15`); (c) `EnsureNoUnlinkedDuplicates`
 trong `CitizenCaseCommands` không còn cần (CSDL chỉ chặn trùng thật, `409 CONFLICT_DUPLICATE`). T67 của
 `specs/kiem-thu-rang-buoc.sql` kiểm các ràng buộc mới (7 lệnh bị chặn, tổng 183).
+
+## Thay đổi ở T4.C0 (mở Mốc 4, hợp đồng treo sau V3)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `land_parcel/migrations/V014__parcel_open_case.sql` | Bảng `parcel_open_case` (bản chiếu hồ sơ đang mở của thửa, nguồn `MyParcel.open_case`, `docs/04` `QT-P7`); khoá chính `(parcel_id, case_id)`, `chk_poc_case_code`, `idx_poc_parcel_held`; `svc_land_parcel` S I D; chính sách hàng `p_parcel_open_case_scope`, `p_parcel_open_case_citizen`. |
+| `blockchain/migrations/V006__privacy_request_decision.sql` | `ledger_record_type` thêm `privacy_request_decision` (quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu; `docs/04` `QT-PR12`); dựng lại kiểu, đổi kiểu bốn cột `transaction_hash_chain.record_type`, `anchor_record_link.record_type`, `verification_code.record_type`, `audit_log.ledger_record_type`. |
+| `transaction/migrations/V010__anchor_immediate_privacy.sql` | Giá trị `anchor_immediate` thêm `privacy_request_decision`; **không** đổi tập tối thiểu của `guard_system_setting`. |
+
+Không phá tương thích với mã đã hợp nhất (thêm bảng, thêm giá trị enum cuối danh sách). Bộ ánh xạ enum `ledger_record_type` của `libs/dotnet/Gddd.Outbox` (`LedgerRecordType`, `AuditRecorder`) và `services-go/blockchain` phải thêm `privacy_request_decision` trước khi `identity-service` ghi loại này. `land-parcel-service` phải ghi bảng này khi nhận
+`SetParcelCaseHold` có `case_ended`; `transaction-service` phải gửi `case_id`, `case_code`, `case_ended` và gửi lại
+một lần cho mọi hồ sơ đang mở sau khi triển khai. `specs/kiem-thu-rang-buoc.sql` T70 kiểm bảng mới (4 lệnh bị chặn,
+tổng 195).
+
+## Thay đổi ở T4.C1 (hợp đồng sau T4.3 document-service)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `blockchain/migrations/V007__retention_legal_hold.sql` | `ledger_record_type` thêm `retention_legal_hold` (đặt, gỡ cờ giữ lại vì lý do pháp lý; `docs/04` `QT-RT9`); dựng lại kiểu như V006. Ghi theo lô, không thêm vào `anchor_immediate`. |
+| `transaction/migrations/V011__anchor_immediate_privacy_mandatory.sql` | Bổ sung từ báo cáo T4.9: định nghĩa lại `guard_system_setting`, tập tối thiểu của `anchor_immediate` thêm `privacy_request_decision` (năm loại; trước chỉ có trong giá trị từ V010). Câu `UPDATE` chỉ chạy khi giá trị thiếu loại này. `services-go/blockchain` (`MandatoryImmediate`, mặc định `GDDD_ANCHOR_IMMEDIATE_TYPES`) và `libs/dotnet/Gddd.Outbox` (`AuditRecorder.MandatoryImmediateTypes`) phải thêm; tới khi đó `kiem-tra-ghi-moc-tuc-thoi.py` ghi `[CHO]` cho đúng loại này. |
+| `document/migrations/V007__retention_hold_history.sql` | (1) `document_type.retention_policy_code` (khoá ngoài, rỗng là chưa gắn thời hạn). (2) Bảng `retention_policy_history` (chỉ thêm, ghi bằng `trg_retention_policy_history_ins`, `_upd`); `retention_policy` không xoá, không đổi mã, mỗi lần sửa tăng `version` (`trg_retention_policy_guard_upd`, `trg_retention_policy_no_delete`); `retention_due_item.policy_version`. (3) Bảng `retention_legal_hold` (cờ mức hồ sơ, `uq_rlh_active_case`, `chk_rlh_*`, `trg_rlh_guard_upd`, `trg_rlh_no_delete`); `retention_due_item.legal_hold_id`, `legal_hold_release_reason` (`chk_rdi_hold_release`); `trg_rdi_hold_blocks_destroy` với hàm `retention_case_on_hold` (`SECURITY DEFINER`, chủ `gddd_integrity`). (4) `case_document.destroyed_at`, `destroyed_by_due_item_id` (`chk_doc_destroyed`, `trg_case_document_destroyed`). (5) Chính sách hàng `p_rdi_scope`, `p_rdi_system`, `p_rlh_scope`, `p_rlh_system`; `svc_document` S I trên `retention_policy_history`, S I U trên `retention_legal_hold`. |
+
+Đếm sau T4.C1 trên cơ sở dữ liệu nạp thật: 34 bảng có chính sách hàng, 52 chính sách. Không phá tương thích với mã đã
+hợp nhất, trừ một điểm: `retention_due_item` bật chính sách hàng, nên `document-service` phải chạy tiến trình nền dưới
+phiên `system` và đọc, xác nhận dưới phiên cán bộ có phạm vi (đã làm vậy ở T4.3 theo báo cáo; nếu chưa thì danh sách
+trả rỗng). Bộ ánh xạ `ledger_record_type` của `libs/dotnet/Gddd.Outbox` và `services-go/blockchain` phải thêm
+`retention_legal_hold` trước khi `document-service` ghi loại này. `specs/kiem-thu-rang-buoc.sql` T71 kiểm phần mới.
+
+## Thay đổi ở T4.C2 (hợp đồng sau T4.5, T4.6, T4.12; phần D từ T4.1, phần E từ T4.11)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `blockchain/migrations/V008__setting_complaint_ledger.sql` | `ledger_record_type` thêm `setting_change`, `complaint_response` (`docs/04` `QT-S9`, `QT-K8`, `CC-233`); dựng lại kiểu như V006, V007. Ghi theo lô. |
+| `transaction/migrations/V012__setting_approval_complaint_code.sql` | (1) `system_setting_history` thêm `change_kind` (`applied`, `proposed`, `approved`, `rejected`; mặc định `applied`), `proposal_id` (tự tham chiếu), `rejected_by_officer_id`, `decision_note`; ràng buộc `chk_ssh_change_kind`, `chk_ssh_proposal_link`, `chk_ssh_proposed`, `chk_ssh_approved`, `chk_ssh_rejected`, `chk_ssh_rejected_by_only_rejected`; `uq_ssh_decision`; trigger `trg_ssh_decision_ins` (đề nghị cùng khoá, người quyết định khác người đề nghị). Dòng có sẵn phân loại lại theo quy ước T4.5 (tạm tắt trigger chỉ-INSERT trong giao dịch của migration). (2) `business_code_sequence.chk_bcs_kind` thêm `complaint`. |
+| `common/migrations/V007__cdc_branch_sync_error.sql` | Publication CDC thêm `identity.registry_branch` và `land_parcel.sync_error_queue` với **danh sách cột** không có dữ liệu cá nhân; `GRANT SELECT` của `gddd_cdc` theo cột. Chạy bằng siêu người dùng; chạy lại không lỗi. |
+| `notification/migrations/V005__officer_deadline_topics.sql` | `chk_notif_topic`, `chk_nt_topic` thêm `privacy_request`, `periodic_report`. |
+| `notification/migrations/V006__news_version_pin.sql` | `news_article_version.is_pinned` (ghim theo phiên bản, `docs/04` `QT-NW13`); phiên bản đang phát hành nhận giá trị hiện tại của tin. |
+
+Tương thích với mã đã hợp nhất: mọi cột mới có mặc định hoặc cho phép rỗng, giá trị enum thêm cuối danh sách, nên mã
+hiện có vẫn chạy. Việc của từng service: `transaction-service` ghi `change_kind`, `proposal_id`, phục vụ
+`approve`/`reject`, cấp mã khiếu nại bằng `business_code_sequence` (`QT-K9`), ghi mốc `setting_change`,
+`complaint_response`; `libs/dotnet/Gddd.Outbox` và `services-go/blockchain` thêm hai giá trị `ledger_record_type`;
+`notification-service` dùng hai chủ đề mới và ghi ghim theo phiên bản; `platform-infra` thêm hai bảng vào
+`table.include.list` của Debezium. `specs/kiem-thu-rang-buoc.sql` T72 kiểm phần mới (8 lệnh bị chặn, tổng 213).
+
+## Thay đổi ở T4.C3 (hợp đồng nhỏ trước V4; từ báo cáo T4.16, T4.11)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V013__complaint_code_counter_seed.sql` | Đặt `business_code_sequence.last_value` của `code_kind = 'complaint'` từng năm bằng số thứ tự lớn nhất đã cấp trong năm đó, đọc từ `complaint.complaint_code` và `complaint.receipt_no` (năm lấy từ chính mã). Lần cấp đầu sau khi chuyển sang bộ đếm (T4.16, `QT-K9`) không trùng mã cũ. Idempotent: `ON CONFLICT ... GREATEST`, không lùi bộ đếm. |
+| `notification/migrations/V007__news_pin_follows_version.sql` | Hàm `guard_news_article_pin`, trigger `trg_na_pin_follows_version_ins`, `trg_na_pin_follows_version_upd`: tin `published` thì `news_article.is_pinned` bằng `news_article_version.is_pinned` của `published_version_no`; tin `draft`, `withdrawn` thì `is_pinned = false`. Hàm `guard_news_version_pin_frozen`, trigger `trg_nav_pin_frozen`: phiên bản đã rời nháp không đổi `is_pinned`. Dòng có sẵn được chuẩn hoá trước khi tạo trigger (`docs/04` `QT-NW13`). |
+
+Tương thích với mã đã hợp nhất: `notification-service` (T4.11 sau T4.C2) đã cập nhật phiên bản trước rồi mới cập nhật
+tin, tạo tin với `is_pinned = false`, thu hồi đặt `false`, nên không lỗi. `transaction-service` không phải sửa mã.
+`specs/kiem-thu-rang-buoc.sql` T73 kiểm phần mới.
+
+## Thay đổi ở T4.C4 (hợp đồng sau V4 lần 1)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V014__history_write_seq.sql` | Cột `seq bigint GENERATED ALWAYS AS IDENTITY` (`NOT NULL`, `UNIQUE`: `uq_csh_seq`, `uq_ssh_seq`, `uq_ca_seq`, `uq_cr_seq`) trên `case_state_history`, `system_setting_history`, `case_assignment`, `complaint_response`; chỉ mục `idx_csh_case_seq`, `idx_ssh_key_seq`, `idx_ca_case_role_seq`, `idx_cr_complaint_seq`. Dòng có sẵn đánh số theo mốc giờ cũ, `id` làm khoá phụ (tạm tắt trigger chỉ-INSERT, trigger `updated_at` và `FORCE ROW LEVEL SECURITY` trong giao dịch của migration, bật lại ngay). Quy tắc "mới nhất theo `seq`" ở `docs/03` mục 2.8. |
+
+Tương thích với mã đã hợp nhất: cột do CSDL cấp, `INSERT` không gửi `seq` vẫn chạy; `svc_transaction` không cần quyền
+trên chuỗi định danh (kiểm ở T74). Việc của `transaction-service`: thay mọi `OrderByDescending(OccurredAt | CreatedAt |
+AssignedAt | RespondedAt)` dùng để chọn dòng mới nhất bằng `seq`; khai `seq` là cột CSDL sinh trong ánh xạ ORM; khoá
+dòng cha (`transaction_case`, `system_setting`, `complaint`) trước khi ghi dòng lịch sử. `specs/kiem-thu-rang-buoc.sql`
+T74 kiểm phần mới.

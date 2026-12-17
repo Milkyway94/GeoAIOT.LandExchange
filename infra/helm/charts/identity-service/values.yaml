@@ -1,0 +1,55 @@
+# Giá trị mặc định của identity-service (task T4.8). Biến môi trường theo infra/compose/docker-compose.yml (cấu hình hiện hành).
+# Bí mật chỉ qua secretEnv (Secret do ExternalSecret sinh); không giá trị bí mật nào trong tệp này.
+# Giá trị cấp bản triển khai (global.*) đặt ở infra/helm/deployments/<bản triển khai>/; không đặt ở đây.
+global: {}
+zone: internal
+image:
+  repository: gddd/identity-service
+  tag: ""
+  digest: ""
+# CẦN CHỐT: T4.8-REPLICAS — số bản sao theo môi trường (docs/10 mục 10.2 chưa có tham số quy mô). Tệp giá trị môi trường đặt.
+replicaCount: 1
+autoscaling:
+  enabled: false
+# CẦN CHỐT: T4.8-RESOURCES — yêu cầu và giới hạn tài nguyên; để trống đến khi có số đo tải.
+resources: {}
+ports:
+  - { name: http, port: 8080 }
+  - { name: grpc, port: 8081 }
+probes:
+  startup:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 5
+    failureThreshold: 36
+  liveness:
+    httpGet: { path: /healthz, port: http }
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    httpGet: { path: /readyz, port: http }
+    periodSeconds: 10
+    failureThreshold: 3
+secretEnv:
+  - { name: SVC_PG_PASSWORD, key: pg-password }
+  - { name: Gddd__Keycloak__CitizenClientSecret, key: kc-citizen-portal-client-secret }
+  - { name: Gddd__Keycloak__AdminClientSecret, key: kc-identity-service-admin-client-secret }
+  - { name: Gddd__Keycloak__CitizenAdminClientSecret, key: kc-identity-service-citizen-sessions-client-secret }
+  - { name: GDDD_NATIONAL_ID_PEPPER, key: national-id-pepper }
+  - { name: GDDD_PII_ENCRYPTION_KEY, key: pii-encryption-key }
+  - { name: GDDD_IP_HASH_KEY, key: ip-hash-key }
+env:
+  ConnectionStrings__Identity: "Host={{ .Values.global.postgres.host }};Port={{ .Values.global.postgres.port }};Database={{ .Values.global.postgres.database }};Username=svc_identity;Password=$(SVC_PG_PASSWORD);SSL Mode={{ .Values.global.postgres.sslModeNpgsql }};Search Path=identity,common,public"
+  Gddd__Outbox__BootstrapServers: "{{ .Values.global.kafka.brokers }}"
+  Gddd__Observability__UseOtlpExporter: "{{ if .Values.global.otlp.endpoint }}true{{ else }}false{{ end }}"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "{{ .Values.global.otlp.endpoint }}"
+  Gddd__Grpc__TransactionService: http://transaction-service:8081
+  Gddd__Grpc__LandParcelService: http://land-parcel-service:8081
+  Gddd__Keycloak__CitizenClientId: citizen-portal
+  Gddd__Keycloak__OfficerClientId: officer-portal
+  Gddd__Keycloak__AdminClientId: identity-service-admin
+  Gddd__Keycloak__CitizenAdminClientId: identity-service-citizen-sessions
+  Gddd__Keycloak__PublicBaseUrl: '{{ include "gddd-lib.publicOrigin" . }}/'
+  # redirect_uri được phép của GET /auth/vneid/authorize-url, khớp client citizen-portal của realm citizens.
+  Gddd__CitizenLogin__AllowedRedirectUris__0: '{{ include "gddd-lib.publicOrigin" . }}/dang-nhap/xu-ly'
+  # redirect_uri của ứng dụng điện thoại (docs/04 QT-VR7, T4.15). CẦN CHỐT: CC-228. Phải có trong client realm công dân.
+  Gddd__CitizenLogin__AllowedRedirectUris__1: '{{ with .Values.global.mobileApp.scheme }}{{ . }}://dang-nhap/xu-ly{{ end }}'

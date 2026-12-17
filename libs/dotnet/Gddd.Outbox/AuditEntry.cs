@@ -74,6 +74,27 @@ public enum LedgerRecordType
 
     /// <summary>periodic_report_finalize</summary>
     PeriodicReportFinalize,
+
+    /// <summary>privacy_request_decision (blockchain V006, T4.C0): quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu.</summary>
+    PrivacyRequestDecision,
+
+    /// <summary>
+    /// retention_legal_hold (blockchain V007, T4.C1, đề xuất): quyết định đặt hoặc gỡ cờ giữ lại vì lý do pháp lý
+    /// của một hồ sơ (docs/04 QT-RT9). Ghi theo lô, không thuộc tập ghi mốc tức thời bắt buộc.
+    /// </summary>
+    RetentionLegalHold,
+
+    /// <summary>
+    /// setting_change (blockchain V008, T4.C2, đề xuất CC-233): thay đổi cấu hình hệ thống có hiệu lực hoặc quyết định
+    /// của lãnh đạo về đề nghị thay đổi (docs/04 QT-S6). Ghi theo lô (docs/09 mục 9.6).
+    /// </summary>
+    SettingChange,
+
+    /// <summary>
+    /// complaint_response (blockchain V008, T4.C2, đề xuất CC-233): văn bản trả lời cuối cùng của khiếu nại, tố cáo,
+    /// phản ánh (docs/04 QT-K8). Ghi theo lô (docs/09 mục 9.6).
+    /// </summary>
+    ComplaintResponse,
 }
 
 /// <summary>Cách ghi mốc (enum anchor_mode).</summary>

@@ -66,6 +66,8 @@ Công dân đăng nhập bằng tài khoản định danh điện tử VNeID. **
 
 Hệ quả bắt buộc trong code: không có bảng mật khẩu cho công dân, không có chức năng "quên mật khẩu", không có xác nhận email. Thiếu sót dữ liệu định danh được sửa trên ứng dụng VNeID, sàn không được phép sửa.
 
+**Ứng dụng điện thoại** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-VR7`): cùng một luồng VNeID qua Keycloak, không thêm cách đăng nhập nào. `redirect_uri` riêng của ứng dụng (mặc định `sangddcantho://dang-nhap/xu-ly`, `[CẦN CHỐT]` `CC-228`) là một phần tử của danh sách `CitizenLogin:AllowedRedirectUris`, so khớp tuyệt đối. `code_verifier` của PKCE giữ ở `identity-service`, nên ứng dụng khác chiếm lược đồ riêng cũng không tự đổi `code` lấy token được. Ứng dụng không lưu dữ liệu nghiệp vụ trên thiết bị ngoài token phiên trong kho khoá an toàn của hệ điều hành.
+
 Người đại diện tổ chức cũng đăng nhập bằng VNeID; phần thông tin pháp nhân lấy từ `business_registry` khi đầu nối này hoạt động, hiện kiểm tra thủ công.
 
 ### Cán bộ: Keycloak tự host, hai yếu tố, và ký số khi quyết định
@@ -266,6 +268,17 @@ Quy tắc áp dụng:
 - Che dữ liệu thực hiện ở **tầng máy chủ**, không ở tầng giao diện. API không trả về giá trị đầy đủ rồi để giao diện che: ai gọi API trực tiếp cũng chỉ nhận bản đã che, trừ khi có quyền và gọi đúng endpoint hiện đầy đủ.
 - Kết xuất báo cáo áp dụng cùng quy tắc che. Báo cáo tổng hợp không chứa dữ liệu cá nhân.
 
+**Một mẫu che số định danh cho mọi nơi** (đề xuất của tài liệu, task T4.C0, từ báo cáo V3 lần 2 ghi nhận G-14). Mẫu che số định danh là **một** mẫu duy nhất: giữ 4 chữ số đầu và 3 chữ số cuối, mỗi chữ số ở giữa thay bằng đúng một ký tự `•` (U+2022), không chèn khoảng trắng hay dấu chấm, độ dài bằng độ dài số gốc (số 12 chữ số cho `0920•••••417`); số không quá 7 chữ số thì che toàn bộ. Mã số thuế tổ chức che cùng cách (4 đầu, 3 cuối). Mẫu áp cho:
+
+- mọi cột `*_masked` của số định danh trong mọi service (`citizen.national_id_masked`, `parcel_owner.national_id_masked`, `case_party.national_id_masked`, và các cột cùng loại);
+- `owner_ref_masked` trong sự kiện `ilis.parcel_snapshot_synced` do `integration-gateway` dựng;
+- nội dung chuyển khoản `transfer_memo` của **mọi** đơn nộp tiền, cả `online_gateway`, `bank_transfer` và `counter` ([API](04-api.md) `QT-F3`): phần số định danh trong nội dung chuyển khoản là đúng chuỗi `national_id_masked` của bên nộp, không che lại theo cách khác;
+- tệp kết xuất và nội dung thông báo.
+
+**Hàm che dùng chung** (task T4.C2 phần E, từ báo cáo T4.11; đề xuất của tài liệu): mẫu trên hiện thực **một lần cho mỗi ngôn ngữ** trong thư viện dùng chung, không chép ở từng service: `libs/go` xuất `MaskNationalID` (dùng cho `integration-gateway`, `notification-service`), `libs/dotnet` xuất lớp `Masking` (thay hai bản riêng hiện có ở `services/identity/src/Identity.Domain/Rules.cs` và `services/transaction/src/Transaction.Domain/Masking.cs`). Hai thư viện đọc số chữ số đầu, cuối từ cùng một tham số cấu hình và có kiểm thử cùng một bộ ví dụ. Dựng hai hàm là việc của `platform-infra` (`libs/`); các service chuyển sang dùng thư viện ở task của từng service.
+
+Không service nào tự đặt mẫu riêng (dấu `*`, `x`, số ký tự che khác số chữ số bị che). Số chữ số đầu, cuối là **một** tham số cấu hình dùng chung (chờ câu hỏi dưới đây), không viết cứng ở từng service. Ký tự `•` trong nội dung chuyển khoản qua ngân hàng, Kho bạc: `[CẦN CHỐT]` `CC-222`; chưa có trả lời thì giữ `•`.
+
 `[CẦN CHỐT]` Mẫu che số định danh cá nhân: thiết kế hiện dùng `0920•••••417` (4 đầu, 3 cuối). Mẫu này có phù hợp quy định về che dữ liệu của cơ quan quản lý không, hay phải giảm số chữ số hiển thị? Ai trả lời: Sở Nông nghiệp và Môi trường, tham vấn cơ quan quản lý dữ liệu dân cư. Giá trị này là tham số cấu hình, không viết cứng.
 
 ### Quy tắc ghi log
@@ -318,12 +331,30 @@ Cảnh báo bảo mật đi qua sự kiện `security.alert_raised` (v2, không 
 | `integration_verbose_logging_enabled` | `integration-gateway` | Bật cửa sổ ghi nội dung thông điệp của một đầu nối ([API](04-api.md) `QT-IL3`, `QT-IL9`; thêm ở task T3.C2, đề xuất) | `warning` | Bật ghi nội dung thông điệp đầu nối | `config_change` | `needs_review` |
 | `integration_verbose_logging_disabled` | `integration-gateway` | Tắt cửa sổ ghi nội dung thông điệp, bằng tay hoặc hết hạn (cùng căn cứ) | `info` | Tắt ghi nội dung thông điệp đầu nối | `config_change` | `needs_review` |
 | `webhook_signature_invalid` | `integration-gateway` | Webhook nhận vào có chữ ký sai (`QT-F6`, `QT-IL9`; thêm ở task T3.C2, đề xuất) | `warning` | Webhook có chữ ký không hợp lệ | `integration` | `needs_review` |
+| `ledger_unknown_anchor` | `blockchain-service` | Đối chiếu ngược hợp đồng ghi mốc thấy một lô có trên hợp đồng (`anchorCount`, `anchorGroupIdAt`) mà không có dòng `blockchain_anchor` cùng `network`, `anchor_group_id`: có tài khoản khác ghi lên hợp đồng, xử lý như sự cố an toàn thông tin theo mục 9.10 ([khoá ghi mốc](runbooks/khoa-ghi-moc.md) mục 2; thêm ở task T5.C1, đề xuất) | `critical` | Lô trên hợp đồng ghi mốc không có bản ghi tại sàn | `integration` | `needs_review` |
 
 Ba cột cuối thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.3c, thay `CẦN CHỐT: T2.3c-ALERT-CATEGORY`). Mọi dòng cảnh báo có `result = needs_review` (chờ người xem, không đếm vào số đăng nhập thất bại của `GET /api/v1/admin/audit-logs/summary`). `verification_code_scanning` thuộc `data_access` vì là đọc trang công khai, không phải đăng nhập; hiện thực T2.3c đang ghi `auth` cho cả ba mã, phải sửa theo bảng.
+
+**`ledger_unknown_anchor`** (đề xuất của tài liệu, task T5.C1, thay nhật ký kỹ thuật mức lỗi của hiện thực task T5.5). Mức `critical` vì lô lạ trên hợp đồng nghĩa là khoá ký ghi mốc có thể đã lộ hoặc có người ghi được cấp sai; `category = integration` vì phát hiện qua đầu nối lớp chuỗi khối, không qua đăng nhập. `blockchain-service` phát qua hộp thư ra của mình (như `verification_code_scanning`), rồi chính nó tiêu thụ và ghi dòng `security.alert.ledger_unknown_anchor`:
+
+| Trường | Giá trị |
+|---|---|
+| `event_id` | UUID phiên bản 5, namespace `NameSpaceURL` như `ledger.contract.*` ở dưới, tên `ledger_unknown_anchor:<chain_id>:<địa chỉ hợp đồng>:<anchor_group_id>` (`anchor_group_id` dạng uuid chữ thường có gạch). Cùng một lô lạ luôn ra cùng `event_id`, kể cả sau khi khởi động lại (con trỏ đối chiếu ngược nằm trong bộ nhớ, bắt đầu lại từ lô 0) |
+| `occurred_at` | `anchoredAt` của lô trên hợp đồng (thời điểm khối), không phải lúc phát hiện, để `(source_event_id, occurred_at)` của `audit_log` khử trùng khi phát lại |
+| `aggregate_type`, `aggregate_id` | `audit_log`, bằng `event_id` (không có bản ghi kiểm toán đi kèm) |
+| `actor` | `system` |
+| `payload.actor_label` | Nhãn tác nhân hệ thống của service |
+| `payload.client_ip_hash` | `null` (không có IP) |
+| `payload.admin_unit_code` | Vắng (chỉ người xem toàn thành phố thấy) |
+| `payload.details` | `network` (`besu`), `chain_id` (chuỗi số thập phân), `contract_address`, `seq` (số thứ tự lô trên hợp đồng), `anchor_group_id`, và nếu đọc được bằng `getAnchor`: `merkle_root`, `event_count`, `block_number`, `submitter_address` (hex chữ thường có `0x`) |
+
+Phát một lần cho mỗi lô lạ: lô vẫn thiếu ở lượt sau không phát lại (nếu có phát lại thì khử trùng theo `event_id` lo). Lô do chính sàn gửi không gây cảnh báo nhầm vì dòng `blockchain_anchor` có trước khi giao dịch được gửi. Cảnh báo đã phát không thu lại; người xem ghi nhận đã xem kèm kết luận theo mục 9.10. Nhật ký kỹ thuật mức lỗi giữ nguyên bên cạnh cảnh báo.
 
 **Mã ngoài danh mục** (thay `CẦN CHỐT: T2.3c-ALERT-UNKNOWN-CODE`, đề xuất): `blockchain-service` **vẫn ghi** (không bỏ một cảnh báo bảo mật) với nhãn `Cảnh báo bảo mật chưa có trong danh mục: <alert_code>`, mức `warning`, `category = auth`, `result = needs_review`, ghi nhật ký kỹ thuật mức cảnh báo để bổ sung danh mục. `alert_code` sai dạng `[a-z][a-z0-9_]*` thì vào dead letter như lỗi hợp đồng.
 
 **Địa bàn của cảnh báo** (thay `CẦN CHỐT: T2.3c-ALERT-SCOPE`, đề xuất): `security.alert_raised` v2 có thêm `admin_unit_code` tuỳ chọn (task T2.C5, tương thích ngược). Bên phát điền khi cảnh báo gắn với một phường, xã (`ip_out_of_range`, `second_factor_reset`: phường, xã trong phạm vi của cán bộ bị ảnh hưởng nếu chỉ có một; nhiều hoặc không có thì để trống). `blockchain-service` ghi vào `audit_log.admin_unit_code`. Trống thì chỉ người xem toàn thành phố thấy; có mã thì `unit_leader` có phạm vi chứa mã đó cũng thấy (`security.alert.read` là "Phạm vi" ở [phân quyền](06-phan-quyen.md) mục 2.4).
+
+Nhắc hạn và quá hạn của yêu cầu chủ thể dữ liệu **không** là mã cảnh báo bảo mật: chúng là hai sự kiện riêng `privacy_request.due_soon`, `privacy_request.overdue` cho `notification-service` ([API](04-api.md) mục 4.2, task T4.C0, đề xuất), vì đây là thời hạn nghiệp vụ, không phải dấu hiệu tấn công.
 
 Ba trường hợp ở danh mục sự kiện ([API](04-api.md) mục 4.2: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường) **chưa có mã**: đăng nhập sai do Keycloak đếm và khoá (D-08), ngưỡng "ngoài giờ" và "bất thường" chưa có số. Không tự đặt mã tới khi có ngưỡng.
 
@@ -332,13 +363,38 @@ Mã thao tác (`audit_log.action_code`) đang được hiện thực dùng, ngo�
 | Nhóm | Mã |
 |---|---|
 | Phiên cán bộ | `login.succeeded`, `session.logout`, `session.ip_out_of_range` (phiên bị cắt vì IP ngoài dải), `session.read_own`, `session.read_any`, `session.revoke_own`, `session.revoke_any`, `session.revoke_all` |
-| Tài khoản | `user.create`, `user.update`, `user.lock`, `user.unlock`, `user.password_reset`, `user.second_factor_reset`, `user.scope.assign`, `user.case_type.assign`, `user.list` |
+| Tài khoản | `user.create`, `user.update`, `user.lock`, `user.unlock`, `user.password_reset`, `user.second_factor_reset`, `user.scope.assign`, `user.case_type.assign`, `user.list`, `user.read` (đọc một tài khoản, `GET /admin/users/{id}`; thêm ở task T4.C0 theo hiện thực T4.2, đề xuất) |
+| Yêu cầu của chủ thể dữ liệu (thêm ở task T4.C0 theo hiện thực T4.2, đề xuất; `target_type = data_subject_request`; xem, giao, trả lời đọc dữ liệu cá nhân của người khác nên ghi mức bản ghi, `AC-009`, `QT-PR8`) | `privacy.request.submit` (công dân gửi), `privacy.request.list` (đọc danh sách), `privacy.request.view` (đọc một yêu cầu), `privacy.request.assign`, `privacy.request.answer` (trả lời, đi kèm ghi mốc `privacy_request_decision`), `privacy.request.refuse` (từ chối, đi kèm ghi mốc `privacy_request_decision`), `privacy.request.reminder` và `privacy.request.overdue` (`actor_kind = system`, khi phát `privacy_request.due_soon`, `privacy_request.overdue`) |
+| Thời hạn lưu trữ (thêm ở task T4.C1 theo hiện thực T4.3, đề xuất; `is_sensitive = true`, `category = 'data_edit'`) | `retention_policy.create`, `retention_policy.update` (kèm giá trị trước và sau), `retention.destroy.confirm` (`target_type = retention_due_item`, kèm số văn bản quyết định), `retention.legal_hold.set`, `retention.legal_hold.release` (`target_type = retention_legal_hold`, kèm lý do); biểu mẫu hành chính `template.create`, `template.draft_create`, `template.draft_update`, `template.publish`, `template.withdraw` (kèm người soạn và người phát hành, `QT-TP5`) |
 | Công dân | `citizen.onboarding`, `account.contact.update`, `privacy.consent.grant`, `privacy.consent.withdraw` |
 | Cảnh báo | `security.alert.<alert_code>` theo bảng trên |
 | Kiểm chữ ký webhook | `webhook.signature_invalid` (`QT-F6`) |
 | Đọc nhật ký (thêm ở task T2.C5, đề xuất, thay `CẦN CHỐT: T2.3c-READ-ACTION-CODES`; `category = data_access`, `target_type = audit_log`) | `audit.read` (đọc danh sách nhật ký), `audit.read_own` (đọc nhật ký của chính mình), `audit.proof.read` (đọc bằng chứng ghi mốc), `audit.security_alert.read` (đọc danh sách cảnh báo), `audit.security_alert.acknowledge` (ghi nhận đã xem một cảnh báo). Ba mã sau không dùng tiền tố `security.alert.` để không lẫn với dòng cảnh báo |
 | Rà soát quyền (thêm ở task T2.C5, đề xuất; `category = permission_change`) | `user.review.open`, `user.review.mark`, `user.review.close` |
 | Gắn chứng thư cá nhân (thêm ở task T2.C11, đề xuất; `category = permission_change`, `target_type = signer_certificate_binding`; không thuộc `ledger_record_type` nên không ghi mốc) | `signer_binding.declare`, `signer_binding.revoke` ([API](04-api.md) `QT-SB4`, `QT-SB5`) |
+| Hợp đồng ghi mốc trên lớp chuỗi khối (thêm ở task T5.4, đề xuất; `category = config_change`, `actor_kind = system`, `target_type = anchor_contract`, `target_id` để trống (cột `uuid`, không chứa được địa chỉ hợp đồng; sửa ở task T5.C1), địa chỉ hợp đồng ở `target_label` và `details.contract_address`; trường của `details` ở đoạn dưới; chỉ có địa chỉ tài khoản chuỗi khối, không có dữ liệu cá nhân) | `ledger.contract.deploy` (sự kiện `AdminTransferred` của hàm tạo), `ledger.contract.writer_add` (`WriterAdded`), `ledger.contract.writer_remove` (`WriterRemoved`), `ledger.contract.admin_transfer_start` (`AdminTransferStarted`), `ledger.contract.admin_transfer_accept` (`AdminTransferred` ngoài hàm tạo) |
+
+Cách ghi nhóm `ledger.contract.*` (đề xuất của tài liệu, task T5.4): khoá quản trị nằm ngoại tuyến nên thao tác không đi qua API của sàn; `blockchain-service` theo dõi sự kiện quản trị của hợp đồng đang cấu hình trên chuỗi và ghi mỗi sự kiện **một** dòng `audit_log` thẳng vào bảng của mình (như dòng đọc nhật ký), `source_event_id` là UUID phiên bản 5 tính từ `<chain_id>:<địa chỉ hợp đồng>:<tx_hash>:<log_index>` nên đọc lại sự kiện không sinh dòng thứ hai. Không thêm sự kiện Kafka: sự kiện trên chuỗi đã là bản ghi không sửa được, và người tiêu thụ duy nhất là nhật ký. Người thực hiện ngoài đời (người giữ khoá quản trị) ghi ở biên bản theo [khoá ghi mốc](runbooks/khoa-ghi-moc.md). Các dòng này **không ghi mốc** riêng (không có giá trị `ledger_record_type` tương ứng); có cần ghi mốc hay không: `[CẦN CHỐT]` `CC-218`.
+
+Dạng dòng `ledger.contract.*` (đề xuất của tài liệu, task T5.C1, ghi lại hiện thực task T5.5):
+
+| Cột hoặc trường | Giá trị |
+|---|---|
+| `target_id` | Trống. `audit_log.target_id` là `uuid`; địa chỉ hợp đồng không phải uuid nên không đặt vào cột này |
+| `target_label` | Địa chỉ hợp đồng, hex chữ thường có `0x` (ví dụ `0x5fbdb2315678afecb367f032d93f642f64180aa3`) |
+| `action_label` | Nhãn tiếng Việt ở cột `audit_log.action_label` (ví dụ "Cấp quyền ghi cho tài khoản ký ghi mốc"), **không** lặp trong `details`: cột đã có, lặp thì hai chỗ có thể lệch nhau |
+| `occurred_at` | Thời điểm của khối chứa sự kiện (không phải lúc service đọc), nên đọc lại sự kiện cho cùng `occurred_at` và khử trùng được theo `(source_event_id, occurred_at)` |
+| `details.network` | `besu` |
+| `details.chain_id` | Chain ID dạng chuỗi số thập phân (ví dụ `"92612"`) |
+| `details.contract_address` | Như `target_label` |
+| `details.tx_hash` | Hex chữ thường có `0x` |
+| `details.block_number`, `details.log_index` | Số nguyên |
+| `details.event_name` | Tên sự kiện trong ABI: `WriterAdded`, `WriterRemoved`, `AdminTransferStarted`, `AdminTransferred` |
+| `details.caller_address` | Tài khoản gửi giao dịch (người gọi), hex chữ thường có `0x`; `null` khi không đọc được giao dịch |
+| `details.subject_address` | Địa chỉ bị tác động: `writer` với `writer_add`, `writer_remove`; `pending_admin` với `admin_transfer_start`; `new_admin` với `deploy`, `admin_transfer_accept`; `null` khi sự kiện không có tham số đó |
+| `details.event_args` | Mọi tham số địa chỉ của sự kiện, khoá snake_case theo tên tham số trong ABI (`writer`, `by`, `current_admin`, `pending_admin`, `previous_admin`, `new_admin`), giá trị hex chữ thường có `0x` |
+
+`source_event_id` (đề xuất của tài liệu, task T5.C1, ghi lại hiện thực task T5.5): UUID phiên bản 5 (RFC 4122 mục 4.3, SHA-1) với namespace `NameSpaceURL` của RFC 4122 phụ lục C (`6ba7b811-9dad-11d1-80b4-00c04fd430c8`), tên là chuỗi UTF-8 `<chain_id>:<địa chỉ hợp đồng>:<tx_hash>:<log_index>`: `chain_id` và `log_index` số thập phân không có số 0 đứng đầu, địa chỉ hợp đồng và `tx_hash` hex chữ thường có tiền tố `0x` (địa chỉ 40 chữ số hex, `tx_hash` 64). Ví dụ tên `92612:0x5fbdb2315678afecb367f032d93f642f64180aa3:0x<64 chữ số hex>:0`. Không dùng dạng địa chỉ có chữ hoa kiểu EIP-55: hai bên tính khác dạng thì ra hai UUID cho cùng một sự kiện.
 
 ### Hành vi bắt buộc ghi
 
@@ -501,7 +557,7 @@ Tên trường dưới đây lấy đúng từ `transaction_hash_chain` ở [mô
 
 | Trường | Nội dung |
 |---|---|
-| `record_type` | Loại bản ghi được ghi mốc, thuộc enum `ledger_record_type` (`case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`) |
+| `record_type` | Loại bản ghi được ghi mốc, thuộc enum `ledger_record_type` (`case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`, `privacy_request_decision`, `retention_legal_hold`, `setting_change`, `complaint_response`; bốn giá trị cuối thêm ở task T4.C0, T4.C1 và T4.C2, đề xuất) |
 | `record_id` | Mã bản ghi trong cơ sở dữ liệu của sàn |
 | `record_hash` | Băm (SHA-256) của bản tuần tự hoá chuẩn của bản ghi quyết định |
 | `decided_by_ref` | Mã người quyết định dạng không nhận dạng được từ bên ngoài (băm của `officer.id` kèm muối hệ thống) |
@@ -519,7 +575,7 @@ Cách tuần tự hoá bản ghi `sync_error_resolution` giữ phiên bản 1 c�
 
 ### Vào thời điểm nào
 
-Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, và chốt kỳ báo cáo định kỳ. Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
+Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, chốt kỳ báo cáo định kỳ, và quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (`privacy_request_decision`, thêm ở task T4.C0, đề xuất của tài liệu; `identity-service` ghi qua `Gddd.Outbox`; có trong giá trị mặc định của `anchor_immediate` từ `transaction` V010 và thuộc tập bắt buộc ghi tức thời dưới đây từ task T4.C1, `transaction` V011), và đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ (`retention_legal_hold`, thêm ở task T4.C1, đề xuất của tài liệu; `document-service` ghi theo lô qua `Gddd.Outbox`, [API](04-api.md) `QT-RT9`), thay đổi cấu hình có hiệu lực và quyết định phê duyệt, từ chối đề nghị thay đổi cấu hình (`setting_change`, thêm ở task T4.C2, đề xuất của tài liệu; `transaction-service` ghi theo lô qua `Gddd.Outbox`, [API](04-api.md) `QT-S9`), và văn bản trả lời cuối cùng của phản ánh, khiếu nại, tố cáo (`complaint_response`, thêm ở task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-K8`). Hai loại cuối thêm theo ràng buộc 6 "mọi quyết định hành chính phải ghi mốc": trước T4.C2 hai quyết định này chỉ vào nhật ký kiểm toán (báo cáo T4.5, `CẦN CHỐT: T4.5-CONFIG-LEDGER-RECORD`); chủ đầu tư xác nhận phạm vi qua `CC-233`. Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
 
 **Tập bắt buộc ghi mốc tức thời** — đề xuất của tài liệu (task T2.C10, từ báo cáo V2 ghi nhận G1), không phải bản chốt; ràng buộc 6 chốt việc *ghi mốc* ba loại quyết định, còn việc ghi *tức thời* (`anchor_mode = immediate`) thay vì theo lô là đề xuất. Mọi loại khác vẫn ghi mốc, chỉ đi theo lô. Tập này là **nguồn duy nhất** cho mọi nơi phải biết nó:
 
@@ -529,10 +585,11 @@ Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác d
 | `case_rejection` | Quyết định hành chính (ràng buộc 6) |
 | `legal_data_change` | Sửa dữ liệu pháp lý (ràng buộc 6) |
 | `restriction_add` | Ghi nhận văn bản ngăn chặn chặn giao dịch thửa ngay ([API](04-api.md) `QT-R5`); áp cho **mọi nguồn**, kể cả văn bản nhận qua đồng bộ VNPT iLIS |
+| `privacy_request_decision` | Trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu: thời hạn 72 giờ là luật định và công dân cần mã xác minh của chính quyết định ([API](04-api.md) `QT-PR12`). Thêm ở task T4.C1 (từ báo cáo T4.9), đề xuất của tài liệu, `transaction` V011 |
 
-<!-- kiem-tra:ghi-moc-tuc-thoi=case_approval,case_rejection,legal_data_change,restriction_add -->
+<!-- kiem-tra:ghi-moc-tuc-thoi=case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision -->
 
-Nơi phải khớp tập này, và cách kiểm: tập tối thiểu của khoá `anchor_immediate` mà trigger của bảng cấu hình giữ (`db/transaction/migrations/V004__anchor_immediate_restriction.sql`; migration mới nhất định nghĩa lại hàm trigger đó là nguồn chuẩn), dấu máy đọc ở chương này và ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6, hằng `MandatoryImmediate` của `blockchain-service` (`services-go/blockchain/internal/ledger/types.go`) cùng giá trị mặc định `GDDD_ANCHOR_IMMEDIATE_TYPES` (phải chứa đủ tập), hằng `MandatoryImmediateTypes` của `libs/dotnet/Gddd.Outbox/AuditRecorder.cs`. Script `kiem-tra-ghi-moc-tuc-thoi.py` ở gốc kho đọc cả năm nơi và thoát khác 0 khi lệch. `restriction_remove` có trong giá trị mặc định của `anchor_immediate` nhưng không thuộc tập bắt buộc (`CC-160`). Khoá `anchor_immediate` chỉ thêm được loại, không bớt được tập này.
+Nơi phải khớp tập này, và cách kiểm: tập tối thiểu của khoá `anchor_immediate` mà trigger của bảng cấu hình giữ (`db/transaction/migrations/V004__anchor_immediate_restriction.sql`; migration mới nhất định nghĩa lại hàm trigger đó là nguồn chuẩn), dấu máy đọc ở chương này và ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6, hằng `MandatoryImmediate` của `blockchain-service` (`services-go/blockchain/internal/ledger/types.go`) cùng giá trị mặc định `GDDD_ANCHOR_IMMEDIATE_TYPES` (phải chứa đủ tập), hằng `MandatoryImmediateTypes` của `libs/dotnet/Gddd.Outbox/AuditRecorder.cs`. Script `kiem-tra-ghi-moc-tuc-thoi.py` ở gốc kho đọc cả năm nơi và thoát khác 0 khi lệch. `restriction_remove` có trong giá trị mặc định của `anchor_immediate` nhưng không thuộc tập bắt buộc (`CC-160`). Từ task T4.C1, `privacy_request_decision` thuộc tập ở cơ sở dữ liệu và tài liệu trước khi hai nơi mã nguồn (`MandatoryImmediate`, `GDDD_ANCHOR_IMMEDIATE_TYPES` của `services-go/blockchain`; `MandatoryImmediateTypes` của `libs/dotnet/Gddd.Outbox`) cập nhật: tới khi đó script ghi `[CHO]` cho đúng loại này và vẫn thoát 0 (danh sách chờ có tên trong script, phải xoá khi mã đã cập nhật). Trong thời gian đó loại này vẫn **được ghi mốc** (ràng buộc 6 không bị chạm); chỉ việc ghi *tức thời* phụ thuộc giá trị cấu hình mà service truyền vào thay vì hằng trong mã. Từ task T4.C2, hai nơi mã nguồn đã có loại này (task T4.11 cho `services-go/blockchain`, task T4.12 cho `libs/dotnet/Gddd.Outbox`), danh sách chờ trong script rỗng và script không còn dòng `[CHO]`. Khoá `anchor_immediate` chỉ thêm được loại, không bớt được tập này.
 
 Thời điểm ghi: **sau khi** giao dịch cơ sở dữ liệu đã cam kết (commit) thành công, bằng tác vụ bất đồng bộ qua hàng đợi. Không ghi mốc trong cùng giao dịch cơ sở dữ liệu, vì sổ cái chậm hơn và không hỗ trợ quay lui cùng giao dịch.
 
@@ -574,6 +631,26 @@ Cơ chế đồng thuận chỉ hiển thị khi lớp đang xem là một mạn
 
 Khác RFC 9162 ở một điểm có chủ ý: lá không mang tiền tố `0x00` vì lá đã là mã băm của bản ghi chuẩn hoá, không phải dữ liệu thô; tách miền giữa lá và nút trong vẫn giữ nhờ nút trong luôn có tiền tố `0x01` và mọi lá có độ dài cố định 32 byte.
 
+### Hợp đồng ghi mốc trên lớp chuỗi khối
+
+Việc dùng smart contract Solidity trên Besu và NDAChain là **theo bản chốt** (mục "Kiến trúc ba lớp" ở trên, `ADR-005`). Thiết kế cụ thể của hợp đồng dưới đây là **đề xuất của tài liệu** (task T5.1), chưa phải bản chốt. Mã nguồn, kiểm thử và ABI ở `contracts/solidity/` (hợp đồng `AnchorRegistry`, cách build và kiểm ở `contracts/solidity/README.md`).
+
+| Phần | Đề xuất |
+|---|---|
+| Dữ liệu lên chuỗi | Mỗi lô một lần gọi `anchor(anchorGroupId, merkleRoot, eventCount)`: `blockchain_anchor.anchor_group_id` (uuid, 16 byte), `merkle_root` (32 byte, định dạng cây phiên bản 1 ở mục trên), `event_count`. Hợp đồng tự ghi số thứ tự lô, mốc thời gian khối, số khối và địa chỉ người gửi. Không có `record_id`, `record_type`, dữ liệu cá nhân, nội dung hồ sơ hay số tiền (quy tắc `besu_hash_only` ở [tích hợp](05-tich-hop.md) mục 5.19) |
+| Khoá của lô | `anchor_group_id`, không phải `blockchain_anchor.id`: hai lớp của cùng một lô dùng chung giá trị này nên đối chiếu được `cross_check_status`, và giữ nguyên khi di trú sang NDAChain |
+| Chống ghi trùng, ghi đè | Mỗi `anchor_group_id` và mỗi `merkle_root` ghi đúng một lần. Gửi lại cùng lô cùng gốc (mất biên nhận rồi gửi lại) bị từ chối với lỗi `AnchorAlreadyRecorded`: đầu nối đọc lại lô và coi là đã ghi. Cùng lô khác gốc (`AnchorConflict`) hoặc cùng gốc khác lô (`MerkleRootAlreadyAnchored`) là sự cố toàn vẹn theo mục 9.10, không tự ghi lại |
+| Không sửa, không xoá, không tắt | Hợp đồng không có hàm sửa hay xoá mốc, không có cờ tạm dừng, không có proxy nâng cấp. Đổi hợp đồng là deploy hợp đồng mới và đổi địa chỉ trong cấu hình của `blockchain-service` ([kiến trúc](02-kien-truc.md) mục 6.3) |
+| Người ghi | Chỉ địa chỉ được cấp (tài khoản ký giao dịch của `blockchain-service`, khoá trong hệ quản lý khoá theo [tích hợp](05-tich-hop.md) mục 5.19). Quản trị thêm, bớt người ghi; **không bớt được người ghi cuối cùng**, nên quyền quản trị không thành công tắc tắt ghi mốc. Thay khoá ký là thêm khoá mới rồi thu khoá cũ |
+| Quản trị | Một địa chỉ quản trị, chuyển giao hai bước (đề cử rồi nhận), không từ bỏ được. Ai giữ, có dùng ví đa chữ ký giữa các cơ quan vận hành validator hay không: `[CẦN CHỐT]` `CC-213` |
+| Tra cứu | `getAnchor`, `isAnchored`, `anchorGroupIdOf(merkleRoot)`, `anchorGroupIdAt(seq)`, `anchorCount` (liệt kê toàn bộ lô khi di trú), và `verifyInclusion`, `verifyProof` kiểm đường dẫn Merkle ngay trên chuỗi bằng cùng thuật toán với lớp 1 (kiểm thử dùng véc-tơ sinh từ chính mã `services-go/blockchain/internal/merkle`) |
+| Sự kiện | `AnchorRecorded(anchorGroupId, merkleRoot, seq, eventCount, anchoredAt, submitter)` để đối chiếu với `blockchain_anchor`; `WriterAdded`, `WriterRemoved`, `AdminTransferStarted`, `AdminTransferred` cho thao tác quản trị |
+| Trình biên dịch | Solidity 0.8.28, `evmVersion` London: không sinh `PUSH0` (Shanghai) hay mã lệnh Cancun, nên chạy trên genesis Besu chỉ bật tới London và trên mạng EVM chưa rõ mốc nâng cấp (NDAChain, `CC-10`). Genesis của mạng thử (task T5.2) phải bật ít nhất London |
+| Chain ID và mốc EVM của mạng thành phố | Đề xuất của tài liệu (task T5.4), `[CẦN CHỐT]` `CC-215`. Genesis của mạng Besu thành phố bật ít nhất London (`berlinBlock`, `londonBlock` bằng 0) để chạy bytecode `evmVersion` London; giữ `evmVersion` London cho tới khi biết mốc EVM của NDAChain (`CC-10`). Chain ID là một số chưa có trong danh sách chain ID công khai của các mạng EVM, khác chain ID của mọi mạng thử (`92612` là chain ID của mạng thử task T5.2, chỉ dùng cho mạng thử), ghi vào quy chế vận hành chung (`CC-102`) và **không đổi trong suốt đời mạng**: đổi chain ID là dựng mạng mới, lô cũ chỉ kiểm lại được qua đầu nối lưu trữ ([quy trình di trú NDAChain](runbooks/di-tru-ndachain.md) mục 6). Chain ID và địa chỉ hợp đồng là cấu hình của `blockchain-service` (`GDDD_BESU_CHAIN_ID`, `GDDD_BESU_CONTRACT_ADDRESS`), không viết cứng |
+| Thao tác quản trị hợp đồng | Deploy, thêm và bớt người ghi, chuyển quyền quản trị đều có dòng `audit_log` (mã thao tác `ledger.contract.*` ở mục 9.5) và có quy trình ở [khoá ghi mốc](runbooks/khoa-ghi-moc.md). Thay khoá ký là thêm khoá mới, đổi cấu hình, rồi thu khoá cũ; không chạy hai tiến trình gửi cùng một khoá ký |
+
+Hợp đồng ghi mốc ở thời điểm khối của Besu. Khi di trú sang NDAChain ở Pha 3, hợp đồng deploy lại sẽ ghi thời điểm khối của NDAChain, không phải thời điểm gốc. Cách giữ thời điểm gốc khi ghi lại lịch sử là đề xuất của tài liệu (task T5.4) ở [quy trình di trú NDAChain](runbooks/di-tru-ndachain.md) mục 4: không đổi hợp đồng; thời điểm gốc chứng minh bằng dấu thời gian mức lô `blockchain_anchor.tsa_token`, `tsa_authority`, `tsa_timestamp`, bằng `anchoredAt` và số khối trên mạng Besu giữ làm node lưu trữ, và bằng chuỗi băm lớp 1. Dòng ghi lại trên NDAChain mang vai `secondary` của lô cũ, không đổi vai của các dòng đã có.
+
 ### Xử lý khi sổ cái không khả dụng
 
 **Sổ cái không khả dụng không được chặn nghiệp vụ.** Đây là nguyên tắc bắt buộc. Lý do: thời hạn xử lý hồ sơ là thời hạn hành chính với công dân; không thể để một hồ sơ quá hạn vì hạ tầng blockchain đang lỗi.
@@ -585,6 +662,7 @@ Cơ chế:
 3a. Giai đoạn 2a có hai lớp, nên **một lớp gián đoạn không làm lớp kia dừng**. Besu gián đoạn: bản ghi secondary ở `pending`, lớp 1 vẫn là primary nên mã xác minh vẫn có và nghiệp vụ không bị ảnh hưởng. Lớp 1 không ghi được là sự cố nặng hơn, vì lớp 1 nằm trong cùng cơ sở dữ liệu với nghiệp vụ. Sau cutover ở Pha 2b thì quan hệ này đảo lại, và đó là một lý do nữa để cutover chỉ thực hiện sau khi `cross_check_status` đã `matched` liên tục qua hết Pha 2a.
 4. Giao diện cán bộ và giao diện công dân hiển thị "đang chờ ghi mốc" chứ không hiển thị mã xác minh chưa có. Không hiển thị mã giả.
 5. Hàng đợi ghi mốc tồn đọng vượt `[CẦN CHỐT: ngưỡng bao nhiêu bản ghi hoặc bao lâu?]` thì cảnh báo quản trị hệ thống ở mức cao, vì tồn đọng lâu làm giảm giá trị chứng cứ (bản ghi chưa ghi mốc thì chưa có bảo đảm chống sửa từ sổ cái; lúc này chỉ còn ba lớp còn lại ở mục 9.5).
+5a. **Hợp đồng ghi mốc từ chối (revert) không phải sổ cái không khả dụng, và không phải lúc nào cũng là sự cố toàn vẹn.** Đề xuất của tài liệu (task T5.4, ghi lại hiện thực task T5.3, quy tắc `besu_revert` ở [tích hợp](05-tich-hop.md) mục 5.19): `AnchorConflict`, `MerkleRootAlreadyAnchored` là sự cố toàn vẹn, điều tra theo mục 9.10; revert khác (ví dụ khoá ký chưa có quyền ghi) là hợp đồng từ chối. Cả hai chuyển lô của lớp đó sang `failed` và phát `audit.anchor_failed` một lần; lô vẫn được kiểm lại theo giãn cách bằng thao tác chỉ đọc và tự gửi lại khi nguyên nhân hết. `failed` **không** nghĩa là bỏ ghi mốc: không có lô nào bị loại khỏi hàng đợi.
 6. Khi sổ cái trở lại, ghi mốc theo thứ tự thời gian quyết định, giữ đúng chuỗi `prev_chain_hash`. Thứ tự này là bắt buộc, không phải tối ưu: ghi sai thứ tự làm vỡ chuỗi băm, và `UNIQUE (prev_chain_hash)` ở cơ sở dữ liệu sẽ từ chối bản ghi sai thứ tự chứ không âm thầm nhận.
 
 ## 9.7. Tuân thủ TCVN 11930:2017 và ISO/IEC 27001
@@ -759,7 +837,8 @@ Trang này là **trang công khai, không cần đăng nhập**, cho phép nhậ
 
 - Chức năng này dẫn tới việc **tiêu huỷ dữ liệu**, là hành vi không thể hoàn lại. Hết hạn không tự huỷ: hệ thống chỉ đưa vào danh sách chờ xét, người xác nhận là người có quyền `retention.destroy.confirm`, và việc tiêu huỷ ghi nhật ký kiểm toán kèm biên bản và ghi mốc lên sổ cái primary của pha hiện tại (`ledger_record_type = 'retention_destruction'`).
 - Sửa danh mục thời hạn lưu trữ phải ghi nhật ký với giá trị trước và sau, vì rút ngắn một thời hạn là cách gián tiếp để xoá sớm tài liệu lưu trữ nhà nước.
-- Cờ giữ lại vì lý do pháp lý (`legal_hold`) có mức ưu tiên cao hơn mọi chính sách thời hạn, và chỉ gỡ được bởi lãnh đạo đơn vị với lý do ghi lại.
+- Cờ giữ lại vì lý do pháp lý (`legal_hold`) có mức ưu tiên cao hơn mọi chính sách thời hạn, và chỉ gỡ được bởi lãnh đạo đơn vị với lý do ghi lại. Cách làm (đề xuất của tài liệu, task T4.C1): cờ đặt ở mức hồ sơ (`retention_legal_hold`), đặt và gỡ đều bắt buộc lý do, ghi nhật ký kiểm toán nhạy cảm và ghi mốc `retention_legal_hold`; cơ sở dữ liệu chặn xác nhận tiêu huỷ giấy tờ của hồ sơ đang có cờ ([API](04-api.md) `QT-RT9`).
+- Danh sách tài liệu đến hạn và danh sách cờ giữ lại theo phạm vi địa bàn ở tầng cơ sở dữ liệu; quản trị hệ thống không đọc được (`QT-RT12`, `CC-227`).
 
 ### Chất lượng dữ liệu
 

@@ -1,0 +1,9 @@
+signatures:
+  # CẦN CHỐT: CC-150 — CA ký số từ xa, TSA thật, mã nhà cung cấp, hồ sơ khoá tổ chức.
+  remoteSigningUrl: https://ca.can-chot.invalid
+  tsaUrl: https://tsa.can-chot.invalid/tsa
+  remoteSigningProviderCode: can-chot-cc-150
+trustBundle:
+  # Tệp document-anchors.pem, tsa.pem do bên vận hành cấp từ chứng thư thật.
+  mode: configMap
+  configMapName: gddd-trust-bundle

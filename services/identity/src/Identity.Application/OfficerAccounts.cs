@@ -118,6 +118,38 @@ public sealed partial class OfficerAccountService(
         return result;
     }
 
+    /// <summary>
+    /// Một tài khoản cán bộ (GET /admin/users/{id}, task T4.2 theo hợp đồng T3.C4): cùng mã quyền user.list và cùng phạm
+    /// vi với danh sách, lọc ở tầng truy vấn; ngoài phạm vi trả NOT_FOUND như không tồn tại. Chỉ bảng officer, không bao
+    /// giờ trả công dân (ràng buộc 9). Có thư điện tử, điện thoại nên ghi kiểm toán data_access như danh sách.
+    /// </summary>
+    public async Task<(Officer Officer, IReadOnlyList<string> Roles)> GetAsync(OfficerPrincipal principal, Guid officerId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        RequirePermission(principal, Permissions.UserList);
+        if (!await store.IsOfficerInScopeAsync(officerId, OfficerListScope.From(principal.Access), cancellationToken).ConfigureAwait(false))
+        {
+            throw new GdddException(ErrorCodes.NotFound);
+        }
+
+        var officer = await store.FindOfficerAsync(officerId, cancellationToken).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var today = accessService.Today;
+        var roles = (await store.OpenRolesAsync(officerId, cancellationToken).ConfigureAwait(false))
+            .Where(r => r.IsEffectiveOn(today))
+            .Select(r => r.RoleCode)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        store.RecordAudit(
+            AuditFactory.ForOfficerTarget(principal, "user.read", "Xem một tài khoản cán bộ", AuditCategory.DataAccess, officer, false, new JsonObject()),
+            principal.Actor,
+            principal.Meta.RequestId,
+            time.GetUtcNow());
+        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return (officer, roles);
+    }
+
     /// <summary>Tạo tài khoản cán bộ trong sàn và realm cán bộ.</summary>
     public async Task<OfficerCreated> CreateAsync(OfficerPrincipal principal, CreateOfficerCommand command, CancellationToken cancellationToken)
     {
@@ -735,5 +767,14 @@ public static class Permissions
 
     /// <summary>Thu hồi phiên của tài khoản khác.</summary>
     public const string SessionRevokeAny = "session.revoke_any";
+
+    /// <summary>Xem danh sách yêu cầu của chủ thể dữ liệu (lãnh đạo đơn vị; không cấp cho quản trị hệ thống, AC-008a).</summary>
+    public const string PrivacyRequestList = "privacy.request.list";
+
+    /// <summary>Xử lý và trả lời một yêu cầu của chủ thể dữ liệu (AC-009).</summary>
+    public const string PrivacyRequestHandle = "privacy.request.handle";
+
+    /// <summary>Từ chối yêu cầu xoá vì thuộc diện lưu trữ nhà nước.</summary>
+    public const string PrivacyRequestRefuse = "privacy.request.refuse";
 }
 

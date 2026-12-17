@@ -9,8 +9,15 @@ namespace LandParcel.Domain;
 /// </summary>
 public sealed partial class Parcel
 {
-    /// <summary>Lý do hiển thị khi thửa đang có hồ sơ giao dịch chưa kết thúc.</summary>
-    public const string CaseHoldReason = "Thửa đất đang có hồ sơ giao dịch chưa kết thúc.";
+    /// <summary>
+    /// Lý do hiển thị khi thửa đang có hồ sơ chưa kết thúc mà không biết mã hồ sơ (docs/04 QT-R8, task T4.C0, đề
+    /// xuất của tài liệu).
+    /// </summary>
+    public const string CaseHoldReason = "Thửa đang có hồ sơ chưa kết thúc.";
+
+    /// <summary>Lý do hiển thị kèm mã hồ sơ (QT-R8): "Thửa đang có hồ sơ &lt;case_code&gt; chưa kết thúc.".</summary>
+    public static string CaseHoldReasonFor(string? caseCode) =>
+        string.IsNullOrWhiteSpace(caseCode) ? CaseHoldReason : $"Thửa đang có hồ sơ {caseCode.Trim()} chưa kết thúc.";
 
     /// <summary>
     /// QT-I2 với lỗi e_area_diff: cán bộ xác nhận theo hệ thống ngoài, bản sao lấy diện tích theo trích lục
@@ -108,16 +115,17 @@ public sealed partial class Parcel
     /// <summary>
     /// transaction-service báo thửa có hay không còn hồ sơ mở (SetParcelCaseHold, QT-R8). Thứ tự ưu tiên
     /// not_digitized &gt; restricted &gt; locked &gt; in_case &gt; tradable: chỉ chuyển giữa tradable và in_case,
-    /// trạng thái cao hơn giữ nguyên. Gọi lại cùng giá trị không đổi gì (idempotent). Mã hồ sơ gây ra lời gọi
-    /// ghi vào trade_status_reason theo hợp đồng (SetParcelCaseHoldRequest.case_id).
+    /// trạng thái cao hơn giữ nguyên. Gọi lại cùng giá trị không đổi gì (idempotent). Khi đặt in_case,
+    /// trade_status_reason ghi mã hồ sơ (SetParcelCaseHoldRequest.case_code, task T4.C0); không có mã thì câu không
+    /// kèm mã. Không bao giờ ghi case_id: chuỗi này hiển thị cho công dân (QT-R8).
     /// </summary>
-    public TradeStatusChange SetCaseHold(bool hasOpenCase, Guid? caseId = null)
+    public TradeStatusChange SetCaseHold(bool hasOpenCase, string? caseCode = null)
     {
         var previous = TradeStatus;
         if (hasOpenCase && TradeStatus == ParcelTradeStatus.Tradable)
         {
             TradeStatus = ParcelTradeStatus.InCase;
-            TradeStatusReason = caseId is { } id ? $"{CaseHoldReason} Mã hồ sơ: {id:D}." : CaseHoldReason;
+            TradeStatusReason = CaseHoldReasonFor(caseCode);
         }
         else if (!hasOpenCase && TradeStatus == ParcelTradeStatus.InCase)
         {

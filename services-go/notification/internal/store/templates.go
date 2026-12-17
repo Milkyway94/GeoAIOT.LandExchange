@@ -561,6 +561,8 @@ type SeedResult struct {
 	HeaderAdded  bool
 	DraftID      string // rỗng khi không tạo bản nháp
 	SkippedCause string
+	// TopicReplaced: đầu mục đã có mang chủ đề tạm (Seed.ReplacesTopic) và đã đổi sang chủ đề đúng.
+	TopicReplaced bool
 }
 
 // SeedTemplate ghi đầu mục (nếu chưa có) và bản nháp v1 (nếu mẫu chưa có phiên bản nào). Không
@@ -575,6 +577,14 @@ func (s *Store) SeedTemplate(ctx context.Context, sd template.Seed, draftedBy st
 			return fmt.Errorf("ghi đầu mục %s: %w", sd.Code, err)
 		}
 		res.HeaderAdded = tag.RowsAffected() == 1
+		if !res.HeaderAdded && sd.ReplacesTopic != "" {
+			tag, err = tx.Exec(ctx, `UPDATE notification.notification_template SET topic = $2, version = version + 1
+				WHERE code = $1 AND topic = $3`, sd.Code, sd.Topic, sd.ReplacesTopic)
+			if err != nil {
+				return fmt.Errorf("đổi chủ đề tạm của %s: %w", sd.Code, err)
+			}
+			res.TopicReplaced = tag.RowsAffected() == 1
+		}
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM notification.notification_template_version WHERE template_code = $1`,
 			sd.Code).Scan(&n); err != nil {

@@ -1,0 +1,9 @@
+finance:
+  # CẦN CHỐT: CC-15 — số tài khoản Kho bạc thật. Để trống: đặt cọc, nộp tiền trả 503 INTEGRATION_NOT_CONNECTED.
+  holdingAccount: ""
+  revenueAccount: ""
+  # CẦN CHỐT: T3.2-ORDER-EXPIRY.
+  onlineOrderLifetime: ""
+  # CẦN CHỐT: CC-15 — tên Kho bạc thụ hưởng thật của Cần Thơ (Sở NN&MT, Kho bạc xác nhận). Không điền tên tự đoán.
+  # Để trống: tạo đơn nộp, đặt cọc trả 503 INTEGRATION_NOT_CONNECTED (như hai số tài khoản ở trên).
+  treasuryName: ""

@@ -706,12 +706,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Danh mục 103 phường, xã đang hiệu lực
+         * Danh mục phường, xã đang hiệu lực
          * @description Danh mục phường, xã cho cổng quản trị (docs/04 mục 3.15, G-ADMIN-UNITS của báo cáo V2 lần 5).
          *     Cổng quản trị đi qua cụm gateway quản trị nên dùng đường này, không dùng /admin-units công
          *     khai (cụm quản trị không chuyển đường công khai, trả 404). Chỉ cấp ward, commune, đang hiệu lực
          *     (status active, valid_to null); không có cấp huyện. Có phân trang theo quy ước chung: page_size
-         *     tối đa 100 nên 103 đơn vị cần hai trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
+         *     tối đa 100 nên danh mục trên 100 đơn vị cần nhiều trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
          *     công khai (code, name, level, legacy_province_code) cộng trường quản trị; khai ở task T3.C0,
          *     đề xuất của tài liệu, khớp dữ liệu service đang trả (trước đó khai object không lược đồ).
          *
@@ -838,7 +838,12 @@ export interface paths {
         /**
          * Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp
          * @description Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp.
-         *     Idempotency bắt buộc.
+         *     Idempotency bắt buộc (thiếu Idempotency-Key: 400 IDEMPOTENCY_KEY_REQUIRED).
+         *     Lược đồ thân và phản hồi khai ở task T4.C3 (đề xuất của tài liệu, theo hiện thực land-parcel-service
+         *     AdminUnitCommands.ImportAsync, báo cáo T4.7). Thân là tệp danh mục JSON (cùng dạng lệnh nạp CLI): units và
+         *     mappings. Chỉ thêm dòng chưa có, không sửa bản ghi đã có (ràng buộc 2): đơn vị đã có với nội dung khác trả 409
+         *     CONFLICT_DUPLICATE; dòng ánh xạ cùng (old_unit_code, new_unit_code) đã có được đếm vào mappings_unchanged.
+         *     Mã quyền: chỉ mappings cần admin_unit_mapping.import; có units cần thêm config.admin_unit (docs/06).
          *
          */
         post: {
@@ -850,7 +855,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AdminUnitCatalogImport"];
                 };
             };
             responses: {
@@ -861,13 +866,14 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["AdminUnitCatalogImportResult"];
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1441,7 +1447,7 @@ export interface paths {
          * @description Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
          *     docs/07-man-hinh.md mục 2 cho bộ lọc tra cứu. Đường dẫn công khai, không thuộc
          *     nhóm /admin/** của cổng quản trị. Nguồn: bảng admin_unit, chỉ cấp ward, commune
-         *     (không có cấp huyện). Không phân trang: danh mục có 103 đơn vị đang hiệu lực.
+         *     (không có cấp huyện). Không phân trang: trả toàn bộ đơn vị cấp xã đang hiệu lực của bản triển khai.
          *     legacy_province_code cho phép nhóm phường xã theo địa bàn trước sắp xếp.
          *
          */
@@ -1786,7 +1792,7 @@ export interface components {
         GeocodeResult: {
             /** @enum {string} */
             kind: "admin_unit" | "parcel" | "address";
-            /** @example Phường Tân An */
+            /** @example Phường Giả Lập Một (dữ liệu giả lập) */
             label: string;
             admin_unit?: components["schemas"]["AdminUnitRef"] | null;
             /** @description Chỉ có khi kind = parcel */
@@ -1842,6 +1848,54 @@ export interface components {
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
             version: number;
+        };
+        /** @description Thân POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu, theo hiện thực T1.6). Tên trường
+         *     theo cột land_parcel.admin_unit và admin_unit_mapping. Không có cấp huyện.
+         *      */
+        AdminUnitCatalogImport: {
+            /** @description Ghi chú nguồn dữ liệu; dữ liệu giả lập phải ghi rõ. */
+            _note?: string;
+            /** @default [] */
+            units: {
+                code: string;
+                name: string;
+                /** @enum {string} */
+                level: "city" | "ward" | "commune";
+                /**
+                 * @description Vắng thì active.
+                 * @enum {string}
+                 */
+                status?: "active" | "merged" | "dissolved";
+                parent_code?: string | null;
+                short_code?: string | null;
+                /** Format: date */
+                valid_from: string;
+                /** Format: date */
+                valid_to?: string | null;
+                previous_code?: string | null;
+                legal_basis?: string | null;
+                legacy_province_code?: string | null;
+                /** @description Tâm [kinh độ, vĩ độ] theo SRID lưu trữ, tuỳ chọn (hệ quy chiếu còn CẦN CHỐT, CLAUDE.md). */
+                centroid?: number[] | null;
+            }[];
+            /** @default [] */
+            mappings: {
+                old_unit_code: string;
+                new_unit_code: string;
+                /** Format: date */
+                effective_date: string;
+                /** @default false */
+                is_ambiguous: boolean;
+                resolution_hint?: string | null;
+                legal_basis?: string | null;
+            }[];
+        };
+        /** @description data của POST /admin/admin-units/mappings/import (task T4.C3, đề xuất của tài liệu). */
+        AdminUnitCatalogImportResult: {
+            units_inserted: number;
+            units_unchanged: number;
+            mappings_inserted: number;
+            mappings_unchanged: number;
         };
         /** @description Một dòng bản đồ chuyển đổi địa chỉ, bảng admin_unit_mapping. Giấy chứng
          *     nhận cấp trước 01/7/2025 ghi địa chỉ theo đơn vị hành chính cũ.
@@ -1939,7 +1993,7 @@ export interface components {
              *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
              *     (task T2.C1). Trường vẫn luôn có mặt.
              *
-             * @example Phường Tân An
+             * @example Phường Giả Lập Một (dữ liệu giả lập)
              */
             name: string | null;
             /** @enum {string} */
@@ -1954,7 +2008,7 @@ export interface components {
              *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
              *     suy tên. CẦN CHỐT: CC-99.
              *
-             * @example Hậu Giang cũ
+             * @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
              */
             legacy_province_name?: string | null;
         };
@@ -2109,12 +2163,22 @@ export interface components {
             planning_status?: string | null;
             planning_affected_area_m2?: number | null;
             reference_price?: components["schemas"]["ReferencePrice"];
+            /** @description Hồ sơ đang mở trên thửa, null khi không có (QT-P7, task T4.C0, đề xuất của tài liệu).
+             *     GET /me/parcels và GET /me/parcels/{parcel_code} (land-parcel-service) lấy từ bản chiếu
+             *     land_parcel.parcel_open_case do SetParcelCaseHold ghi; thửa có nhiều hồ sơ mở thì trả hồ
+             *     sơ có held_at mới nhất. land-parcel-service chỉ có case_id, case_code: không trả state,
+             *     step_no, citizen_action_required; giao diện xem trạng thái ở GET /cases/{id}.
+             *     Trong CitizenCaseDetail.parcel (transaction-service), open_case vắng hoặc null.
+             *      */
             open_case?: {
                 /** Format: uuid */
-                case_id?: string;
-                case_code?: string;
+                case_id: string;
+                case_code: string;
+                /** @description Không do land-parcel-service trả (QT-P7). */
                 state?: components["schemas"]["CaseState"];
+                /** @description Không do land-parcel-service trả (QT-P7). */
                 step_no?: number;
+                /** @description Không do land-parcel-service trả (QT-P7). */
                 citizen_action_required?: boolean;
             } | null;
             sync_status: components["schemas"]["ParcelSyncStatus"];

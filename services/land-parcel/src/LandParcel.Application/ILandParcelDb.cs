@@ -42,6 +42,9 @@ public interface ILandParcelDb
     /// <summary>land_parcel.sync_error_queue (chỉ đọc, của integration-gateway).</summary>
     DbSet<SyncErrorQueueEntry> SyncErrors { get; }
 
+    /// <summary>land_parcel.parcel_open_case (V014, chỉ thêm hoặc xoá; nguồn MyParcel.open_case, QT-P7).</summary>
+    DbSet<ParcelOpenCase> OpenCases { get; }
+
     /// <summary>DbContext để ghi outbox và kiểm toán trong cùng giao dịch.</summary>
     DbContext Context { get; }
 }

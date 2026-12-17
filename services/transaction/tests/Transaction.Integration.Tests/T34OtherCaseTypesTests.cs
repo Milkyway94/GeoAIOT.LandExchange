@@ -474,7 +474,7 @@ public sealed partial class T34OtherCaseTypesTests(ServiceFixture fixture)
     /// <summary>Bước 6: kết quả công chứng về qua sự kiện; hồ sơ không qua deposit_held (BR-089).</summary>
     private async Task NotarizeAsync(Draft d, string code)
     {
-        Assert.True(await ProcessAsync("notary.result_received", NotaryEvent(code)));
+        Assert.True(await ProcessAsync("notary.result_received", NotaryEvent(code)), "notary.result_received không được xử lý");
         Assert.Equal("contract_signing", await StateAsync(d.Id));
         Assert.Equal(0L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.case_state_history WHERE case_id = @id AND to_state = 'deposit_held'", ("id", Guid.Parse(d.Id))));
@@ -519,6 +519,13 @@ public sealed partial class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.True(completed.Status == 200, completed.Body);
         OpenApiContract.AssertResponse("/admin/cases/{id}/complete-registration", "post", 200, completed.Body);
         Assert.Equal("completed", completed.Data["state"]!.GetValue<string>());
+
+        // Task T4.5 (hợp đồng T4.C1, QT-RT8): CaseAccessService trả completed_at và decision_issued_at từ case_state_history.
+        var access = await T45Tests.AccessContextAsync(fixture, d.Id);
+        Assert.NotNull(access.CompletedAt);
+        Assert.NotNull(access.DecisionIssuedAt);
+        Assert.True(access.DecisionIssuedAt.ToDateTimeOffset() <= access.CompletedAt.ToDateTimeOffset(),
+            $"decision_issued_at {access.DecisionIssuedAt} sau completed_at {access.CompletedAt}");
 
         var e = await Wait.ForEventAsync(fixture.Events, "case.completed", p => Wait.IsCase(p, d.Id));
         EventSchemas.AssertValid(e);

@@ -1,0 +1,29 @@
+# Bản triển khai MẪU trien-khai-mau (task T4.8, M-22): bản triển khai thứ hai, DỮ LIỆU GIẢ LẬP, để V4 dựng thử.
+# Khác bản can-tho CHỈ ở giá trị (tên miền, namespace, kho bí mật, khoá): không sửa chart, không sửa ApplicationSet.
+# Không có giá trị nào của một tỉnh thật. Thứ tự giá trị như bản can-tho.
+global:
+  deployment: trien-khai-mau
+  # CẦN CHỐT: T4.8-REGISTRY — địa chỉ Harbor. ".invalid" là tên miền dành riêng (RFC 2606), không phân giải được.
+  imageRegistry: harbor.can-chot.invalid
+  imagePullSecrets: []
+  # Lược đồ URL của ứng dụng điện thoại của bản triển khai (theo infra/compose). CẦN CHỐT: CC-228.
+  mobileApp:
+    scheme: sangddmau
+  # Giá trị hiển thị riêng địa phương, chỉ chart web dùng (task T4.27, M-22). GIẢ LẬP, ghi rõ trong chuỗi hiển thị.
+  locality:
+    name: Tỉnh Mẫu (giả lập)
+    # Tên ngắn sau "Sàn GDĐĐ" trong mẫu thông báo (notification-service, T4.29); chart web không dùng.
+    shortName: Tỉnh Mẫu (giả lập)
+    registryOfficeName: Văn phòng Đăng ký đất đai Tỉnh Mẫu (giả lập)
+    supportHotline: 0000 (giả lập)
+    supportAddress: Địa chỉ cơ quan chủ quản (giả lập)
+    legacyProvinces: "M1:Tỉnh Mẫu Một (giả lập),M2:Tỉnh Mẫu Hai (giả lập)"
+    # Bỏ trống: web dùng khung toàn quốc.
+    mapInitialView: ""
+    mapInitialBounds: ""
+  externalSecrets:
+    enabled: true
+    storeKind: ClusterSecretStore
+    # CẦN CHỐT: T4.8-SECRET-STORE, CC-91 — kho bí mật của bản triển khai. Mỗi môi trường đặt storeName, keyPrefix riêng.
+    storeName: ""
+    keyPrefix: ""

@@ -19,7 +19,7 @@ public sealed partial class T34OtherCaseTypesTests
 
         var (code, _) = await SubmitAndApproveAsync(d);
         await NotarizeAsync(d, code);
-        Assert.True(await ProcessAsync("case.state_changed", StateChanged(d.Id, code)));
+        Assert.True(await ProcessAsync("case.state_changed", StateChanged(d.Id, code)), "case.state_changed không được xử lý");
         var declaration = Assert.Single(fixture.Treasury.Declarations.Values, x => x.CaseCode == code);
         Assert.Equal(0, declaration.ReferencePriceVnd);
 
@@ -30,7 +30,7 @@ public sealed partial class T34OtherCaseTypesTests
             item!["waive_reason"] = null;
         }
 
-        Assert.True(await ProcessAsync("tax.notice_received", notice));
+        Assert.True(await ProcessAsync("tax.notice_received", notice), "tax.notice_received không được xử lý");
         var caseId = Guid.Parse(d.Id);
         Assert.Equal(0L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.fee_item WHERE case_id = @id AND status = 'unpaid'", ("id", caseId)));
@@ -44,6 +44,9 @@ public sealed partial class T34OtherCaseTypesTests
         Assert.All(fees.Data["items"]!.AsArray(), i => Assert.Equal("waived", i!["status"]!.GetValue<string>()));
         var officerDetail = await Api.GetAsync(fixture.Officer(Officer), "/api/v1/admin/cases/" + d.Id);
         OpenApiContract.AssertResponse("/admin/cases/{id}", "get", 200, officerDetail.Body);
+        // QT-CD5 (T4.C3): không có giá tham chiếu thì reference_price_vnd có mặt và là null.
+        Assert.True(officerDetail.Data.AsObject().ContainsKey("reference_price_vnd"));
+        Assert.Null(officerDetail.Data["reference_price_vnd"]);
         Assert.Equal("TB-GL-" + code, officerDetail.Data["fees"]!["tax_notice"]!["tax_notice_no"]!.GetValue<string>());
 
         // Dòng unpaid 0 đồng còn sót từ trước bản sửa (như CT-GL-901-008 ở V3) không còn chặn hoàn tất.

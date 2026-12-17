@@ -312,6 +312,10 @@ message CaseDocument {
   int32 version = 19;
   // case_document.withdrawn_at (xoá mềm, task T2.C2). ListCaseDocuments không trả giấy tờ đã rút.
   optional google.protobuf.Timestamp withdrawn_at = 20;
+  // case_document.destroyed_at (task T4.C1, đề xuất; document V007): tệp đã tiêu huỷ theo quyết định ở
+  // retention_due_item. Dòng vẫn trả để giữ dấu vết; bên gọi không xin đường tải cho giấy tờ này, đường tải
+  // trả 410 DOCUMENT_DESTROYED (docs/04 QT-RT11).
+  optional google.protobuf.Timestamp destroyed_at = 21;
 }
 
 // Loại giấy tờ, ứng với bảng document.document_type.

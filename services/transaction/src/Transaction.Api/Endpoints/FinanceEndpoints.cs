@@ -69,12 +69,8 @@ internal static class FinanceEndpoints
             }
 
             Http.RequireOnly(body, "channel_name", "return_url");
+            // QT-F28: tiền tố, độ dài, ký tự điều khiển kiểm ở PaymentCommands.
             var returnUrl = Http.Str(body, "return_url");
-            if (returnUrl is not null && !Uri.TryCreate(returnUrl, UriKind.Absolute, out _))
-            {
-                throw Http.Invalid("return_url");
-            }
-
             var result = await commands.StartTransactionAsync(id, Http.RequiredStr(body, "channel_name"), returnUrl, key, http.RequestAborted);
             var data = FinanceViews.Transaction(result.Transaction, result.RedirectUrl);
             await guard.StoreAsync(http, scope, key, body, data);

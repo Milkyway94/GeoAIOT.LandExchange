@@ -274,6 +274,7 @@ GET  /api/v1/me/receipts/{id}/download
 ```
 
 Thông tin tài khoản Kho bạc và nội dung chuyển khoản chuẩn nằm trong phản hồi của `GET /api/v1/payment-orders/{id}`. Danh sách điểm nộp tại quầy chưa có endpoint công khai, xem `[CẦN CHỐT]` ở cuối mục 2.
+Khung "Biên lai điện tử" (kết luận ở task T4.C0 khi đối chiếu artboard, từ báo cáo V3 lần 2 ghi nhận G-19): `Payment.dc.html` liệt kê biên lai **của mọi hồ sơ** của công dân từ `GET /api/v1/me/receipts`, không chỉ hồ sơ đang xem. Artboard có dòng "Phí thẩm định hồ sơ" của hồ sơ đang xem và dòng "Thuế TNCN — hồ sơ CT-TA-010-032" của hồ sơ khác, kèm liên kết "Xem tất cả hồ sơ". Vì vậy biên lai của hồ sơ khác phải ghi mã hồ sơ sau tên khoản ("— hồ sơ <case_code>"), biên lai của hồ sơ đang xem thì không. Hiện thực đang làm đúng như vậy, không phải lỗi. Bản điện thoại `M-Payment.dc.html` chỉ vẽ một biên lai của hồ sơ đang xem, nên không đủ căn cứ để suy ra cách lọc trên điện thoại. Đề xuất của tài liệu: bản điện thoại dùng cùng quy tắc với `C-11`.
 Trạng thái rỗng: chưa có thông báo nghĩa vụ tài chính từ cơ quan thuế thì hiển thị số tạm tính kèm nhãn "chưa đến hạn, tạm tính", và vô hiệu hoá nút nộp.
 Trạng thái lỗi: cổng thanh toán lỗi thì giữ nguyên đơn nộp và hướng người dân sang chuyển khoản theo mã hồ sơ hoặc nộp tại quầy. Thanh toán ở trạng thái chưa rõ kết quả thì hiển thị "đang chờ xác nhận", không hiển thị thành công và không cho nộp lại cùng khoản. Chuyển khoản sai nội dung thì nêu rõ sẽ chậm 1 đến 2 ngày làm việc để đối soát.
 
@@ -490,11 +491,11 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
 | 1 | C-01, C-02 | **Đã đóng ở task T1.C6** (đề xuất của tài liệu): `GET /api/v1/admin-units` và `GET /api/v1/land-types` của `land-parcel-service` | — |
-| 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
+| 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ứng dụng điện thoại (`M-Main`, task T4.6) gặp cùng chỗ thiếu; ghi lại ở task T4.C2, không mở mục mới. Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
 | 3 | C-07, C-15 | Thông báo của công dân: danh sách, đếm chưa đọc, đánh dấu đã đọc. Bảng `notification` đã có trong lược đồ nhưng chưa có endpoint | Khối thông báo và lối tắt việc cần làm không dựng được, trong khi thông báo loại yêu cầu bổ sung có thời hạn 15 ngày |
 | 4 | C-09, C-17, C-18, C-19, C-20 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `GET /api/v1/document-types?case_type=` (`document-service`) cho thành phần hồ sơ và `GET /api/v1/case-procedures?case_type=` (`transaction-service`) cho các bước và thời hạn; cơ quan đang giải quyết một hồ sơ cụ thể ở `handling_agency` của `GET /api/v1/cases/{id}` | — |
 | 5 | C-11 | Danh sách điểm nộp tiền tại quầy theo đơn vị hành chính | Người dân chọn nộp tại quầy mà không biết nộp ở đâu |
-| 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
+| 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`). Ghi ở task T4.C2 (từ báo cáo T4.6, `M-Guide`): mức phí trong `GET /api/v1/case-procedures` cũng chưa có vì mức phí chưa có số liệu (`CC-51`) và thủ tục chưa có bảng nguồn (`CC-132`); không thêm trường phí tới khi hai mục chốt. Số điện thoại cơ quan xử lý của một hồ sơ **đã có** ở task T4.C2: `handling_agency.registry_branch.phone` của `GET /api/v1/cases/{id}` (`RegistryBranchContact`, đề xuất) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
 | 7 | C-15 | Phần phiên **đã đóng ở task T2.C3** (đề xuất): `GET /api/v1/me/sessions`; đăng xuất từ xa phiên công dân chờ `CC-155`. Còn lại: Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
 | 8 | C-18 | Danh mục tổ chức tín dụng đã kết nối với sàn, dùng làm bên nhận thế chấp. Danh mục do Văn phòng Đăng ký đất đai thành phố quản lý | Công dân không chọn được bên nhận thế chấp từ danh mục; nếu nhập tự do thì bước đăng ký biện pháp bảo đảm không đối chiếu được tên tổ chức |
 | 9 | C-20 | Đối chiếu mã số doanh nghiệp của bên thuê với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp, ở vùng công dân | Thông tin tổ chức thuê không đối chiếu được tự động. Đầu nối này cũng chưa được cấp quyền truy cập (xem [tích hợp](05-tich-hop.md)), nên phải có đường kiểm thủ công |
@@ -504,7 +505,7 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 
 ---
 
-## 3. Cổng quản trị (21 màn hình)
+## 3. Cổng quản trị (21 màn hình có artboard, cộng `A-22` chưa có artboard)
 
 Thanh điều hướng 11 mục cộng mục Cài đặt: Tổng quan, Hồ sơ giao dịch, Xác thực pháp lý, Ngăn chặn và hạn chế, Thửa đất và Giấy chứng nhận, Tài chính và đặt cọc, Người dùng, Báo cáo và thống kê, Nhật ký kiểm toán, Tích hợp hệ thống, Cài đặt.
 
@@ -530,11 +531,12 @@ Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào tha
 | A-14 | `ApiCallLog.dc.html` | Nhật ký gọi kết nối | `/admin/nhat-ky-ket-noi` | `unit_leader` (phạm vi), `system_admin` | `integration.log.read`, `integration.log.export`, `integration.log.verbose_enable` |
 | A-15 | `FormTemplates.dc.html` | Biểu mẫu và mẫu thông báo | `/admin/bieu-mau` | Tất cả vai trò cán bộ chỉ xem; `system_admin` soạn nháp; `unit_leader` phát hành | `template.read`, `template.draft`, `template.publish`, `config.template` |
 | A-16 | `OfficerSessions.dc.html` | Phiên và thiết bị của cán bộ | `/admin/phien-dang-nhap` | Mọi vai trò cán bộ với phiên của chính mình; `unit_leader` (phạm vi) và `system_admin` với phiên của tài khoản khác | `session.read_own`, `session.revoke_own`, `session.read_any`, `session.revoke_any`, `security.alert.read`, `user.manage` |
-| A-17 | `DataSubjectRequests.dc.html` | Yêu cầu của chủ thể dữ liệu | `/admin/yeu-cau-du-lieu` | `verification_officer` (theo phân công), `unit_leader` (phạm vi), `system_admin` chỉ xem danh sách | `privacy.request.list`, `privacy.request.handle`, `privacy.request.refuse` |
+| A-17 | `DataSubjectRequests.dc.html` | Yêu cầu của chủ thể dữ liệu | `/admin/yeu-cau-du-lieu` | `verification_officer` (theo phân công), `unit_leader` (phạm vi); `system_admin` không vào được (`AC-008a`) | `privacy.request.list`, `privacy.request.handle`, `privacy.request.refuse` |
 | A-18 | `RetentionPolicy.dc.html` | Thời hạn lưu trữ dữ liệu | `/admin/thoi-han-luu-tru` | `verification_officer`, `unit_leader` theo phạm vi; `system_admin` | `retention.read`, `retention.policy.update`, `retention.destroy.confirm` |
 | A-19 | `DataQuality.dc.html` | Chất lượng dữ liệu địa chính | `/admin/chat-luong-du-lieu` | Tất cả vai trò cán bộ theo phạm vi; `statistics_officer` chỉ số liệu tổng hợp | `data_quality.read`, `data_quality.resolve`, `data_quality.threshold.update` |
 | A-20 | `PeriodicReports.dc.html` | Báo cáo định kỳ theo biểu mẫu | `/admin/bao-cao-dinh-ky` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi; `statistics_officer`; `system_admin` | `periodic_report.read`, `periodic_report.prepare`, `periodic_report.finalize`, `periodic_report.schedule.update` |
 | A-21 | `NewsAdmin.dc.html` | Quản lý tin tức và thông báo | `/admin/tin-tuc` | `unit_leader` soạn và phát hành; `system_admin` soạn nháp, không phát hành (`AC-008`) | `news.read_public`, `news.draft`, `news.publish` |
+| A-22 | Chưa có artboard (`CC-236`) | Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo | `/admin/phan-anh` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi và phân công; `system_admin` không vào được (`AC-010`) | `complaint.handle` |
 
 ### Chi tiết từng màn hình
 
@@ -923,10 +925,20 @@ PATCH /api/v1/admin/templates/{code}/drafts/{draft_id}
 POST  /api/v1/admin/templates/{code}/drafts/{draft_id}/preview
 POST  /api/v1/admin/templates/{code}/drafts/{draft_id}/publish
 POST  /api/v1/admin/templates/{code}/versions/{version_no}/withdraw
+GET   /api/v1/admin/document-templates
+POST  /api/v1/admin/document-templates
+GET   /api/v1/admin/document-templates/{code}
+POST  /api/v1/admin/document-templates/{code}/drafts
+PATCH /api/v1/admin/document-templates/{code}/drafts/{draft_id}
+POST  /api/v1/admin/document-templates/{code}/drafts/{draft_id}/preview
+POST  /api/v1/admin/document-templates/{code}/drafts/{draft_id}/publish
+POST  /api/v1/admin/document-templates/{code}/versions/{version_no}/withdraw
 GET   /api/v1/admin/reject-reasons
 PUT   /api/v1/admin/reject-reasons/{code}
 GET   /api/v1/admin/settings
 ```
+
+Hai nhóm mẫu gọi hai nhóm đường dẫn (task T4.C1, **đề xuất của tài liệu**, `CC-152` còn mở; [API](04-api.md) mục 3.19, `QT-TP9`): nhóm "Mẫu thông báo" dùng `/admin/templates/**` (`notification-service`), nhóm "Biểu mẫu hành chính" dùng `/admin/document-templates/**` (`document-service`). Bảng mẫu gộp hai danh sách và ghi cột loại; mã quyền, hai bước soạn và phát hành, và luật người phát hành khác người soạn giống nhau ở cả hai nhóm.
 
 Mẫu **không sửa trực tiếp**: soạn bản nháp (`template.draft`, chỉ `system_admin`) rồi phát hành (`template.publish`, chỉ `unit_leader`), và người phát hành không được là người soạn bản nháp đó (`AC-006`, `AC-008`). Màn hình không được có một nút gộp hai bước. Mỗi văn bản đã gửi lưu mã mẫu, số phiên bản đã dùng và toàn văn sau khi điền biến, nên khi công dân khiếu nại thì cán bộ mở đúng bản đã gửi, không phải bản mẫu hiện tại. Mẫu từ chối hồ sơ và mẫu trả lại hồ sơ là hai mẫu tách riêng, đúng theo phân biệt `rejected` và `returned`. Cán bộ chọn lý do từ chối từ danh mục chuẩn, không nhập tự do, và căn cứ pháp lý tự điền theo lý do đã chọn (`BR-009`).
 Trạng thái rỗng: nhóm mẫu được chọn chưa có mẫu nào thì nêu rõ; không hiển thị bảng trống.
@@ -969,7 +981,7 @@ GET  /api/v1/admin/templates
 POST /api/v1/admin/exports
 ```
 
-Hạn trả lời là **72 giờ liên tục** kể từ khi nhận yêu cầu, là thời hạn luật định, không phải tham số do Sở đặt; cấu hình chỉ đặt được mốc nhắc trước hạn. Quyết định từ chối một yêu cầu xoá vì thuộc diện lưu trữ nhà nước là `POST /api/v1/admin/privacy-requests/{id}/refuse` với mã quyền riêng `privacy.request.refuse`, chỉ `unit_leader`. Phần nào xoá được phụ thuộc thời hạn lưu của từng nhóm dữ liệu ở `A-18`; văn bản trả lời dùng mẫu ở `A-15`. Ghi chú đối chiếu: ma trận ở [phân quyền](06-phan-quyen.md) mục 2.7 cho `system_admin` quyền `privacy.request.list`, trong khi `AC-013` giới hạn quản trị hệ thống ở số liệu tổng hợp; chương này ghi theo ma trận đã chốt và nêu điểm này để đối chiếu lại ở chương phân quyền.
+Hạn trả lời là **72 giờ liên tục** kể từ khi nhận yêu cầu, là thời hạn luật định, không phải tham số do Sở đặt; cấu hình chỉ đặt được mốc nhắc trước hạn. Quyết định từ chối một yêu cầu xoá vì thuộc diện lưu trữ nhà nước là `POST /api/v1/admin/privacy-requests/{id}/refuse` với mã quyền riêng `privacy.request.refuse`, chỉ `unit_leader`. Phần nào xoá được phụ thuộc thời hạn lưu của từng nhóm dữ liệu ở `A-18`; văn bản trả lời dùng mẫu ở `A-15`. Quản trị hệ thống **không** xem được danh sách hay chi tiết yêu cầu (`AC-008a`, ràng buộc 9; sửa ở task T4.C0 theo phân quyền và dữ liệu nạp, bản trước ghi `system_admin` xem danh sách). Cán bộ xác thực chỉ thấy yêu cầu giao cho mình ([API](04-api.md) `QT-PR11`).
 Trạng thái rỗng: không có yêu cầu nào quá hạn thì nêu rõ con số 0 kèm nhãn kỳ, vì ở đây số 0 là thông tin có nghĩa.
 Trạng thái lỗi: với yêu cầu xoá, màn hình **không được cho trả lời chung chung** là đã xoá hoặc không xoá được: phải tách từng nhóm dữ liệu kèm căn cứ trước khi gửi trả lời (`BR-028`). Dữ liệu thuộc hồ sơ địa chính do VNPT iLIS quản lý thì ghi rõ ngoài thẩm quyền của sàn kèm địa chỉ liên hệ chi nhánh, không hứa xoá. Rút lại đồng ý không làm mất hiệu lực việc xử lý đã thực hiện và không dừng được việc xử lý hồ sơ đã nộp, vì việc đó dựa trên thủ tục hành chính chứ không dựa trên sự đồng ý; giao diện phải nói rõ điều này trước khi công dân gửi. Mọi lần xem và kết xuất dữ liệu của công dân ghi nhật ký ở mức bản ghi (`AC-009`).
 
@@ -981,10 +993,18 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 GET  /api/v1/admin/retention-policies
 GET  /api/v1/admin/retention-policies/{code}
 PUT  /api/v1/admin/retention-policies/{code}
+POST /api/v1/admin/retention-policies
+GET  /api/v1/admin/retention-policies/{code}/history
 GET  /api/v1/admin/retention-due-items
 POST /api/v1/admin/retention-due-items/{id}/confirm-destruction
+GET  /api/v1/admin/retention-legal-holds
+POST /api/v1/admin/retention-legal-holds
+POST /api/v1/admin/retention-legal-holds/{id}/release
 GET  /api/v1/admin/templates
+GET  /api/v1/admin/document-templates
 ```
+
+Từ task T4.C1 (**đề xuất của tài liệu**, [API](04-api.md) `QT-RT5a`–`QT-RT12`): **đề nghị tiêu huỷ là việc của tác vụ nền, duyệt là việc của lãnh đạo đơn vị** (`QT-RT7`); màn hình không có nút cán bộ đề nghị tiêu huỷ một tài liệu chưa đến hạn. Khối "hồ sơ bị khoá không được huỷ" đọc `/admin/retention-legal-holds`; đặt và gỡ cờ là hai nút của `unit_leader`, đều buộc nhập lý do, không có nút gộp. Lịch sử sửa một dòng danh mục mở từ `/admin/retention-policies/{code}/history`. Danh mục thêm bằng `POST /admin/retention-policies` khi Sở cung cấp thời hạn (`QT-RT6a`). `system_admin` xem và sửa danh mục nhưng danh sách tài liệu đến hạn và danh sách cờ giữ lại của họ luôn rỗng (`QT-RT12`, ràng buộc 9; `CC-227`).
 
 Xác nhận tiêu huỷ tài liệu đến hạn là `POST /api/v1/admin/retention-due-items/{id}/confirm-destruction`, mã quyền `retention.destroy.confirm`, bước phê duyệt của `unit_leader`; **không tác vụ nào được huỷ dữ liệu mà không có người duyệt**, tác vụ chỉ lập danh sách đề nghị. Cờ khoá huỷ (`legal_hold`) đặt ở mức hồ sơ và lan sang toàn bộ giấy tờ đính kèm, thông báo đã gửi và nhật ký của hồ sơ đó.
 Trạng thái rỗng: chưa có nhóm nào đến hạn thì danh sách đề nghị huỷ để trống và nêu rõ, không hiển thị như lỗi.
@@ -1045,6 +1065,20 @@ POST  /api/v1/admin/news/{id}/withdraw
 Trạng thái rỗng: không có tin nào chờ duyệt thì nêu rõ, không ẩn khối, vì tin chờ duyệt quá 3 ngày làm việc phải nhắc người duyệt và báo lãnh đạo đơn vị.
 Trạng thái lỗi: **không có chức năng xoá tin đã phát hành**. Tin đã phát hành là thông báo chính thức, công dân có thể đã đọc, đã lưu hoặc đã dẫn lại trong hồ sơ hoặc văn bản khiếu nại; chỉ có thu hồi, và thu hồi bắt buộc chọn lý do từ danh mục. Khi thu hồi, đường dẫn cũ vẫn mở được và hiện rõ dải thông báo đã thu hồi kèm ngày, lý do và người quyết định; người đã đăng ký nhận thông báo được gửi tin thu hồi. Bản nháp và tin chờ duyệt thì xoá được, vì chưa ra khỏi cơ quan. Tin đã phát hành không sửa trực tiếp: sửa nghĩa là tạo bản nháp phiên bản mới rồi phát hành lại, bản cũ giữ trong lịch sử (`AC-007`).
 
+**A-22 — Xử lý phản ánh, kiến nghị, khiếu nại, tố cáo (`/admin/phan-anh`)**
+Đề xuất của tài liệu (task T4.C3, từ báo cáo T4.7), **không có artboard**: mã màn, route và vị trí điều hướng dưới đây là đề xuất, bố cục do web tự dựng theo design system ([design system](08-design-system.md)), chờ người chịu trách nhiệm thiết kế xác nhận (`[CẦN CHỐT]` `CC-236`). Route dùng cùng đoạn `phan-anh` với màn công dân `C-14` để dễ đối chiếu. Màn không thêm mục vào thanh điều hướng 11 mục (giữ như `A-13`–`A-21`): vào từ `A-01` (khối việc cần làm, số văn bản sắp đến hạn trả lời) và từ `A-03` khi hồ sơ có văn bản phản ánh, khiếu nại gắn với hồ sơ.
+Mục đích: danh sách văn bản trong phạm vi đơn vị, lọc theo loại, trạng thái và quá hạn; phân công đơn vị giải trình (lãnh đạo đơn vị); trả lời bằng văn bản có căn cứ pháp lý. Người giải quyết khiếu nại không được là người đã ra quyết định bị khiếu nại (`BR-071`), máy chủ kiểm khi phân công. Danh tính người tố cáo ẩn theo `QT-K3`, `QT-K7`.
+API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
+
+```http
+GET  /api/v1/admin/complaints
+POST /api/v1/admin/complaints/{id}/assign
+POST /api/v1/admin/complaints/{id}/responses
+```
+
+Trạng thái rỗng: không có văn bản nào trong phạm vi thì nêu rõ, không ẩn khối.
+Trạng thái lỗi: sàn không phán quyết tranh chấp (ràng buộc 5); màn này chỉ ghi nhận, phân công và trả lời theo thẩm quyền hành chính của cơ quan, không có nút nào hàm ý sàn xử tranh chấp dân sự.
+
 ### Endpoint màn hình cổng quản trị cần nhưng đặc tả chưa có
 
 Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` chưa định nghĩa endpoint. Đã rà lại toàn bộ đường dẫn của đặc tả trong đợt đó (218 đường dẫn lúc rà; nay 212 sau D-08, nguồn chuẩn `../contracts/openapi/`); không mục nào trong bảng được bổ sung, nên không mục nào bị xoá khỏi bảng. Ba mục mới (5, 6, 7) phát sinh từ chín màn hình bổ sung.
@@ -1057,7 +1091,7 @@ Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../spe
 | 4 | A-10, A-16 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `POST /api/v1/admin/audit-logs/security-alerts/{id}/acknowledge`, bảng `security_alert_review` | — |
 | 5 | A-16 | Danh sách phiên đang hoạt động của **toàn bộ** tài khoản cán bộ, và lệnh buộc đăng xuất toàn hệ thống. Hiện chỉ có phiên của chính mình (`GET /api/v1/admin/me/sessions`) và phiên của một tài khoản (`GET /api/v1/admin/users/{id}/sessions`) | Bảng phiên toàn hệ thống không dựng được; không có đường thực hiện lệnh đóng toàn bộ phiên khi nghi có sự cố an toàn thông tin |
 | 6 | A-18, A-19 | Lịch sử các lần chạy tác vụ định kỳ và lệnh chạy ngay một tác vụ (rà soát thời hạn lưu, kiểm chất lượng dữ liệu), cùng xu hướng theo tháng của kết quả | Hai màn hình hiển thị bảng tác vụ với lần chạy gần nhất, kết quả và nút chạy ngay mà không có nguồn dữ liệu |
-| 7 | A-21 | Gửi duyệt một bản nháp tin, từ chối và rút về nháp, xoá bản nháp, danh mục loại tin. Hiện chỉ có soạn nháp, sửa nháp, phát hành và thu hồi | Trạng thái chờ duyệt trong vòng bốn trạng thái của tin không có endpoint nào tạo ra, nên vòng duyệt phải làm ngoài hệ thống |
+| 7 | A-21 | Gửi duyệt một bản nháp tin, từ chối và rút về nháp, xoá bản nháp, danh mục loại tin. Hiện chỉ có soạn nháp, sửa nháp, phát hành và thu hồi. Đề xuất của tài liệu đang áp (task T4.C0, [API](04-api.md) `QT-NW10`): phát hành bởi người khác người soạn và người sửa là bước duyệt, chưa có trạng thái chờ duyệt; có cần trạng thái riêng hay không: `CC-225`. Danh mục lý do thu hồi: `CC-224` | Trạng thái chờ duyệt trong vòng bốn trạng thái của tin không có endpoint nào tạo ra, nên vòng duyệt phải làm ngoài hệ thống |
 
 `[CẦN CHỐT]` Bảy endpoint trên thuộc giai đoạn 1 hay giai đoạn sau. Ai trả lời: người viết đặc tả API cùng Văn phòng Đăng ký đất đai thành phố.
 
@@ -1193,6 +1227,7 @@ flowchart TD
     ARET["/admin/thoi-han-luu-tru Thời hạn lưu trữ"]
     APER["/admin/bao-cao-dinh-ky Báo cáo định kỳ"]
     ANEWS["/admin/tin-tuc Quản lý tin tức"]
+    ACOMPL["/admin/phan-anh Xử lý phản ánh, khiếu nại"]
 
     ADASH --> ACASES
     ADASH --> AVERIFY
@@ -1230,6 +1265,8 @@ flowchart TD
     AREPORT --> ACASES
     AREPORT --> APER
     APER --> AINTEG
+    ADASH --> ACOMPL
+    ACASE --> ACOMPL
 ```
 
 Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xác thực hai lớp và địa chỉ IP thuộc dải cho phép. `/admin/nguoi-dung`, `/admin/cai-dat`, `/admin/tich-hop`, `/admin/nhat-ky-ket-noi` chỉ `system_admin` sửa được; `/admin/bieu-mau` và `/admin/tin-tuc` tách hai quyền soạn và phát hành theo `AC-006` và `AC-008`. `system_admin` bị chặn ở `/admin/ho-so/*`, `/admin/xac-thuc`, `/admin/tai-chinh` theo nguyên tắc tách biệt quyền (xem [chương phân quyền](06-phan-quyen.md) mục 4). Chín route mới không thêm mục nào vào thanh điều hướng; vào từ màn hình cha như sơ đồ trên.
@@ -1254,6 +1291,8 @@ Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xá
 
 ### 6.2 Khuyến nghị: một ứng dụng web tự thích ứng, không làm ứng dụng di động riêng
 
+**Hiện trạng (ghi ở task T4.C2).** Kiến trúc theo bản chốt của chủ đầu tư có ứng dụng di động ([kiến trúc](02-kien-truc.md) mục 3.4: "Có cả ba trong bản chốt", gồm ứng dụng di động), và bản Technical Design chọn React Native ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) bảng 13.3). Khi khuyến nghị dưới đây khác bản chốt thì bản chốt thắng, nên ứng dụng React Native **đã được dựng** ở task T4.6 (`mobile/`, 15 màn `M-*`). Khuyến nghị dưới đây giữ lại làm lập luận của tài liệu, không phải quyết định; cổng web vẫn tự thích ứng theo các ràng buộc dưới vì bảy màn hình chưa có bản điện thoại (mục 4) và các bước ký số, nộp hồ sơ ứng dụng đang chuyển sang cổng web (mã `MOB-02`). Câu hỏi còn mở cho chủ đầu tư: `CC-231` ở [việc cần chốt](12-viec-can-chot.md).
+
 Khuyến nghị của tài liệu này: hiện thực cổng công dân là một ứng dụng web Next.js tự thích ứng, dùng cùng route cho máy tính và điện thoại. Không làm ứng dụng di động riêng cho giai đoạn thí điểm.
 
 Lý do:
@@ -1274,7 +1313,7 @@ Ràng buộc kỹ thuật khi hiện thực tự thích ứng:
 | Bản đồ | Trên điện thoại, bộ lọc bản đồ là một tấm trượt từ dưới lên, không phải cột bên |
 | Điều hướng | Trên điện thoại dùng 5 thẻ ở thanh dưới; trên máy tính dùng thanh ngang 6 mục |
 
-`[CẦN CHỐT]` Nếu chủ quản vẫn yêu cầu ứng dụng di động riêng, phải chốt: nền tảng (iOS, Android hoặc cả hai), đơn vị phát hành trên cửa hàng ứng dụng, và cơ chế cập nhật. Ai trả lời: Sở Nông nghiệp và Môi trường.
+`[CẦN CHỐT]` (`CC-231`) Ứng dụng di động đã dựng theo bản chốt (task T4.6); còn phải chốt: nền tảng phát hành (iOS, Android hoặc cả hai), đơn vị đứng tên phát hành trên cửa hàng ứng dụng, cơ chế cập nhật, địa chỉ gateway công khai cho ứng dụng (mã `MOB-03`), và ký số trên ứng dụng hay chuyển sang cổng web (mã `MOB-02`). Ai trả lời: Sở Nông nghiệp và Môi trường.
 
 ### 6.3 Quyết định có chủ ý về mật độ bảng ở cổng quản trị
 

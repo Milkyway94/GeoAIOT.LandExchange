@@ -4,24 +4,33 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API blockchain-service
+  title: Sàn giao dịch đất đai — API blockchain-service
   version: 1.0.0
   description: |
     Đường dẫn công khai và quản trị do blockchain-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
     Định tuyến: docs/04-api.md mục 1.9.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
 servers:
-- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng công dân, môi trường vận hành
-- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
-- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Môi trường kiểm thử nghiệp vụ
+- url: https://{citizen_host}/api/v1
+  description: Cổng công dân, môi trường vận hành. Tên miền theo bản triển khai (docs/10 mục 10.8)
+  variables:
+    citizen_host:
+      default: cong-dan.ban-trien-khai.invalid
+- url: https://{admin_host}/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan. Tên miền theo bản triển khai
+  variables:
+    admin_host:
+      default: quan-tri.ban-trien-khai.invalid
+- url: https://{staging_host}/api/v1
+  description: Môi trường kiểm thử nghiệp vụ. Tên miền theo bản triển khai
+  variables:
+    staging_host:
+      default: kiem-thu.ban-trien-khai.invalid
 security:
 - citizenToken: []
 tags:
@@ -626,6 +635,10 @@ components:
       - sync_error_resolution
       - retention_destruction
       - periodic_report_finalize
+      - privacy_request_decision
+      - retention_legal_hold
+      - setting_change
+      - complaint_response
       description: 'Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH
         SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có
         cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.'
@@ -687,8 +700,9 @@ components:
           - 'null'
           minimum: 0
           description: |
-            Số validator đang trả lời (eth_syncing/qbft getValidatorsByBlockNumber qua RPC, task T2.C3, báo cáo T2.9).
-            null với local_hash_chain và khi không đọc được. Không suy từ validator_count.
+            Số validator đang ký khối, đọc qua hiện thực của lớp (task T2.C3, báo cáo T2.9). Với besu: nguồn và cách
+            đếm theo quy tắc besu_validators_online ở docs/05 mục 5.19 (đề xuất T5.4, CC-216; QT-AL7). null với
+            local_hash_chain, với lớp chưa kết nối, khi mạng đứng và khi không đọc được. Không suy từ validator_count.
     LedgerStatus:
       type: object
       required:

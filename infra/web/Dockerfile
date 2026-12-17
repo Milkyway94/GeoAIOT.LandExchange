@@ -7,9 +7,17 @@
 #   docker build -f infra/web/Dockerfile --build-arg PORTAL=citizen -t gddd/citizen-web web
 # Dockerfile.dockerignore cạnh tệp này (BuildKit đọc tự động) bỏ node_modules, bản build cũ.
 #
-# Biến NEXT_PUBLIC_* được Next.js nhúng vào mã trình duyệt lúc build, nên truyền bằng build arg. Không biến nào là
-# bí mật. KHÔNG khai NEXT_PUBLIC_API_BASE_URL: web/src/api/client.ts mặc định "/api/v1" cùng nguồn (gateway là
-# ingress, docs/07 mục 6.1); đặt chuỗi rỗng sẽ làm hỏng đường dẫn gốc API.
+# Một ảnh cho mọi bản triển khai (task T4.20, docs/02 mục 6.4, M-22): không nhúng giá trị phụ thuộc tên miền lúc build.
+# URL công khai của bản triển khai là biến môi trường LÚC CHẠY (web/src/lib/runtimeConfig.ts), đặt bằng
+# `docker run -e`, environment của compose hoặc env của chart infra/helm/charts/web:
+#   TILE_URL                mẫu URL gốc tile vector qua gateway công khai (citizen-web); trống thì tile giả lập rỗng
+#   ADMIN_PORTAL_URL        URL tuyệt đối cổng quản trị cho liên kết ở /dang-nhap (citizen-web); trống thì ẩn liên kết
+#   OFFICER_OIDC_ISSUER     issuer realm cán bộ (admin-web); trống thì báo chưa cấu hình
+#   OFFICER_OIDC_CLIENT_ID  client công khai realm cán bộ (admin-web); trống thì officer-portal
+#   MAP_STYLE_URL           style lớp nền bản đồ; trống thì nền xám trơn
+# Không biến nào là bí mật. Chỉ còn PORTAL là build arg: nó chọn đơn vị triển khai (citizen-web hay admin-web), không
+# phụ thuộc bản triển khai. KHÔNG khai NEXT_PUBLIC_API_BASE_URL: web/src/api/client.ts mặc định "/api/v1" cùng nguồn
+# (gateway là ingress, docs/07 mục 6.1).
 #
 # Node theo web/package.json "engines": ">=22" (web/ không có .nvmrc); pnpm theo "packageManager" qua corepack.
 
@@ -26,14 +34,6 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 # citizen hoặc admin (next.config.mjs từ chối giá trị khác).
 ARG PORTAL
-# Issuer realm cán bộ sau gateway quản trị (web/src/features/admin/auth/oidc.ts), chỉ admin-web dùng.
-ARG NEXT_PUBLIC_OFFICER_OIDC_ISSUER=""
-# Mẫu URL tile vector (web/src/features/public/map/mapConfig.ts): URL tuyệt đối của gateway công khai, vì MapLibre
-# tải tile trong worker. Để trống thì bản đồ dùng tile giả lập rỗng.
-ARG NEXT_PUBLIC_TILE_URL=""
-# Liên kết "cổng quản trị nội bộ" ở trang /dang-nhap của citizen-web (web/src/features/login/adminPortalLink.ts,
-# task T2.13g): URL tuyệt đối http(s) của cổng quản trị. Để trống thì bản build citizen-web ẩn liên kết.
-ARG NEXT_PUBLIC_ADMIN_PORTAL_URL=""
 COPY . .
 RUN case "$PORTAL" in citizen|admin) ;; *) echo "PORTAL phải là citizen hoặc admin, nhận: '$PORTAL'" >&2; exit 1 ;; esac \
  && pnpm "build:$PORTAL"

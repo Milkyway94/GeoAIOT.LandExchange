@@ -61,8 +61,8 @@ public sealed class CaseStepCommands(
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         if (!result.Notarized)
         {
-            workflow.AddHistory(c, "note",
-                string.IsNullOrWhiteSpace(result.RefusalReason) ? $"{result.OrganizationName} chưa công chứng hợp đồng." : result.RefusalReason, false, true);
+            await workflow.AddHistoryAsync(c, "note",
+                string.IsNullOrWhiteSpace(result.RefusalReason) ? $"{result.OrganizationName} chưa công chứng hợp đồng." : result.RefusalReason, false, true, cancellationToken);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return NotarizationOutcome.Refused;
@@ -190,14 +190,14 @@ public sealed class CaseStepCommands(
             changed.Add(item);
         }
 
-        workflow.AddHistory(c, "data_edit", $"Nhận thông báo nghĩa vụ tài chính số {notice.TaxNoticeNo}.", false, true);
+        await workflow.AddHistoryAsync(c, "data_edit", $"Nhận thông báo nghĩa vụ tài chính số {notice.TaxNoticeNo}.", false, true, cancellationToken);
         if (unmatched.Count > 0)
         {
-            workflow.AddHistory(c, "note",
+            await workflow.AddHistoryAsync(c, "note",
                 $"Thông báo nghĩa vụ tài chính số {notice.TaxNoticeNo} có khoản ghi bên nộp không có trong hồ sơ: "
                 + string.Join(", ", unmatched.Select(l => $"{FeeEstimator.Name(l.FeeType)} ({EnumText.Of(l.PayerRole)})"))
                 + ". Khoản này chưa được ghi, cán bộ xử lý.",
-                true, false);
+                true, false, cancellationToken);
         }
 
         recorder.Record(AuditCategory.DataEdit, "fee.tax_notice_record", "Ghi nhận thông báo nghĩa vụ tài chính", "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
@@ -414,9 +414,9 @@ public sealed class CaseStepCommands(
 
         if (missing.Count > 0)
         {
-            workflow.AddHistory(c, "note",
+            await workflow.AddHistoryAsync(c, "note",
                 "Chưa có mức phí theo nghị quyết của Hội đồng nhân dân thành phố: " + string.Join(", ", missing.Select(FeeEstimator.Name)) + ". Khoản này chưa được sinh.",
-                true, false);
+                true, false, cancellationToken);
         }
 
         return created;

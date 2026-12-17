@@ -63,6 +63,12 @@ Giả định để thiết kế trước (phải xác nhận lại): lớp đ�
 | Tra cứu theo yêu cầu | không sinh `sync_job` | Theo thao tác của cán bộ hoặc công dân | Khi cần dữ liệu mới nhất của một thửa cụ thể; adapter gọi trực tiếp, không phải tác vụ đồng bộ theo lô |
 | Đồng bộ văn bản thế chấp | `ilis_delta` | Theo `ilis_delta` | Đăng ký thế chấp ngân hàng, đi cùng tác vụ đồng bộ thay đổi |
 
+**Giấy chứng nhận bị thay** (đề xuất của tài liệu, task T4.C1, từ báo cáo V3 lần 2 và lần 3 ghi nhận `G-21`; `[CẦN CHỐT]` `CC-08` vẫn mở vì chưa biết iLIS thật trả lịch sử Giấy chứng nhận thế nào). Sau bước 7, iLIS cấp Giấy chứng nhận mới và giấy cũ chuyển `replaced`. Nếu sàn chỉ nhận giấy mới thì giấy cũ trên sàn vẫn `issued`, thửa có hai giấy `issued` và hồ sơ mới trên thửa đó có `current_certificate_id` rỗng (`QT-F15a`). Hợp đồng đề xuất:
+
+1. Adapter `ilis` của `integration-gateway` đưa **cả giấy hiện hành lẫn giấy đã bị thay mà iLIS còn trả** vào cùng một danh sách: `GetIlisParcelSnapshotResponse.certificates` (`IlisCertificate`) và `payload.certificates` của sự kiện `ilis.parcel_snapshot_synced`. Giấy đã bị thay mang `status = replaced` và trường tuỳ chọn `replaced_by_certificate_no` (số giấy mới), thêm ở cùng task (`.proto` trường 6, schema sự kiện trường không bắt buộc; không phá tương thích). Giả lập `infra/mocks/ilis` trả giấy cũ ở `previous_certificates`; adapter ánh xạ trường đó, không đoán từ dữ liệu khác.
+2. Giấy cũ chuyển `issued` → `replaced` theo ảnh dữ liệu của iLIS là **cập nhật từ nguồn gốc**, không phải lệch: không vào `sync_error_queue`, áp theo thứ tự `source_updated_at` như mọi cập nhật khác (mục 5.11 nguyên tắc 4).
+3. `land-parcel-service` khi tiêu thụ: giấy có trong ảnh dữ liệu thì ghi `certificate.status` theo iLIS; giấy `replaced` có `replaced_by_certificate_no` trùng một giấy của cùng thửa thì ghi `certificate.replaced_by_id`. Giấy sàn đang có mà ảnh dữ liệu không nhắc tới thì **giữ nguyên**, không tự suy ra là đã bị thay (ràng buộc 3).
+
 **Xử lý lỗi:** xem mục 5.9 (phân loại chung) và 5.10 (hàng đợi lỗi). Riêng với `ilis`, lệch dữ liệu không phải lỗi kỹ thuật mà là lỗi nghiệp vụ, phải vào `sync_error_queue` và **tạm khoá giao dịch thửa đất**, không retry.
 
 ## 5.3. `vneid` — VNeID / CSDL quốc gia về dân cư
@@ -85,6 +91,8 @@ Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch
 **Giao thức và xác thực:** dự kiến OpenID Connect / OAuth 2.0 (authorization code flow kèm PKCE) cho đăng nhập, và API tra cứu thông tin dân cư cho đối chiếu. `[CẦN CHỐT]` Cần văn bản đồng ý kết nối của Trung tâm Dữ liệu quốc gia về dân cư (Bộ Công an) và tài liệu kỹ thuật: danh mục `scope` được cấp, cách cấp `client_id`/`client_secret`, có yêu cầu TLS hai chiều hay không, trường dữ liệu nào được trả về cho một sàn giao dịch đất đai (có được tra cứu công dân khác không, hay chỉ tra cứu chính người đang đăng nhập). Ai trả lời: Bộ Công an, qua hồ sơ đề nghị kết nối của Sở Nông nghiệp và Môi trường.
 
 Điểm phải chốt sớm vì ảnh hưởng nghiệp vụ: bước nộp hồ sơ cần xác thực **bên nhận chuyển nhượng**, người này có thể chưa đăng nhập sàn. Nếu sàn không được tra cứu công dân khác, bên nhận buộc phải tự đăng nhập xác nhận, và luồng nộp hồ sơ ở bước 1 phải thiết kế theo kiểu hai bên cùng xác nhận.
+
+**Địa chỉ quay về sau đăng nhập** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-VR1`, `QT-VR7`): mỗi cổng công dân một `redirect_uri`, khai cùng giá trị ở ba nơi (`identity-service` `CitizenLogin:AllowedRedirectUris` là danh sách, Valid Redirect URIs của client realm công dân trên Keycloak, client). Cổng web: `<origin cổng công dân>/dang-nhap/xu-ly`. Ứng dụng điện thoại: mặc định `sangddcantho://dang-nhap/xu-ly`, `[CẦN CHỐT]` `CC-228` (lược đồ riêng, App Link/Universal Link `https://`, hay lược đồ tên miền đảo). VNeID chỉ thấy địa chỉ quay về của Keycloak, không thấy địa chỉ của ứng dụng.
 
 **Tần suất:** realtime theo yêu cầu, không có đồng bộ theo lô. Không cache dữ liệu định danh lâu hơn thời gian phiên, trừ trường đã gắn vào hồ sơ đã nộp (lúc đó là dữ liệu của hồ sơ, không phải bản sao danh mục).
 
@@ -109,6 +117,8 @@ Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch
 - Mọi webhook phải idempotent theo `payment_transaction.idempotency_key`. Nhận lại cùng một thông báo không được tạo hai bản ghi thu.
 - Kết quả từ webhook là **tạm tin**. Khoản thu chỉ chuyển `fee_status = paid` sau khi bản ghi `treasury_reconciliation` khớp với sao kê Kho bạc (`reconciliation_status = matched`, mục 5.5).
 - Không bao giờ tin tham số trả về trên URL chuyển hướng của trình duyệt để xác nhận đã thu tiền.
+
+**Địa chỉ quay về sau thanh toán** (task T4.C2, đề xuất của tài liệu, [API](04-api.md) `QT-F28`): `return_url` chỉ nhận tiền tố trong danh sách `Payment:AllowedReturnUrlPrefixes` của `transaction-service` (cổng web `<origin>/ho-so/`, ứng dụng `sangddcantho://ho-so/`). Thân yêu cầu không có `return_url` thì dùng khoá `Payment:DefaultReturnUrl` (địa chỉ mặc định của cổng web, đặt theo bản triển khai; task T4.C3, đề xuất của tài liệu), địa chỉ này cũng phải khớp một tiền tố trong danh sách; khoá vắng hoặc không khớp thì không gửi địa chỉ quay về. `[CẦN CHỐT]` `CC-229`: Cổng thanh toán có chấp nhận địa chỉ quay về không phải `https://` không; nếu không, ứng dụng cần App Link/Universal Link trên tên miền của sàn. Kết quả thanh toán không bao giờ đọc từ địa chỉ quay về.
 
 **Tần suất:** realtime (gọi khi công dân bấm thanh toán) và webhook khi có kết quả.
 
@@ -439,7 +449,7 @@ Với năm tích hợp kỹ thuật ở mục 5.15 đến 5.19, mức ưu tiên 
 | Plugin giải mã | `pgoutput` (có sẵn trong PostgreSQL, không cần cài thêm) |
 | Mức `REPLICA IDENTITY` | `FULL` với bảng cần biết giá trị **trước** khi sửa (`land_parcel`, `transaction_case`, `system_setting`); `DEFAULT` với các bảng còn lại |
 | Đặt tên topic | `gddd.<schema>.<table>`, ví dụ `gddd.shared.transaction_case`. Tiền tố `gddd.domain.` dành riêng cho sự kiện nghiệp vụ, không có schema nào tên `domain` |
-| Định dạng thông điệp | JSON kèm lược đồ, hoặc Avro qua Schema Registry. `[CẦN CHỐT]` chọn JSON hay Avro — Avro chặt lược đồ hơn nhưng thêm một thành phần phải vận hành. Ai trả lời: kiến trúc trưởng dự án |
+| Định dạng thông điệp | JSON kèm lược đồ, hoặc Avro qua Schema Registry. `[CẦN CHỐT]` chọn JSON hay Avro — Avro chặt lược đồ hơn nhưng thêm một thành phần phải vận hành. Ai trả lời: kiến trúc trưởng dự án Hiện trạng (task T4.1, ghi ở task T4.C2 phần D): `infra/etl/debezium` dùng JSON (`JsonConverter`) làm mặc định tới khi chốt. |
 | Thứ tự | Bảo đảm trong một phân vùng. Khoá phân vùng là khoá chính của bảng, nên mọi thay đổi của **cùng một bản ghi** luôn đúng thứ tự. Không có bảo đảm thứ tự giữa hai bảng khác nhau |
 | Ngữ nghĩa phân phát | **At-least-once**. Mọi bên tiêu thụ phải idempotent theo cặp (`table`, `pk`, `lsn`) |
 
@@ -461,6 +471,8 @@ Bốn quy tắc bắt buộc, vì CDC đọc thẳng dữ liệu gốc nên sai 
 | Tác vụ gửi thông báo | `notification-service` và service nguồn | RabbitMQ `gddd.tasks`, dead letter `gddd.dlx` | Gửi Zalo, SMS, Email, trong ứng dụng; thử lại theo từng thông điệp |
 
 **Tài khoản và publication** (đề xuất, task T1.C5): Debezium đăng nhập bằng vai trò gddd_cdc (`REPLICATION`, `BYPASSRLS` vì câu đọc của lần chụp đầu chịu chính sách hàng; chỉ đọc), đọc publication gddd_cdc_publication do migration tạo sẵn. Danh sách bảng `[CẦN CHỐT]` ([việc cần chốt](12-viec-can-chot.md) `CC-125`); chi tiết ở `db/README.md`.
+
+Task T4.C2 phần D (đề xuất của tài liệu, gom báo cáo T4.1): publication thêm `identity.registry_branch` (tên, địa chỉ, số điện thoại chi nhánh, dữ liệu tổ chức) và `land_parcel.sync_error_queue` chỉ với **danh sách cột** không có dữ liệu cá nhân (`common` V007; bỏ `error_message`, `platform_value`, `external_value`, `resolution_note` và cột định danh yêu cầu; quyền `SELECT` của `gddd_cdc` cũng cấp theo cột). `infra/etl/debezium/gddd-postgres.json` phải thêm hai bảng vào `table.include.list`. **Mật khẩu của `gddd_cdc`**: migration tạo vai trò `NOLOGIN`; ở máy phát triển `infra/etl/debezium/mo-dang-nhap-cdc.sh` mở đăng nhập từ biến môi trường, ở môi trường thật xem [phi chức năng](10-phi-chuc-nang.md) (bí mật trong kho bí mật, không trong migration hay Git).
 
 Bảng `outbox_event` của mọi service **không** theo dõi bằng CDC: publisher của chính service đọc bảng đó và đẩy lên topic `gddd.domain.*`, nên theo dõi thêm bằng CDC là phát một sự kiện hai lần.
 
@@ -589,9 +601,11 @@ Không có giao thức mạng: bảng `transaction_hash_chain` trong chính Post
 |---|---|
 | `besu_hash_only` | Chỉ gửi **mã băm** lên chuỗi. Không có dữ liệu cá nhân, không có giá, không có số Giấy chứng nhận, không có toạ độ nào đi lên chuỗi khối. Dữ liệu trên chuỗi riêng vẫn là dữ liệu **không xoá được**, nên đưa dữ liệu cá nhân lên là vi phạm không sửa được theo NĐ 13/2023 |
 | `besu_async` | Hành động nghiệp vụ **không chờ** giao dịch vào khối. Bản ghi `blockchain_anchor` ở `status = 'pending'`, chuyển `submitted` khi đã gửi, `confirmed` khi đạt độ sâu khối tối thiểu |
-| `besu_finality_depth` | `[CẦN CHỐT]` Số khối tối thiểu để coi là đã hoàn tất. IBFT 2.0 có tính hoàn tất ngay (immediate finality) nên về lý thuyết là 1 khối, nhưng cần xác nhận cấu hình thực tế trước khi đặt trong mã. Ai trả lời: đơn vị vận hành mạng Besu |
-| `besu_retry` | Lỗi mạng và lỗi node thì thử lại với giãn cách tăng dần, tối đa `[CẦN CHỐT: bao nhiêu lần?]` lần, rồi vào hàng đợi chờ. Lỗi smart contract từ chối (revert) thì **không** thử lại: đó là lỗi dữ liệu hoặc lỗi hợp đồng, phải sinh cảnh báo cho quản trị hệ thống |
-| `besu_consensus_alarm` | Giám sát số validator online. Xuống dưới 3 thì mạng **không đạt đồng thuận**: sinh cảnh báo mức cao, và bản ghi ghi mốc dồn vào hàng đợi. Không được âm thầm bỏ qua và không được hiển thị "đã ghi mốc" |
+| `besu_finality_depth` | `[CẦN CHỐT]` `CC-214` Số khối tối thiểu để coi là đã hoàn tất. IBFT 2.0 có tính hoàn tất ngay (immediate finality) nên về lý thuyết là 1 khối. **Đề xuất mặc định của tài liệu** (task T5.4, đang áp ở `GDDD_BESU_CONFIRMATIONS`): 1 khối, và lô chỉ `confirmed` khi đọc lại `getAnchor` trên hợp đồng khớp `merkle_root`, `event_count` tại chỗ; giá trị là cấu hình, không viết cứng |
+| `besu_retry` | Lỗi mạng và lỗi node thì thử lại với giãn cách tăng dần, tối đa `[CẦN CHỐT]` `CC-214` lần trong một lần gửi, rồi vào hàng đợi chờ. **Đề xuất mặc định của tài liệu** (task T5.4, đang áp ở `GDDD_BESU_RPC_RETRY_BACKOFF`): 3 lần, giãn cách 1 giây, 2 giây, 4 giây; hết thì lô nằm chờ và vòng gửi thử lại theo nhóm `transport` của mục 5.9 (`GDDD_ANCHOR_RETRY_BACKOFF`), **không giới hạn số lần** ([bảo mật](09-bao-mat.md) mục 9.6). Lỗi smart contract từ chối (revert) thì **không** thử lại ngay, xem `besu_revert` |
+| `besu_revert` | Đề xuất của tài liệu (task T5.4, ghi lại hiện thực task T5.3). Revert phân ba loại theo lỗi trong ABI của `AnchorRegistry`: (1) `AnchorAlreadyRecorded` là lần gửi lại một lô đã ghi đúng gốc, đọc `getAnchor` và coi là đã ghi, không phải lỗi; (2) `AnchorConflict`, `MerkleRootAlreadyAnchored`, hoặc lô đã có trên hợp đồng với gốc hay số bản ghi khác là **sự cố toàn vẹn** (mục 9.10 của [bảo mật](09-bao-mat.md)); (3) mọi revert khác (ví dụ `NotWriter` khi khoá ký chưa được cấp quyền ghi) là **hợp đồng từ chối, không phải sự cố toàn vẹn**. Loại (2) và (3) đều chuyển lô sang `failed` và phát `audit.anchor_failed` một lần (cảnh báo quản trị hệ thống); lô **không bị bỏ**: vòng gửi kiểm lại theo giãn cách bằng thao tác chỉ đọc (`getAnchor`, ước lượng gas), và khi nguyên nhân hết (ví dụ khoá ký đã được `addWriter`) thì gửi và xác nhận như thường. Loại (2) ngoài ra phải điều tra theo mục 9.10, không tự hoà giải |
+| `besu_consensus_alarm` | Giám sát số validator online. Xuống dưới 3 thì mạng **không đạt đồng thuận**: sinh cảnh báo mức cao, và bản ghi ghi mốc dồn vào hàng đợi. Không được âm thầm bỏ qua và không được hiển thị "đã ghi mốc". Khôi phục sau mất đồng thuận không tức thì (thời gian chờ vòng IBFT nhân đôi mỗi vòng); quy trình ở [khoá ghi mốc và khôi phục mạng](runbooks/khoa-ghi-moc.md) mục 5 |
+| `besu_validators_online` | Đề xuất của tài liệu (task T5.4), `[CẦN CHỐT]` `CC-216`. Nguồn của `validators_online` trong `GET /api/v1/admin/ledger/status` với lớp `besu`: `blockchain-service` gọi `ibft_getValidatorsByBlockNumber("latest")` và `ibft_getSignerMetrics` trên **RPC vận hành của boot node** (boot node do đơn vị vận hành sàn giữ, không tham gia đồng thuận nên phiếu bầu gửi qua nó không có tác dụng; RPC này chỉ mở trong mạng riêng, `infra/besu/README.md`). Một validator tính là trực tuyến khi đã đề xuất ít nhất một khối trong cửa sổ `2 × số validator` khối gần nhất. Khối mới nhất cũ hơn `3 × blockperiodseconds` (mạng đứng) thì không suy được từ chữ ký khối: trả `null`, lớp `status = down`, và cảnh báo `besu_consensus_alarm` lấy từ Prometheus (khối không tăng trong 10 phút, [phi chức năng](10-phi-chuc-nang.md) mục 10.6). Không mở namespace `IBFT` ở RPC ghi mốc của validator 1. Prometheus `up` của node chỉ nói tiến trình còn chạy, không nói validator còn ký khối, nên không dùng làm nguồn của trường này |
 | `besu_no_disable` | Không có cấu hình nào tắt việc ghi mốc. Lớp primary gián đoạn thì bản ghi vào hàng đợi, không bỏ ghi |
 
 **Rủi ro của mạng Besu riêng — phải giữ trong tài liệu, không được lược bỏ:**
@@ -609,13 +623,15 @@ Không có giao thức mạng: bảng `transaction_hash_chain` trong chính Post
 
 **Chưa kết nối.** Chưa có tài liệu kỹ thuật, nên chưa đặc tả được đầu nối. Lớp này có mặt trong enum `anchor_network` và trong phản hồi `GET /api/v1/admin/ledger/status` ở `role = null`, `status = 'not_connected'`, nhưng **không có luồng ghi** trong giai đoạn 1.
 
-Kế hoạch chuyển ở Phase 3+, theo thứ tự: deploy lại smart contract lên NDAChain (đổi địa chỉ hợp đồng và cấu hình gas), export cây Merkle từ Besu rồi verify và replay lên NDAChain, tầng ứng dụng chỉ đổi RPC endpoint và chain ID. Mạng Besu giữ lại làm **archive node** lưu lịch sử, không tắt.
+Kế hoạch chuyển ở Phase 3+, theo thứ tự: deploy lại smart contract lên NDAChain (đổi địa chỉ hợp đồng và cấu hình gas), export cây Merkle từ Besu rồi verify và replay lên NDAChain, tầng ứng dụng chỉ đổi RPC endpoint và chain ID. Mạng Besu giữ lại làm **archive node** lưu lịch sử, không tắt. Cách liệt kê lô trên Besu, giữ thời điểm gốc, vai của dòng ghi lại và đầu nối lưu trữ cho mạng cũ là đề xuất của tài liệu ở [quy trình di trú NDAChain](runbooks/di-tru-ndachain.md) (task T5.4, `CC-217`).
 
 `[CẦN CHỐT]` Giao diện kỹ thuật của NDAChain: giao thức, cách xác thực, cách lấy `tx_hash` và `block_number`, hạn mức giao dịch mỗi ngày, và có cần một bước xác thực riêng không. Ai trả lời: đơn vị quản lý NDAChain, qua Sở Nông nghiệp và Môi trường.
 
 ### Cutover giữa các lớp
 
 Đổi lớp là thao tác cấu hình qua **hai khoá**: `ledger_primary_network` (ba giá trị) và `ledger_secondary_network` (ba giá trị cộng `none` nghĩa là không ghi kép). Cả hai cần lãnh đạo phê duyệt, và cutover chỉ thực hiện được khi lớp đích đang `healthy` và không còn bản ghi chờ ghi mốc. Lớp đang là primary **chuyển sang `anchor_role = 'archive'`, vẫn ghi, không ngừng**. Mã quyền là `config.automation`, không có mã riêng. Chi tiết quy tắc ở [API](04-api.md) mục 3.15 (`QT-S2a` đến `QT-S2d`); màn hình ở [màn hình](07-man-hinh.md) `A-12`.
+
+Quy trình thao tác (điều kiện trước kèm câu SQL kiểm, các bước, kiểm sau, quay lui, biên bản) là đề xuất của tài liệu ở [quy trình cutover sang Besu](runbooks/cutover-besu.md) (task T5.4); di trú sang NDAChain ở [quy trình di trú NDAChain](runbooks/di-tru-ndachain.md); thay khoá ký và khôi phục mạng ở [khoá ghi mốc](runbooks/khoa-ghi-moc.md).
 
 **Cutover không sửa lược đồ.** Nó chỉ đổi `anchor_role` của các bản ghi mới và đổi hai khoá cấu hình trên. Bản ghi cũ giữ nguyên `anchor_role` của thời điểm ghi: đó là dữ liệu lịch sử, không được cập nhật lại.
 

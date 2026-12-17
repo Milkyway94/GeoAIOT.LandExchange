@@ -41,6 +41,13 @@ internal static class TestData
     public static readonly Guid Receiver = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d3");
     public static readonly Guid LockedOfficer = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d4");
     public static readonly Guid SecondAdmin = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d5");
+
+    // T4.3: lãnh đạo đơn vị cùng phường thử, lãnh đạo phường khác, quản trị có quyền nhóm lưu trữ và biểu mẫu.
+    public const string OtherWard = "99002";
+    public const string RetentionTestPolicy = "kiem_thu_ban_ve";
+    public static readonly Guid Leader = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d6");
+    public static readonly Guid FarLeader = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d7");
+    public static readonly Guid ContentAdmin = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d8");
 }
 
 /// <summary>
@@ -107,6 +114,12 @@ public sealed class DocumentAppFixture : IAsyncLifetime
 
     public PostgresDatabase Database { get; } = new();
 
+    /// <summary>
+    /// Chuỗi kết nối svc_document mà ứng dụng đang dùng. Test cần kết nối bằng svc_document dùng chuỗi này, không gọi lại
+    /// ConnectionStringForRoleAsync: hàm đó đặt mật khẩu mới, làm kết nối mới của ứng dụng bị từ chối (28P01).
+    /// </summary>
+    public string SvcDocumentConnectionString { get; private set; } = string.Empty;
+
     public FakeCaseAccessClient Cases { get; } = new();
 
     public CapturingPublisher Events { get; } = new();
@@ -142,6 +155,7 @@ public sealed class DocumentAppFixture : IAsyncLifetime
         await Task.WhenAll(_caImage.CreateAsync(), _tsaImage.CreateAsync());
         await Task.WhenAll(Database.InitializeAsync().AsTask(), _minio.StartAsync(), _ca.StartAsync(), _tsa.StartAsync());
         var connection = await Database.ConnectionStringForRoleAsync("svc_document");
+        SvcDocumentConnectionString = connection;
         CaRootPem = await Raw.GetStringAsync(new Uri(CaBaseUrl, "ca/v1/certs/root.pem"));
         TsaRootPem = await Raw.GetStringAsync(new Uri(TsaUrl, "ca.pem"));
         MockTsaCertificatePem = await Raw.GetStringAsync(new Uri(TsaUrl, "tsa.pem"));
@@ -174,6 +188,7 @@ public sealed class DocumentAppFixture : IAsyncLifetime
                     ["Signatures:DecisionSigningKeyId"] = DecisionKeyId,
                     // Lượt quét hết hạn chạy tay trong kiểm thử (SigningRequestExpiryWorker.RunOnceAsync).
                     ["Signatures:SigningRequestSweepInterval"] = "01:00:00",
+                    ["Retention:SweepInterval"] = "01:00:00",
                     ["Documents:RestrictionScanMaxBytes"] = ScanLimitBytes.ToString(CultureInfo.InvariantCulture),
                 });
             },

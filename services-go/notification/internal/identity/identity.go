@@ -32,6 +32,9 @@ const (
 	PermTemplateRead    = "template.read"
 	PermTemplateDraft   = "template.draft"
 	PermTemplatePublish = "template.publish"
+	// Tin tức (docs/04 mục 3.24, PM-3): soạn và phát hành là hai mã khác nhau.
+	PermNewsDraft   = "news.draft"
+	PermNewsPublish = "news.publish"
 )
 
 // Lỗi phân loại.
@@ -193,4 +196,38 @@ func (cl *Client) OfficerNames(ctx context.Context, ids []string) (map[string]Of
 		}
 	}
 	return out, nil
+}
+
+// OfficersInUnit trả mã cán bộ ACTIVE có vai trò đang hiệu lực roleCode và phạm vi dữ liệu phủ
+// adminUnitCode (AccessService.ListOfficersForAssignment, task T2.C3; không bao giờ có system_admin).
+// Không có ai: danh sách rỗng. id không phải UUID bỏ qua, trùng bỏ qua.
+func (cl *Client) OfficersInUnit(ctx context.Context, roleCode, adminUnitCode string) ([]string, error) {
+	resp, err := cl.c.ListOfficersForAssignment(ctx, &idv1.ListOfficersForAssignmentRequest{RoleCode: roleCode,
+		AdminUnitCode: adminUnitCode})
+	if err != nil {
+		return nil, classify("ListOfficersForAssignment", err)
+	}
+	return officerIDs(resp.GetOfficers()), nil
+}
+
+// CityWideOfficers trả mã cán bộ ACTIVE có vai trò đang hiệu lực roleCode và phạm vi dữ liệu toàn thành phố
+// (AccessService.ListCityWideOfficersByRole, task T4.C2; không bao giờ có system_admin): người nhận của sự kiện
+// không gắn phường, xã. Không có ai: danh sách rỗng. id không phải UUID bỏ qua, trùng bỏ qua.
+func (cl *Client) CityWideOfficers(ctx context.Context, roleCode string) ([]string, error) {
+	resp, err := cl.c.ListCityWideOfficersByRole(ctx, &idv1.ListCityWideOfficersByRoleRequest{RoleCode: roleCode})
+	if err != nil {
+		return nil, classify("ListCityWideOfficersByRole", err)
+	}
+	return officerIDs(resp.GetOfficers()), nil
+}
+
+func officerIDs(officers []*idv1.OfficerName) []string {
+	out := make([]string, 0, len(officers))
+	for _, o := range officers {
+		id := strings.ToLower(o.GetOfficerId())
+		if uuid.Validate(id) == nil && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

@@ -1,0 +1,27 @@
+{{- $g := default (dict) .Values.global -}}
+{{- if ne (toString $g.environment) "dev" -}}
+{{- fail "dev-secret-store chỉ dùng cho global.environment=dev" -}}
+{{- end -}}
+{{- $prefix := required "keyPrefix bắt buộc" .Values.keyPrefix -}}
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: {{ required "storeName bắt buộc" .Values.storeName }}
+  labels:
+    app.kubernetes.io/part-of: gddd
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    gddd.vn/deployment: {{ $g.deployment | quote }}
+    gddd.vn/environment: dev
+spec:
+  provider:
+    fake:
+      data:
+        {{- range $workload, $kv := .Values.secrets }}
+        {{- range $k, $v := $kv }}
+        {{- if not (hasPrefix "dev-" (toString $v)) }}
+        {{- fail (printf "secrets.%s.%s: giá trị mẫu phải bắt đầu bằng dev-" $workload $k) }}
+        {{- end }}
+        {{- end }}
+        - key: {{ printf "%s/%s" $prefix $workload | quote }}
+          value: {{ toJson $kv | quote }}
+        {{- end }}

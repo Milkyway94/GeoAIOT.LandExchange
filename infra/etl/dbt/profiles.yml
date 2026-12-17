@@ -1,0 +1,19 @@
+# Kết nối ClickHouse lấy từ biến môi trường; không có mật khẩu trong kho mã.
+gddd_reporting:
+  target: default
+  outputs:
+    default:
+      type: clickhouse
+      host: "{{ env_var('CLICKHOUSE_HOST', 'clickhouse') }}"
+      port: "{{ env_var('CLICKHOUSE_PORT', '8123') | int }}"
+      user: "{{ env_var('CLICKHOUSE_USER') }}"
+      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
+      schema: "{{ env_var('CLICKHOUSE_REPORTING_DB', 'reporting') }}"
+      secure: false
+      threads: 2
+      connect_timeout: 30
+      send_receive_timeout: 600
+      custom_settings:
+        # Bảng nguồn chưa có tệp nào trong Data Lake (chưa có thay đổi) thì đọc ra rỗng, không lỗi.
+        s3_throw_on_zero_files_match: 0
+        join_use_nulls: 1

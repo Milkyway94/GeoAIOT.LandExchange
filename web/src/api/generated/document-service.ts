@@ -108,6 +108,422 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/document-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách biểu mẫu hành chính, kèm phiên bản đang phát hành
+         * @description Task T4.C1, đề xuất của tài liệu (CC-152 còn mở): biểu mẫu hành chính (document.document_template, kind
+         *     administrative_form) do document-service phục vụ ở nhóm đường dẫn riêng; mẫu thông báo vẫn ở
+         *     /admin/templates của notification-service. Mã quyền template.read.
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplate"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Tạo phần đầu một biểu mẫu hành chính mới
+         * @description Tạo dòng document_template ở trạng thái draft, chưa có phiên bản (QT-TP9). Mã quyền template.draft. Trùng
+         *     code trả 409 CONFLICT_DUPLICATE.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DocumentTemplateCreate"];
+                };
+            };
+            responses: {
+                /** @description Đã tạo */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplate"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/document-templates/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Chi tiết một biểu mẫu hành chính: phiên bản đang phát hành, bản nháp đang mở, lịch sử phiên bản */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Mã biểu mẫu hành chính (document_template.code). */
+                    code: components["parameters"]["TemplateCode"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplate"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/document-templates/{code}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo bản nháp phiên bản mới của biểu mẫu hành chính
+         * @description Mã quyền template.draft. Đã có bản nháp mở trả 409 CONFLICT_DUPLICATE, details draft_id (QT-TP6).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Mã biểu mẫu hành chính (document_template.code). */
+                    code: components["parameters"]["TemplateCode"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DocumentTemplateDraftWrite"] & unknown;
+                };
+            };
+            responses: {
+                /** @description Đã tạo */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplateVersion"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/document-templates/{code}/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa bản nháp biểu mẫu hành chính
+         * @description Header If-Match bắt buộc (version của bản nháp). Phiên bản đã phát hành trả 422 CASE_INVALID_TRANSITION (QT-TP4).
+         *
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    /** @description Mã biểu mẫu hành chính (document_template.code). */
+                    code: components["parameters"]["TemplateCode"];
+                    /** @description document_template_version.id của bản nháp. */
+                    draft_id: components["parameters"]["DraftId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DocumentTemplateDraftWrite"] & unknown;
+                };
+            };
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplateVersion"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        trace?: never;
+    };
+    "/admin/document-templates/{code}/drafts/{draft_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kết xuất thử bản nháp biểu mẫu với dữ liệu mẫu, không phát hành
+         * @description Không ghi gì. Thiếu giá trị cho một biến thay thế trả 400 VALIDATION_FAILED, mỗi biến thiếu một phần tử
+         *     details (field = sample_data.<biến>), như mẫu thông báo (mục 3.19). Mã quyền template.draft.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Mã biểu mẫu hành chính (document_template.code). */
+                    code: components["parameters"]["TemplateCode"];
+                    /** @description document_template_version.id của bản nháp. */
+                    draft_id: components["parameters"]["DraftId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Giá trị thế chỗ biến; vắng mặt thì dùng sample_data đã lưu của bản nháp. */
+                        sample_data?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplatePreview"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/document-templates/{code}/drafts/{draft_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Phát hành bản nháp biểu mẫu hành chính, endpoint riêng và quyền riêng
+         * @description Mã quyền template.publish (lãnh đạo đơn vị). Người phát hành là người soạn bản nháp trả 403
+         *     PUBLISH_SELF_APPROVAL_FORBIDDEN (QT-TP2; CSDL chặn thêm bằng chk_dtv_no_self_publish).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Mã biểu mẫu hành chính (document_template.code). */
+                    code: components["parameters"]["TemplateCode"];
+                    /** @description document_template_version.id của bản nháp. */
+                    draft_id: components["parameters"]["DraftId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["DocumentTemplatePublishRequest"];
+                };
+            };
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplateVersion"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/document-templates/{code}/versions/{version_no}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thu hồi một phiên bản biểu mẫu hành chính đã phát hành
+         * @description Mã quyền template.publish. Bắt buộc nêu lý do (chk_dtv_withdrawn).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Mã biểu mẫu hành chính (document_template.code). */
+                    code: components["parameters"]["TemplateCode"];
+                    version_no: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawRequest"];
+                };
+            };
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentTemplateVersion"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/retention-due-items": {
         parameters: {
             query?: never;
@@ -115,7 +531,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách tài liệu đã đến hạn, nhóm theo loại và theo đơn vị */
+        /**
+         * Danh sách tài liệu đã đến hạn, nhóm theo loại và theo đơn vị
+         * @description Chính sách hàng p_rdi_scope (document V007): cán bộ chỉ thấy mục có admin_unit_code trong phạm vi; mục
+         *     không gắn phường, xã chỉ cán bộ toàn thành phố thấy. Quản trị hệ thống có retention.read nhưng nhận danh
+         *     sách rỗng (ràng buộc 9; QT-RT12, CC-227).
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -163,13 +585,19 @@ export interface paths {
         put?: never;
         /**
          * Xác nhận tiêu huỷ một mục đã đến hạn
-         * @description Xác nhận tiêu huỷ một mục đã đến hạn. Idempotency bắt buộc.
+         * @description Xác nhận tiêu huỷ một mục đã đến hạn. Idempotency bắt buộc. Mục do tiến trình nền đề nghị, lãnh đạo đơn vị
+         *     duyệt (QT-RT7). Phản hồi là mục sau khi xác nhận (status confirmed, hoặc destroyed nếu tệp đã xoá xong).
          *
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -188,7 +616,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["RetentionDueItem"];
                         };
                     };
                 };
@@ -196,6 +624,186 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                /** @description IDEMPOTENCY_KEY_REUSED: cùng Idempotency-Key với thân khác lần trước. CONFLICT_STALE_VERSION: mục vừa
+                 *     bị người khác đổi (xác nhận đồng thời, đặt cờ giữ lại cùng lúc). Task T4.C1, đề xuất.
+                 *      */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description CASE_INVALID_TRANSITION, details[0].field = target, issue là một trong: legal_hold (hồ sơ đang có cờ giữ
+                 *     lại), not_due (chưa đến hạn), destruction_not_allowed (dòng danh mục lưu vĩnh viễn hoặc chuyển lưu
+                 *     trữ), retention_obligation_active (hồ sơ chưa kết thúc), already_decided (mục đã xác nhận hoặc đã tiêu
+                 *     huỷ), target_type_not_supported, target_not_found, case_not_found (QT-RT10).
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/retention-legal-holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách cờ giữ lại vì lý do pháp lý
+         * @description Task T4.C1, đề xuất (QT-RT9). Mã quyền retention.read; chính sách hàng p_rlh_scope theo admin_unit_code
+         *     của hồ sơ. Mặc định chỉ cờ đang hiệu lực.
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                    case_id?: string;
+                    /** @description true chỉ cờ đang hiệu lực (mặc định), false chỉ cờ đã gỡ. */
+                    active?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RetentionLegalHold"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /**
+         * Đặt cờ giữ lại vì lý do pháp lý cho một hồ sơ
+         * @description Task T4.C1, đề xuất (QT-RT9). Chỉ lãnh đạo đơn vị (retention.destroy.confirm, phạm vi địa bàn của hồ sơ
+         *     lấy qua CaseAccessService). Cờ lan sang mọi giấy tờ của hồ sơ: mục đến hạn của các giấy tờ đó chuyển
+         *     on_hold. Ghi audit_log nhạy cảm và ghi mốc retention_legal_hold trong cùng giao dịch. Hồ sơ đã có cờ
+         *     đang hiệu lực trả 409 CONFLICT_DUPLICATE kèm details hold_id.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RetentionLegalHoldCreate"];
+                };
+            };
+            responses: {
+                /** @description Đã đặt cờ */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RetentionLegalHold"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/retention-legal-holds/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gỡ cờ giữ lại vì lý do pháp lý
+         * @description Task T4.C1, đề xuất (QT-RT9). Chỉ lãnh đạo đơn vị (retention.destroy.confirm), bắt buộc lý do. Mục đến hạn
+         *     đang on_hold vì cờ này trở lại due (không tự tiêu huỷ, QT-RT1). Ghi audit_log nhạy cảm và ghi mốc
+         *     retention_legal_hold. Cờ đã gỡ trả 422 CASE_INVALID_TRANSITION, details issue already_released.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WithdrawRequest"];
+                };
+            };
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RetentionLegalHold"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -242,7 +850,43 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Thêm một dòng danh mục thời hạn lưu trữ
+         * @description Task T4.C1, đề xuất (QT-RT6a). Mã quyền retention.policy.update. Danh mục do Sở cung cấp được nhập qua
+         *     đường này, không nạp bằng migration (QT-RT6 còn CẦN CHỐT). Ghi audit_log với giá trị sau; lịch sử phiên
+         *     bản 1 ghi ở retention_policy_history. Trùng code trả 409 CONFLICT_DUPLICATE.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyWrite"] & unknown;
+                };
+            };
+            responses: {
+                /** @description Đã tạo */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RetentionPolicy"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -286,7 +930,9 @@ export interface paths {
         };
         /**
          * Sửa danh mục
-         * @description Sửa danh mục. Căn cứ pháp lý không được để rỗng.
+         * @description Sửa danh mục. Căn cứ pháp lý không được để rỗng. effective_from không lùi về trước hôm nay; mỗi lần sửa
+         *     tăng version và ghi một bản chụp vào retention_policy_history (QT-RT5). code trong thân (nếu có) phải
+         *     trùng đường dẫn.
          *
          */
         put: {
@@ -303,7 +949,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["RetentionPolicy"];
+                    "application/json": components["schemas"]["RetentionPolicyWrite"];
                 };
             };
             responses: {
@@ -326,6 +972,57 @@ export interface paths {
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/retention-policies/{code}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lịch sử phiên bản của một dòng danh mục thời hạn
+         * @description Task T4.C1, đề xuất (QT-RT5). Đọc retention_policy_history, phiên bản mới nhất trước. Mã quyền retention.read.
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RetentionPolicyVersion"][];
+                            meta: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -376,6 +1073,16 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                /** @description DOCUMENT_DESTROYED: tệp đã tiêu huỷ theo quyết định thời hạn lưu trữ (task T4.C1, đề xuất, QT-RT11).
+                 *      */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
                 /** @description CASE_INVALID_TRANSITION: hồ sơ không ở draft hoặc awaiting_supplement, hoặc giấy tờ đã được cán
                  *     bộ xem xét (task T2.C3, báo cáo T2.5b). Giấy tờ đã xem xét có được rút không: CẦN CHỐT CC-177
                  *     (mã T2.5b-WITHDRAW-REVIEWED); tới khi chốt không cho rút.
@@ -948,27 +1655,87 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Một dòng danh mục thời hạn lưu trữ. Sửa danh mục chỉ áp cho mục phát sinh
-         *     SAU effective_from; mục đang trong thời hạn giữ nguyên thời hạn đã tính.
+        /**
+         * @description Mốc bắt đầu tính thời hạn lưu trữ.
+         * @enum {string}
+         */
+        RetentionStartEvent: "case_completed" | "decision_issued" | "fiscal_year_end" | "record_created";
+        /**
+         * @description Hành động khi hết thời hạn; lưu vĩnh viễn buộc archive (chk_rp_permanent_action).
+         * @enum {string}
+         */
+        RetentionExpiryAction: "archive" | "review" | "destroy";
+        /** @description Một dòng danh mục thời hạn lưu trữ (document.retention_policy, docs/03 mục 10.14). Sửa danh mục chỉ áp
+         *     cho mục phát sinh SAU effective_from; mục đang trong thời hạn giữ nguyên thời hạn đã tính (QT-RT5).
          *
          *     CẦN CHỐT thời hạn cụ thể cho từng nhóm tài liệu, theo quy định lưu trữ của
          *     ngành tài nguyên và môi trường. Ai trả lời: Sở Nông nghiệp và Môi trường,
          *     bộ phận hành chính và lưu trữ.
          *      */
         RetentionPolicy: {
-            code?: string;
-            document_group?: string;
-            retention_months?: number | null;
-            is_permanent?: boolean;
+            code: string;
+            /** @description Thêm ở task T4.C1 (đề xuất). */
+            name: string;
+            document_group: string;
+            retention_months: number | null;
+            is_permanent: boolean;
+            start_event: components["schemas"]["RetentionStartEvent"];
+            action_on_expiry: components["schemas"]["RetentionExpiryAction"];
             /** @description Không được để rỗng */
-            legal_basis?: string;
+            legal_basis: string;
             /** Format: date */
-            effective_from?: string;
-            version?: number;
+            effective_from: string;
+            /**
+             * Format: date
+             * @description Thêm ở task T4.C1 (đề xuất). Ngày hết áp dụng, không tính ngày này.
+             */
+            effective_to: string | null;
+            updated_by?: components["schemas"]["OfficerRef"] | null;
+            version: number;
+        };
+        /** @description Thân POST /admin/retention-policies và PUT /admin/retention-policies/{code} (task T4.C1, đề xuất). PUT
+         *     thay toàn bộ dòng: mọi trường trừ code bắt buộc. Ràng buộc: is_permanent = true thì retention_months null
+         *     và action_on_expiry archive; is_permanent = false thì retention_months > 0; effective_to > effective_from.
+         *      */
+        RetentionPolicyWrite: {
+            code?: string;
+            name: string;
+            document_group: string;
+            retention_months: number | null;
+            is_permanent: boolean;
+            start_event: components["schemas"]["RetentionStartEvent"];
+            action_on_expiry: components["schemas"]["RetentionExpiryAction"];
+            legal_basis: string;
+            /** Format: date */
+            effective_from: string;
+            /** Format: date */
+            effective_to: string | null;
+        };
+        /** @description Một dòng document.retention_policy_history (task T4.C1, đề xuất; QT-RT5). */
+        RetentionPolicyVersion: {
+            policy_code: string;
+            policy_version: number;
+            /** @enum {string} */
+            operation: "insert" | "update";
+            name: string;
+            document_group: string;
+            retention_months: number | null;
+            is_permanent: boolean;
+            start_event: components["schemas"]["RetentionStartEvent"];
+            action_on_expiry: components["schemas"]["RetentionExpiryAction"];
+            legal_basis: string;
+            /** Format: date */
+            effective_from: string;
+            /** Format: date */
+            effective_to: string | null;
+            changed_by?: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            changed_at: string;
         };
         /** @description Một mục đã đến hạn lưu trữ. Hệ thống KHÔNG BAO GIỜ tự tiêu huỷ: đến hạn
          *     thì đưa vào danh sách chờ và chờ xác nhận của lãnh đạo đơn vị. Không có
-         *     tác vụ định kỳ nào xoá dữ liệu nghiệp vụ.
+         *     tác vụ định kỳ nào xoá dữ liệu nghiệp vụ. Mục do tiến trình nền đề nghị
+         *     (QT-RT7), không có cán bộ đề nghị.
          *
          *     Tiêu huỷ KHÔNG xoá audit_log và KHÔNG xoá case_state_history: nhật ký
          *     kiểm toán là chứng cứ cho quyết định hành chính và là bảng bất biến
@@ -978,13 +1745,32 @@ export interface components {
             /** Format: uuid */
             id?: string;
             policy_code?: string;
+            /** @description Phiên bản danh mục đã dùng để tính hạn (task T4.C1, QT-RT5); null với mục lập trước T4.C1. */
+            policy_version?: number | null;
             document_group?: string;
+            /**
+             * @description Thêm ở task T4.C1. Giá trị theo chk_rdi_target_type.
+             * @enum {string}
+             */
+            target_type?: "case_document" | "listing_media" | "complaint_document" | "export_file" | "integration_payload" | "notification";
             object_label?: string;
             admin_unit?: components["schemas"]["AdminUnitRef"];
+            /**
+             * Format: date
+             * @description Thêm ở task T4.C1.
+             */
+            retention_started_at?: string;
             /** Format: date */
             retention_expired_at?: string;
             /** @enum {string} */
             status?: "due" | "confirmed" | "destroyed" | "on_hold";
+            /** @description Thêm ở task T4.C1. true khi hồ sơ của đối tượng đang có cờ giữ lại (status on_hold). */
+            legal_hold?: boolean;
+            /**
+             * Format: uuid
+             * @description Cờ mức hồ sơ (RetentionLegalHold) đang hoặc đã giữ mục này (task T4.C1).
+             */
+            legal_hold_id?: string | null;
             confirmed_by?: components["schemas"]["OfficerRef"];
             decision_document_no?: string | null;
             /** Format: date-time */
@@ -994,6 +1780,111 @@ export interface components {
             reason: string;
             /** @description Số văn bản quyết định tiêu huỷ */
             decision_document_no: string;
+        };
+        /** @description Cờ giữ lại vì lý do pháp lý ở mức hồ sơ (document.retention_legal_hold, docs/03 mục 10.15a; task T4.C1,
+         *     đề xuất). Ưu tiên cao hơn mọi chính sách thời hạn (docs/09 mục 9.11).
+         *      */
+        RetentionLegalHold: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            case_id: string;
+            case_code: string;
+            admin_unit: components["schemas"]["AdminUnitRef"];
+            reason: string;
+            /** @description Số văn bản làm căn cứ (thông báo thụ lý của toà, quyết định giải quyết khiếu nại), nếu có. */
+            basis_document_no: string | null;
+            set_by: components["schemas"]["OfficerRef"];
+            /** Format: date-time */
+            set_at: string;
+            released_by: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            released_at: string | null;
+            release_reason: string | null;
+            /** @description Số mục đến hạn đang on_hold vì cờ này. */
+            held_item_count: number;
+            version: number;
+        };
+        RetentionLegalHoldCreate: {
+            /** Format: uuid */
+            case_id: string;
+            reason: string;
+            basis_document_no?: string;
+        };
+        /** @description Biểu mẫu hành chính (document.document_template, kind administrative_form; docs/03 mục 10.16). Task T4.C1,
+         *     đề xuất của tài liệu; CC-152 còn mở. Danh sách trả versions rỗng; chi tiết trả mọi phiên bản, mới nhất trước.
+         *      */
+        DocumentTemplate: {
+            code: string;
+            name: string;
+            description: string | null;
+            status: components["schemas"]["PublishableContentStatus"];
+            published_version_no: number | null;
+            /** Format: date-time */
+            published_at: string | null;
+            /**
+             * Format: uuid
+             * @description Bản nháp đang mở (tối đa một, QT-TP6).
+             */
+            open_draft_id?: string | null;
+            versions?: components["schemas"]["DocumentTemplateVersion"][];
+            version: number;
+        };
+        /** @description Một dòng document.document_template_version (docs/03 mục 10.17). Task T4.C1, đề xuất. */
+        DocumentTemplateVersion: {
+            /** Format: uuid */
+            id: string;
+            template_code: string;
+            version_no: number;
+            /** @description Nội dung đã làm sạch theo danh sách thẻ được phép (docs/09 mục 9.11; CẦN CHỐT T4.3-FORM-MARKUP). */
+            body: string;
+            /** @description Biến thay thế dùng trong body, thuộc danh sách cố định trong mã (CẦN CHỐT T4.3-FORM-PLACEHOLDERS). */
+            placeholders: string[];
+            sample_data?: {
+                [key: string]: unknown;
+            };
+            status: components["schemas"]["PublishableContentStatus"];
+            change_note?: string | null;
+            drafted_by: components["schemas"]["OfficerRef"];
+            /** Format: date-time */
+            drafted_at: string;
+            published_by?: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: date-time */
+            effective_from?: string | null;
+            withdrawn_by?: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            withdrawn_at?: string | null;
+            withdraw_reason?: string | null;
+            version: number;
+        };
+        DocumentTemplateCreate: {
+            code: string;
+            name: string;
+            description?: string | null;
+        };
+        DocumentTemplateDraftWrite: {
+            body?: string;
+            /** @description Dữ liệu mẫu cho xem trước, tối đa 64 KiB khi tuần tự hoá. */
+            sample_data?: {
+                [key: string]: unknown;
+            };
+            change_note?: string | null;
+        };
+        DocumentTemplatePreview: {
+            /** @description Nội dung sau khi thế biến bằng dữ liệu mẫu, đã làm sạch. */
+            rendered_body: string;
+            placeholders: string[];
+        };
+        /** @description Phát hành là endpoint riêng và quyền riêng; không có cờ publish trên endpoint soạn (QT-TP1).
+         *      */
+        DocumentTemplatePublishRequest: {
+            /**
+             * Format: date-time
+             * @description Vắng hoặc null thì có hiệu lực ngay khi phát hành.
+             */
+            effective_from?: string | null;
         };
         /** @description Một dòng document.document_type (task T2.C3). */
         DocumentType: {
@@ -1142,12 +2033,19 @@ export interface components {
             ocr_confidence?: number | null;
             review_status?: components["schemas"]["DocumentReviewStatus"];
             review_note?: string | null;
-            /** @description Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client */
-            download_url?: string;
+            /** @description Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client. null khi giấy tờ đã tiêu huỷ (destroyed_at khác null; task T4.C1, đề xuất, QT-RT11). */
+            download_url?: string | null;
             /** Format: date-time */
             download_url_expires_at?: string;
             /** Format: date-time */
             uploaded_at?: string;
+            /**
+             * Format: date-time
+             * @description Thêm ở task T4.C1 (đề xuất; document V007). Tệp đã tiêu huỷ theo quyết định ở retention_due_item: dòng
+             *     giữ lại làm dấu vết, download_url null, mọi đường tải hoặc thao tác trên tệp trả 410 DOCUMENT_DESTROYED.
+             *
+             */
+            destroyed_at?: string | null;
             version?: number;
         };
         ErrorEnvelope: {
@@ -1202,6 +2100,24 @@ export interface components {
             /** @description Có tham số địa bàn bị loại vì ngoài phạm vi dữ liệu của cán bộ */
             scope_filtered?: boolean;
         };
+        /**
+         * @description Trạng thái nội dung soạn và phát hành (tin tức, mẫu thông báo, biểu mẫu hành chính). Chuyển từ notification-service ở task T4.C1 vì hai service dùng.
+         * @enum {string}
+         */
+        PublishableContentStatus: "draft" | "published" | "withdrawn";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
+        OfficerRef: {
+            /** Format: uuid */
+            id?: string;
+            full_name?: string;
+            unit_name?: string;
+        };
+        WithdrawRequest: {
+            reason: string;
+        };
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
@@ -1211,7 +2127,7 @@ export interface components {
              *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
              *     (task T2.C1). Trường vẫn luôn có mặt.
              *
-             * @example Phường Tân An
+             * @example Phường Giả Lập Một (dữ liệu giả lập)
              */
             name: string | null;
             /** @enum {string} */
@@ -1226,19 +2142,9 @@ export interface components {
              *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
              *     suy tên. CẦN CHỐT: CC-99.
              *
-             * @example Hậu Giang cũ
+             * @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
              */
             legacy_province_name?: string | null;
-        };
-        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
-         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
-         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
-         *      */
-        OfficerRef: {
-            /** Format: uuid */
-            id?: string;
-            full_name?: string;
-            unit_name?: string;
         };
     };
     responses: {
@@ -1296,8 +2202,8 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
-        NotFound: {
+        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
+        Conflict: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1305,8 +2211,8 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
-        Conflict: {
+        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
+        NotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1325,6 +2231,10 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Mã biểu mẫu hành chính (document_template.code). */
+        TemplateCode: string;
+        /** @description document_template_version.id của bản nháp. */
+        DraftId: string;
         IdPath: string;
         Page: number;
         PageSize: number;

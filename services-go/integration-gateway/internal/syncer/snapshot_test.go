@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -52,8 +53,10 @@ func fullParcel() ilis.Parcel {
 		LegacyAddressText: "địa chỉ cũ", AreaCentiM2: 6430, LandTypeCode: "ODT", TermType: "fixed_term", TermEndDate: "2054-06-30",
 		SourceUpdatedAt: time.Date(2026, 11, 20, 8, 0, 0, 123456789, time.FixedZone("ICT", 7*3600)),
 		Certificate:     &ilis.Certificate{IlisCertificateID: "C-1", CertificateNo: "GL 000104", Status: "issued", IssuedDate: "2019-05-17"},
+		PreviousCertificates: []ilis.Certificate{{CertificateNo: "GL 000090", Status: "replaced", ReplacedByCertificateNo: "GL 000104"},
+			{CertificateNo: "GL 000080", Status: "replaced"}},
 		LandUsers: []ilis.LandUser{
-			{OwnerKind: "citizen", FullName: "Võ Văn Giàu", NationalID: "999000000006", NationalIDMasked: "999******006", ShareRatio: "0.5000"},
+			{OwnerKind: "citizen", FullName: "Võ Văn Giàu", NationalID: "999000000006", NationalIDMasked: "9990•••••006", ShareRatio: "0.5000"},
 			{OwnerKind: "organization", FullName: "Công ty X", ShareRatio: "1"},
 		},
 		Restrictions: []ilis.Restriction{{DocumentNo: "KB-1", RestrictionType: "seizure", IssuingAuthority: "THA", EffectiveFrom: "2026-11-30"}}}
@@ -83,7 +86,7 @@ func TestSnapshotMatchesContractSchema(t *testing.T) {
 func TestSnapshotHasNoPlainPersonalData(t *testing.T) {
 	s := BuildSnapshot(fullParcel(), "92TA", "", "", pepper, time.Now())
 	raw, _ := json.Marshal(s)
-	for _, plain := range []string{"999000000006", "Võ Văn", "Giàu", "999******006"} {
+	for _, plain := range []string{"999000000006", "Võ Văn", "Giàu", "*"} {
 		if strings.Contains(string(raw), plain) {
 			t.Fatalf("payload lộ %q: %s", plain, raw)
 		}
@@ -103,8 +106,62 @@ func TestSnapshotHasNoPlainPersonalData(t *testing.T) {
 	}
 }
 
-func TestMaskRefShort(t *testing.T) {
-	if MaskRef("12345") != "•••••" {
-		t.Fatal(MaskRef("12345"))
+// Mẫu che duy nhất (docs/09 mục 9.4, task T4.C0): 4 chữ số đầu, mỗi chữ số giữa đúng một •, 3 chữ số
+// cuối; không quá 7 chữ số thì che toàn bộ; chuỗi đã che kiểu khác hay có ký tự lạ thì không dựng.
+func TestMaskRefSharedPattern(t *testing.T) {
+	ok := map[string]string{
+		"092012345417":     "0920•••••417", // căn cước 12 chữ số
+		" 092012345417 ":   "0920•••••417", // khoảng trắng hai đầu bỏ
+		"381234567":        "3812••567",    // chứng minh nhân dân 9 chữ số
+		"1800123456":       "1800•••456",   // mã số thuế tổ chức 10 chữ số
+		"12345678":         "1234•678",     // 8 chữ số: một chữ số giữa
+		"1234567":          "•••••••",      // không quá 7 chữ số: che toàn bộ
+		"12345":            "•••••",
+		"0000000000000001": "0000•••••••••001",
+	}
+	for in, want := range ok {
+		got := MaskRef(in)
+		if got == nil || *got != want {
+			t.Fatalf("MaskRef(%q) = %v, muốn %q", in, got, want)
+		}
+		if utf8.RuneCountInString(*got) != len(strings.TrimSpace(in)) {
+			t.Fatalf("%q: độ dài dạng che phải bằng số gốc", in)
+		}
+	}
+	for _, in := range []string{"", "   ", "999******001", "9990•••••006", "0920xxxxx417", "0920 1234 5417",
+		"1800123456-001", "０９２０１２３４５４１７"} {
+		if got := MaskRef(in); got != nil {
+			t.Fatalf("MaskRef(%q) phải nil (không che lại chuỗi kiểu khác), được %q", in, *got)
+		}
+	}
+}
+
+// iLIS gửi national_id đã che kiểu khác thì owner_ref_masked là null: không chuyển nguyên chuỗi che
+// kiểu khác, cũng không dựng dạng lai từ nó.
+func TestSnapshotNeverForwardsForeignMask(t *testing.T) {
+	p := fullParcel()
+	p.LandUsers = []ilis.LandUser{{OwnerKind: "citizen", FullName: "Võ Văn Giàu", NationalID: "999******006",
+		NationalIDMasked: "999******006"}}
+	s := BuildSnapshot(p, "92TA", "", "", pepper, time.Now())
+	if s.LandUsers[0].OwnerRefMasked != nil {
+		t.Fatalf("không được dựng dạng che từ chuỗi đã che: %q", *s.LandUsers[0].OwnerRefMasked)
+	}
+	raw, _ := json.Marshal(s)
+	if strings.Contains(string(raw), "*") {
+		t.Fatalf("payload chứa dạng che khác mẫu: %s", raw)
+	}
+}
+
+// Giấy đã bị thay vào cùng danh sách certificates, replaced_by_certificate_no chỉ khi iLIS báo (task T4.C1).
+func TestSnapshotIncludesReplacedCertificates(t *testing.T) {
+	s := BuildSnapshot(fullParcel(), "92TA", "", "", pepper, time.Now())
+	if len(s.Certificates) != 3 || s.Certificates[0].CertificateNo != "GL 000104" || s.Certificates[0].ReplacedByCertificateNo != nil {
+		t.Fatalf("%+v", s.Certificates)
+	}
+	if r := s.Certificates[1].ReplacedByCertificateNo; r == nil || *r != "GL 000104" || s.Certificates[1].Status != "replaced" {
+		t.Fatalf("%+v", s.Certificates[1])
+	}
+	if s.Certificates[2].ReplacedByCertificateNo != nil {
+		t.Fatal("iLIS không báo thì null")
 	}
 }

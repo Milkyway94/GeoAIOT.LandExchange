@@ -319,6 +319,12 @@ routes:
       - /api/v1/admin/retention-policies/*
       - /api/v1/admin/retention-due-items
       - /api/v1/admin/retention-due-items/*
+      # Cờ giữ lại pháp lý và biểu mẫu hành chính (T4.C1, docs/04 bảng 1.9; V4 lần 1 L2, task T4.25). Biểu mẫu
+      # hành chính tách khỏi /admin/templates/** (mẫu thông báo, notification-service). Màn A-15, A-18.
+      - /api/v1/admin/retention-legal-holds
+      - /api/v1/admin/retention-legal-holds/*
+      - /api/v1/admin/document-templates
+      - /api/v1/admin/document-templates/*
       # Gắn chứng thư người ký (T2.C11, docs/04 mục 3.6a QT-SB1-QT-SB5).
       - /api/v1/admin/signer-bindings
       - /api/v1/admin/signer-bindings/*

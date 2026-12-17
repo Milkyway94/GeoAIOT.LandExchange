@@ -4,24 +4,33 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API document-service
+  title: Sàn giao dịch đất đai — API document-service
   version: 1.0.0
   description: |
     Đường dẫn công khai và quản trị do document-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
     Định tuyến: docs/04-api.md mục 1.9.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
 servers:
-- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng công dân, môi trường vận hành
-- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
-- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Môi trường kiểm thử nghiệp vụ
+- url: https://{citizen_host}/api/v1
+  description: Cổng công dân, môi trường vận hành. Tên miền theo bản triển khai (docs/10 mục 10.8)
+  variables:
+    citizen_host:
+      default: cong-dan.ban-trien-khai.invalid
+- url: https://{admin_host}/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan. Tên miền theo bản triển khai
+  variables:
+    admin_host:
+      default: quan-tri.ban-trien-khai.invalid
+- url: https://{staging_host}/api/v1
+  description: Môi trường kiểm thử nghiệp vụ. Tên miền theo bản triển khai
+  variables:
+    staging_host:
+      default: kiem-thu.ban-trien-khai.invalid
 security:
 - citizenToken: []
 tags:
@@ -30,7 +39,9 @@ tags:
 - name: settings
   description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
 - name: retention
-  description: Thời hạn lưu trữ và xác nhận tiêu huỷ
+  description: Thời hạn lưu trữ, cờ giữ lại vì lý do pháp lý và xác nhận tiêu huỷ
+- name: document-templates
+  description: Biểu mẫu hành chính theo phiên bản, soạn và phát hành tách người (task T4.C1, đề xuất; CC-152)
 - name: signing
   description: Ký số cá nhân qua nhà cung cấp ký từ xa và gắn chứng thư (task T2.C11, đề xuất; CC-169, CC-176)
 paths:
@@ -109,11 +120,331 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+  /admin/document-templates:
+    get:
+      tags:
+      - document-templates
+      summary: Danh sách biểu mẫu hành chính, kèm phiên bản đang phát hành
+      description: |
+        Task T4.C1, đề xuất của tài liệu (CC-152 còn mở): biểu mẫu hành chính (document.document_template, kind
+        administrative_form) do document-service phục vụ ở nhóm đường dẫn riêng; mẫu thông báo vẫn ở
+        /admin/templates của notification-service. Mã quyền template.read.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DocumentTemplate'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - document-templates
+      summary: Tạo phần đầu một biểu mẫu hành chính mới
+      description: |
+        Tạo dòng document_template ở trạng thái draft, chưa có phiên bản (QT-TP9). Mã quyền template.draft. Trùng
+        code trả 409 CONFLICT_DUPLICATE.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentTemplateCreate'
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+  /admin/document-templates/{code}:
+    get:
+      tags:
+      - document-templates
+      summary: 'Chi tiết một biểu mẫu hành chính: phiên bản đang phát hành, bản nháp đang mở, lịch sử phiên bản'
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/TemplateCode'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplate'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/document-templates/{code}/drafts:
+    post:
+      tags:
+      - document-templates
+      summary: Tạo bản nháp phiên bản mới của biểu mẫu hành chính
+      description: |
+        Mã quyền template.draft. Đã có bản nháp mở trả 409 CONFLICT_DUPLICATE, details draft_id (QT-TP6).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/TemplateCode'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/DocumentTemplateDraftWrite'
+              - required:
+                - body
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplateVersion'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+  /admin/document-templates/{code}/drafts/{draft_id}:
+    patch:
+      tags:
+      - document-templates
+      summary: Sửa bản nháp biểu mẫu hành chính
+      description: |
+        Header If-Match bắt buộc (version của bản nháp). Phiên bản đã phát hành trả 422 CASE_INVALID_TRANSITION (QT-TP4).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/TemplateCode'
+      - $ref: '#/components/parameters/DraftId'
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/DocumentTemplateDraftWrite'
+              - minProperties: 1
+                description: Sửa từng phần; trường vắng mặt giữ nguyên.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplateVersion'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/document-templates/{code}/drafts/{draft_id}/preview:
+    post:
+      tags:
+      - document-templates
+      summary: Kết xuất thử bản nháp biểu mẫu với dữ liệu mẫu, không phát hành
+      description: |
+        Không ghi gì. Thiếu giá trị cho một biến thay thế trả 400 VALIDATION_FAILED, mỗi biến thiếu một phần tử
+        details (field = sample_data.<biến>), như mẫu thông báo (mục 3.19). Mã quyền template.draft.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/TemplateCode'
+      - $ref: '#/components/parameters/DraftId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                sample_data:
+                  type: object
+                  additionalProperties: true
+                  description: Giá trị thế chỗ biến; vắng mặt thì dùng sample_data đã lưu của bản nháp.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplatePreview'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/document-templates/{code}/drafts/{draft_id}/publish:
+    post:
+      tags:
+      - document-templates
+      summary: Phát hành bản nháp biểu mẫu hành chính, endpoint riêng và quyền riêng
+      description: |
+        Mã quyền template.publish (lãnh đạo đơn vị). Người phát hành là người soạn bản nháp trả 403
+        PUBLISH_SELF_APPROVAL_FORBIDDEN (QT-TP2; CSDL chặn thêm bằng chk_dtv_no_self_publish).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/TemplateCode'
+      - $ref: '#/components/parameters/DraftId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentTemplatePublishRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplateVersion'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/document-templates/{code}/versions/{version_no}/withdraw:
+    post:
+      tags:
+      - document-templates
+      summary: Thu hồi một phiên bản biểu mẫu hành chính đã phát hành
+      description: |
+        Mã quyền template.publish. Bắt buộc nêu lý do (chk_dtv_withdrawn).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/TemplateCode'
+      - name: version_no
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/WithdrawRequest
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentTemplateVersion'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/retention-due-items:
     get:
       tags:
       - retention
       summary: Danh sách tài liệu đã đến hạn, nhóm theo loại và theo đơn vị
+      description: |
+        Chính sách hàng p_rdi_scope (document V007): cán bộ chỉ thấy mục có admin_unit_code trong phạm vi; mục
+        không gắn phường, xã chỉ cán bộ toàn thành phố thấy. Quản trị hệ thống có retention.read nhưng nhận danh
+        sách rỗng (ràng buộc 9; QT-RT12, CC-227).
       security:
       - officerToken: []
       parameters:
@@ -143,11 +474,13 @@ paths:
       - retention
       summary: Xác nhận tiêu huỷ một mục đã đến hạn
       description: |
-        Xác nhận tiêu huỷ một mục đã đến hạn. Idempotency bắt buộc.
+        Xác nhận tiêu huỷ một mục đã đến hạn. Idempotency bắt buộc. Mục do tiến trình nền đề nghị, lãnh đạo đơn vị
+        duyệt (QT-RT7). Phản hồi là mục sau khi xác nhận (status confirmed, hoặc destroyed nếu tệp đã xoá xong).
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
         required: true
         content:
@@ -161,9 +494,11 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/RetentionDueItem'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -172,6 +507,154 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '409':
+          description: |
+            IDEMPOTENCY_KEY_REUSED: cùng Idempotency-Key với thân khác lần trước. CONFLICT_STALE_VERSION: mục vừa
+            bị người khác đổi (xác nhận đồng thời, đặt cờ giữ lại cùng lúc). Task T4.C1, đề xuất.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '422':
+          description: |
+            CASE_INVALID_TRANSITION, details[0].field = target, issue là một trong: legal_hold (hồ sơ đang có cờ giữ
+            lại), not_due (chưa đến hạn), destruction_not_allowed (dòng danh mục lưu vĩnh viễn hoặc chuyển lưu
+            trữ), retention_obligation_active (hồ sơ chưa kết thúc), already_decided (mục đã xác nhận hoặc đã tiêu
+            huỷ), target_type_not_supported, target_not_found, case_not_found (QT-RT10).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/retention-legal-holds:
+    get:
+      tags:
+      - retention
+      summary: Danh sách cờ giữ lại vì lý do pháp lý
+      description: |
+        Task T4.C1, đề xuất (QT-RT9). Mã quyền retention.read; chính sách hàng p_rlh_scope theo admin_unit_code
+        của hồ sơ. Mặc định chỉ cờ đang hiệu lực.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      - name: case_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: active
+        in: query
+        description: true chỉ cờ đang hiệu lực (mặc định), false chỉ cờ đã gỡ.
+        schema:
+          type: boolean
+          default: true
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RetentionLegalHold'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - retention
+      summary: Đặt cờ giữ lại vì lý do pháp lý cho một hồ sơ
+      description: |
+        Task T4.C1, đề xuất (QT-RT9). Chỉ lãnh đạo đơn vị (retention.destroy.confirm, phạm vi địa bàn của hồ sơ
+        lấy qua CaseAccessService). Cờ lan sang mọi giấy tờ của hồ sơ: mục đến hạn của các giấy tờ đó chuyển
+        on_hold. Ghi audit_log nhạy cảm và ghi mốc retention_legal_hold trong cùng giao dịch. Hồ sơ đã có cờ
+        đang hiệu lực trả 409 CONFLICT_DUPLICATE kèm details hold_id.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionLegalHoldCreate'
+      responses:
+        '201':
+          description: Đã đặt cờ
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionLegalHold'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+  /admin/retention-legal-holds/{id}/release:
+    post:
+      tags:
+      - retention
+      summary: Gỡ cờ giữ lại vì lý do pháp lý
+      description: |
+        Task T4.C1, đề xuất (QT-RT9). Chỉ lãnh đạo đơn vị (retention.destroy.confirm), bắt buộc lý do. Mục đến hạn
+        đang on_hold vì cờ này trở lại due (không tự tiêu huỷ, QT-RT1). Ghi audit_log nhạy cảm và ghi mốc
+        retention_legal_hold. Cờ đã gỡ trả 422 CASE_INVALID_TRANSITION, details issue already_released.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/WithdrawRequest
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionLegalHold'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/retention-policies:
@@ -202,6 +685,45 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - retention
+      summary: Thêm một dòng danh mục thời hạn lưu trữ
+      description: |
+        Task T4.C1, đề xuất (QT-RT6a). Mã quyền retention.policy.update. Danh mục do Sở cung cấp được nhập qua
+        đường này, không nạp bằng migration (QT-RT6 còn CẦN CHỐT). Ghi audit_log với giá trị sau; lịch sử phiên
+        bản 1 ghi ở retention_policy_history. Trùng code trả 409 CONFLICT_DUPLICATE.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/RetentionPolicyWrite'
+              - required:
+                - code
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionPolicy'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
   /admin/retention-policies/{code}:
     get:
       tags:
@@ -236,7 +758,9 @@ paths:
       - retention
       summary: Sửa danh mục
       description: |
-        Sửa danh mục. Căn cứ pháp lý không được để rỗng.
+        Sửa danh mục. Căn cứ pháp lý không được để rỗng. effective_from không lùi về trước hôm nay; mỗi lần sửa
+        tăng version và ghi một bản chụp vào retention_policy_history (QT-RT5). code trong thân (nếu có) phải
+        trùng đường dẫn.
       security:
       - officerToken: []
       parameters:
@@ -251,7 +775,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RetentionPolicy'
+              $ref: '#/components/schemas/RetentionPolicyWrite'
       responses:
         '200':
           description: Thành công
@@ -274,6 +798,46 @@ paths:
           $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/retention-policies/{code}/history:
+    get:
+      tags:
+      - retention
+      summary: Lịch sử phiên bản của một dòng danh mục thời hạn
+      description: |
+        Task T4.C1, đề xuất (QT-RT5). Đọc retention_policy_history, phiên bản mới nhất trước. Mã quyền retention.read.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RetentionPolicyVersion'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
   /cases/{id}/documents/{doc_id}:
     delete:
       tags:
@@ -311,6 +875,13 @@ paths:
             CASE_INVALID_TRANSITION: hồ sơ không ở draft hoặc awaiting_supplement, hoặc giấy tờ đã được cán
             bộ xem xét (task T2.C3, báo cáo T2.5b). Giấy tờ đã xem xét có được rút không: CẦN CHỐT CC-177
             (mã T2.5b-WITHDRAW-REVIEWED); tới khi chốt không cho rút.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '410':
+          description: |
+            DOCUMENT_DESTROYED: tệp đã tiêu huỷ theo quyết định thời hạn lưu trữ (task T4.C1, đề xuất, QT-RT11).
           content:
             application/json:
               schema:
@@ -723,18 +1294,179 @@ components:
       $ref: common.yaml#/components/securitySchemes/citizenToken
     officerToken:
       $ref: common.yaml#/components/securitySchemes/officerToken
+  parameters:
+    TemplateCode:
+      name: code
+      in: path
+      required: true
+      description: Mã biểu mẫu hành chính (document_template.code).
+      schema:
+        type: string
+    DraftId:
+      name: draft_id
+      in: path
+      required: true
+      description: document_template_version.id của bản nháp.
+      schema:
+        type: string
+        format: uuid
   schemas:
+    RetentionStartEvent:
+      type: string
+      x-pg-enum: retention_start_event
+      description: Mốc bắt đầu tính thời hạn lưu trữ.
+      enum:
+      - case_completed
+      - decision_issued
+      - fiscal_year_end
+      - record_created
+    RetentionExpiryAction:
+      type: string
+      x-pg-enum: retention_expiry_action
+      description: Hành động khi hết thời hạn; lưu vĩnh viễn buộc archive (chk_rp_permanent_action).
+      enum:
+      - archive
+      - review
+      - destroy
     RetentionPolicy:
       type: object
       description: |
-        Một dòng danh mục thời hạn lưu trữ. Sửa danh mục chỉ áp cho mục phát sinh
-        SAU effective_from; mục đang trong thời hạn giữ nguyên thời hạn đã tính.
+        Một dòng danh mục thời hạn lưu trữ (document.retention_policy, docs/03 mục 10.14). Sửa danh mục chỉ áp
+        cho mục phát sinh SAU effective_from; mục đang trong thời hạn giữ nguyên thời hạn đã tính (QT-RT5).
 
         CẦN CHỐT thời hạn cụ thể cho từng nhóm tài liệu, theo quy định lưu trữ của
         ngành tài nguyên và môi trường. Ai trả lời: Sở Nông nghiệp và Môi trường,
         bộ phận hành chính và lưu trữ.
+      required:
+      - code
+      - name
+      - document_group
+      - retention_months
+      - is_permanent
+      - start_event
+      - action_on_expiry
+      - legal_basis
+      - effective_from
+      - effective_to
+      - version
       properties:
         code:
+          type: string
+        name:
+          type: string
+          description: Thêm ở task T4.C1 (đề xuất).
+        document_group:
+          type: string
+        retention_months:
+          type:
+          - integer
+          - 'null'
+        is_permanent:
+          type: boolean
+        start_event:
+          $ref: '#/components/schemas/RetentionStartEvent'
+        action_on_expiry:
+          $ref: '#/components/schemas/RetentionExpiryAction'
+        legal_basis:
+          type: string
+          minLength: 1
+          description: Không được để rỗng
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Thêm ở task T4.C1 (đề xuất). Ngày hết áp dụng, không tính ngày này.
+        updated_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        version:
+          type: integer
+    RetentionPolicyWrite:
+      type: object
+      additionalProperties: false
+      description: |
+        Thân POST /admin/retention-policies và PUT /admin/retention-policies/{code} (task T4.C1, đề xuất). PUT
+        thay toàn bộ dòng: mọi trường trừ code bắt buộc. Ràng buộc: is_permanent = true thì retention_months null
+        và action_on_expiry archive; is_permanent = false thì retention_months > 0; effective_to > effective_from.
+      required:
+      - name
+      - document_group
+      - retention_months
+      - is_permanent
+      - start_event
+      - action_on_expiry
+      - legal_basis
+      - effective_from
+      - effective_to
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+        document_group:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        retention_months:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+        is_permanent:
+          type: boolean
+        start_event:
+          $ref: '#/components/schemas/RetentionStartEvent'
+        action_on_expiry:
+          $ref: '#/components/schemas/RetentionExpiryAction'
+        legal_basis:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+    RetentionPolicyVersion:
+      type: object
+      description: Một dòng document.retention_policy_history (task T4.C1, đề xuất; QT-RT5).
+      required:
+      - policy_code
+      - policy_version
+      - operation
+      - name
+      - document_group
+      - retention_months
+      - is_permanent
+      - start_event
+      - action_on_expiry
+      - legal_basis
+      - effective_from
+      - effective_to
+      - changed_at
+      properties:
+        policy_code:
+          type: string
+        policy_version:
+          type: integer
+        operation:
+          type: string
+          enum:
+          - insert
+          - update
+        name:
           type: string
         document_group:
           type: string
@@ -744,21 +1476,34 @@ components:
           - 'null'
         is_permanent:
           type: boolean
+        start_event:
+          $ref: '#/components/schemas/RetentionStartEvent'
+        action_on_expiry:
+          $ref: '#/components/schemas/RetentionExpiryAction'
         legal_basis:
           type: string
-          minLength: 1
-          description: Không được để rỗng
         effective_from:
           type: string
           format: date
-        version:
-          type: integer
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        changed_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        changed_at:
+          type: string
+          format: date-time
     RetentionDueItem:
       type: object
       description: |
         Một mục đã đến hạn lưu trữ. Hệ thống KHÔNG BAO GIỜ tự tiêu huỷ: đến hạn
         thì đưa vào danh sách chờ và chờ xác nhận của lãnh đạo đơn vị. Không có
-        tác vụ định kỳ nào xoá dữ liệu nghiệp vụ.
+        tác vụ định kỳ nào xoá dữ liệu nghiệp vụ. Mục do tiến trình nền đề nghị
+        (QT-RT7), không có cán bộ đề nghị.
 
         Tiêu huỷ KHÔNG xoá audit_log và KHÔNG xoá case_state_history: nhật ký
         kiểm toán là chứng cứ cho quyết định hành chính và là bảng bất biến
@@ -769,12 +1514,31 @@ components:
           format: uuid
         policy_code:
           type: string
+        policy_version:
+          type:
+          - integer
+          - 'null'
+          description: Phiên bản danh mục đã dùng để tính hạn (task T4.C1, QT-RT5); null với mục lập trước T4.C1.
         document_group:
           type: string
+        target_type:
+          type: string
+          description: Thêm ở task T4.C1. Giá trị theo chk_rdi_target_type.
+          enum:
+          - case_document
+          - listing_media
+          - complaint_document
+          - export_file
+          - integration_payload
+          - notification
         object_label:
           type: string
         admin_unit:
           $ref: common.yaml#/components/schemas/AdminUnitRef
+        retention_started_at:
+          type: string
+          format: date
+          description: Thêm ở task T4.C1.
         retention_expired_at:
           type: string
           format: date
@@ -786,6 +1550,15 @@ components:
           - confirmed
           - destroyed
           - on_hold
+        legal_hold:
+          type: boolean
+          description: Thêm ở task T4.C1. true khi hồ sơ của đối tượng đang có cờ giữ lại (status on_hold).
+        legal_hold_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Cờ mức hồ sơ (RetentionLegalHold) đang hoặc đã giữ mục này (task T4.C1).
         confirmed_by:
           $ref: common.yaml#/components/schemas/OfficerRef
         decision_document_no:
@@ -811,6 +1584,266 @@ components:
           type: string
           minLength: 1
           description: Số văn bản quyết định tiêu huỷ
+    RetentionLegalHold:
+      type: object
+      description: |
+        Cờ giữ lại vì lý do pháp lý ở mức hồ sơ (document.retention_legal_hold, docs/03 mục 10.15a; task T4.C1,
+        đề xuất). Ưu tiên cao hơn mọi chính sách thời hạn (docs/09 mục 9.11).
+      required:
+      - id
+      - case_id
+      - case_code
+      - admin_unit
+      - reason
+      - basis_document_no
+      - set_by
+      - set_at
+      - released_by
+      - released_at
+      - release_reason
+      - held_item_count
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        reason:
+          type: string
+        basis_document_no:
+          type:
+          - string
+          - 'null'
+          description: Số văn bản làm căn cứ (thông báo thụ lý của toà, quyết định giải quyết khiếu nại), nếu có.
+        set_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        set_at:
+          type: string
+          format: date-time
+        released_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        released_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        release_reason:
+          type:
+          - string
+          - 'null'
+        held_item_count:
+          type: integer
+          minimum: 0
+          description: Số mục đến hạn đang on_hold vì cờ này.
+        version:
+          type: integer
+    RetentionLegalHoldCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - case_id
+      - reason
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        basis_document_no:
+          type: string
+          minLength: 1
+          maxLength: 200
+    DocumentTemplate:
+      type: object
+      description: |
+        Biểu mẫu hành chính (document.document_template, kind administrative_form; docs/03 mục 10.16). Task T4.C1,
+        đề xuất của tài liệu; CC-152 còn mở. Danh sách trả versions rỗng; chi tiết trả mọi phiên bản, mới nhất trước.
+      required:
+      - code
+      - name
+      - description
+      - status
+      - published_version_no
+      - published_at
+      - version
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
+        published_version_no:
+          type:
+          - integer
+          - 'null'
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        open_draft_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Bản nháp đang mở (tối đa một, QT-TP6).
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentTemplateVersion'
+        version:
+          type: integer
+    DocumentTemplateVersion:
+      type: object
+      description: Một dòng document.document_template_version (docs/03 mục 10.17). Task T4.C1, đề xuất.
+      required:
+      - id
+      - template_code
+      - version_no
+      - body
+      - placeholders
+      - status
+      - drafted_by
+      - drafted_at
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        template_code:
+          type: string
+        version_no:
+          type: integer
+          minimum: 1
+        body:
+          type: string
+          description: Nội dung đã làm sạch theo danh sách thẻ được phép (docs/09 mục 9.11; CẦN CHỐT T4.3-FORM-MARKUP).
+        placeholders:
+          type: array
+          items:
+            type: string
+          description: Biến thay thế dùng trong body, thuộc danh sách cố định trong mã (CẦN CHỐT T4.3-FORM-PLACEHOLDERS).
+        sample_data:
+          type: object
+          additionalProperties: true
+        status:
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
+        change_note:
+          type:
+          - string
+          - 'null'
+        drafted_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        drafted_at:
+          type: string
+          format: date-time
+        published_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        withdrawn_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        withdraw_reason:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+    DocumentTemplateCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 500
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+    DocumentTemplateDraftWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 200000
+        sample_data:
+          type: object
+          additionalProperties: true
+          description: Dữ liệu mẫu cho xem trước, tối đa 64 KiB khi tuần tự hoá.
+        change_note:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+    DocumentTemplatePreview:
+      type: object
+      required:
+      - rendered_body
+      - placeholders
+      properties:
+        rendered_body:
+          type: string
+          description: Nội dung sau khi thế biến bằng dữ liệu mẫu, đã làm sạch.
+        placeholders:
+          type: array
+          items:
+            type: string
+    DocumentTemplatePublishRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Phát hành là endpoint riêng và quyền riêng; không có cờ publish trên endpoint soạn (QT-TP1).
+      properties:
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Vắng hoặc null thì có hiệu lực ngay khi phát hành.
     DocumentType:
       type: object
       required:

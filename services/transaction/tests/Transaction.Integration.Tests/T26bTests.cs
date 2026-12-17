@@ -91,6 +91,8 @@ public sealed class T26bTests(ServiceFixture fixture)
         var call = Assert.Single(calls);
         Assert.True(call.HasOpenCase);
         Assert.Equal(Guid.Parse(submitted.Id), call.CaseId);
+        Assert.False(call.CaseEnded);
+        Assert.False(string.IsNullOrEmpty(call.CaseCode));
     }
 
     [Fact]
