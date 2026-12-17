@@ -105,7 +105,8 @@ public sealed record CaseDocumentInfo(
     string ReviewStatus,
     string? ReviewNote,
     DateTimeOffset UploadedAt,
-    int Version);
+    int Version,
+    DateTimeOffset? DestroyedAt = null);
 
 /// <summary>Loại giấy tờ (document.document_type).</summary>
 public sealed record DocumentTypeInfo(string Code, string Name, bool IsRequired);

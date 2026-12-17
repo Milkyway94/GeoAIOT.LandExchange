@@ -398,11 +398,26 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
         }
 
         var providerRef = await Db.ScalarAsync<string>(app, "SELECT provider_request_ref FROM document.signing_request WHERE id = @id", ("id", Guid.Parse(id)));
-        await Task.Delay(TimeSpan.FromSeconds(1.5), Ct);
 
-        Assert.True(await Worker.RunOnceAsync(Ct) >= 1);
+        // Chờ có điều kiện thay vì ngủ cố định: dưới tải WSL2 lượt quét có thể chạy khi yêu cầu chưa qua expires_at.
+        // Hạn chờ rộng 30 giây; chỉ dừng khi CSDL ghi expired, không nới điều kiện kiểm.
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        var swept = 0;
+        string? status = null;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            swept += await Worker.RunOnceAsync(Ct);
+            status = await Db.ScalarAsync<string>(app, "SELECT status FROM document.signing_request WHERE id = @id", ("id", Guid.Parse(id)));
+            if (status == "expired")
+            {
+                break;
+            }
 
-        Assert.Equal("expired", await Db.ScalarAsync<string>(app, "SELECT status FROM document.signing_request WHERE id = @id", ("id", Guid.Parse(id))));
+            await Task.Delay(TimeSpan.FromMilliseconds(50), Ct);
+        }
+
+        Assert.True(swept >= 1, "Lượt quét chưa kết thúc yêu cầu quá hạn trong thời hạn chờ.");
+        Assert.Equal("expired", status);
         Assert.Contains(providerRef, app.SignRequests.Cancelled);
         var read = await PollAsCitizenAsync(citizen, id);
         Assert.Equal(("expired", "expired_unconfirmed"), (read["status"]!.GetValue<string>(), read["status_reason"]!.GetValue<string>()));
