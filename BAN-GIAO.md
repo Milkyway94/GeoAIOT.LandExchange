@@ -9,8 +9,8 @@ Ngày bàn giao: 17/12/2026. Người bàn giao: phiên điều phối Claude Co
 
 | Nhánh | Trạng thái |
 |---|---|
-| `main` (`76e9b44`, đã đẩy) | **Mốc 0–4 xong.** Mốc 3 nghiệm thu ĐẠT (`reports/V3-lan-3.md`); Mốc 4 nghiệm thu **ĐẠT** ở V4 lần 2 (`reports/V4-lan-2.md`, commit `519e006`), đã hợp nhất `moc-4` vào `main` và đẩy `main`, `moc-4` lên GitHub |
-| `moc-4` (`6a69925`: báo cáo V4 lần 2; nhánh đã đẩy) | Đầy đủ Mốc 4 + nhánh sổ cái Besu (ĐẠT, `reports/VB.md`) |
+| `main` (`62022a9`, đã đẩy) | **Mốc 0–4 xong.** Mốc 3 nghiệm thu ĐẠT (`reports/V3-lan-3.md`); Mốc 4 nghiệm thu **ĐẠT** ở V4 lần 2 (`reports/V4-lan-2.md`, commit `519e006`), đã hợp nhất `moc-4` vào `main` và đẩy `main`, `moc-4` lên GitHub |
+| `moc-4` (`6d7b0be`, đã đẩy) | Đầy đủ Mốc 4 + nhánh sổ cái Besu (ĐẠT, `reports/VB.md`) |
 | `moc-2`, `moc-3`, `nhanh-besu` (local) | Đã hợp nhất, không cần đụng |
 
 **Mobile:** đã xong các task Mốc 4 (T4.6, T4.18, T4.28, T4.30, T4.32, T4.33). Theo quyết định người dùng
@@ -57,16 +57,27 @@ migration + 219 ERROR, ETL `PASS=41`, 5 script hợp đồng + buf + OpenAPI, c�
 bước chuyển nhượng/thừa kế, toàn bộ chức năng Mốc 4 qua API thật, 16 màn web Mốc 4 so artboard, luật cứng 1–12.
 Mobile bỏ qua trong V4 lần 2 theo quyết định tạm gác.
 
-Việc còn treo (không chặn Mốc 4; theo thứ tự gợi ý):
-1. Cập nhật `docs/13` bảng 13.14 (V4 lần 2 ĐẠT, các task T4.25–T4.33/T4.C4 đã hợp nhất) — việc của `contract-owner`.
-2. Các ghi nhận G của V4 lần 2 (`reports/V4-lan-2.md` mục 5): G-01 test `Background_sweep...` nhạy thời gian;
-   G-03 seed V001 còn `two_level_approval_vnd = 10000000000`; G-04 thiếu API gắn `document_type.retention_policy_code`
-   và `destroyed_at`/`download_url` ở `GET /cases/{id}` công dân với giấy đã tiêu huỷ; G-05 blockchain-service log
-   ERROR khi iLIS đồng bộ lại cùng thửa (`legal_data_change` lặp `record_id`); G-06–G-08 dữ liệu dev và lệch artboard.
-3. Treo từ trước: CI dựng/đẩy ảnh `gddd/db-migrate`; CR tầng dữ liệu staging/prod trong `infra/helm`; endpoint công
-   khai danh sách chi nhánh (CC-132); data-quality và kết xuất chi tiết còn 503 (CC-234, CC-180); các `[CẦN CHỐT]`
-   trong `docs/12` (234 mục, mới nhất CC-237).
-4. **Mobile: tạm gác, làm sau cùng** theo quyết định người dùng 17/12/2026 (đã xong T4.6, T4.18, T4.28, T4.30,
+Đã làm sau V4 lần 2 (đều hợp nhất `moc-4` và `main`, đã đẩy):
+- T4.C5: `docs/13` bảng 13.14 ghi V4 lần 2 Đạt; `docs/12` ghi nhận trạng thái.
+- T4.34: G-01 test document chập chờn (chờ có điều kiện); G-04 `GET /cases/{id}` trả `destroyed_at`, `download_url` null.
+- T4.35/T4.37: G-05 — blockchain đúng tài liệu; bên phát (land-parcel, transaction) dùng id quyết định làm `record_id`
+  (mỗi quyết định `Guid.CreateVersion7()`, docs/09 §9.6); T4.38 sửa `AuditRecorder` + `sync_error_resolution` dùng
+  `audit_id` = `resolution_audit_log_id`.
+- T4.36: workflow CI `db-migrate.yml` dựng/đẩy ảnh `gddd/db-migrate` (GHCR); `make workflows-check` vào `make check`;
+  dev seed thêm 2 dòng `admin_unit_mapping` giả lập (A-13).
+- T4.C6: bỏ ngưỡng 10 tỷ khỏi seed (`transaction` V015 → JSON null; kiểm thử ràng buộc kỳ vọng **220** ERROR);
+  thêm `PUT /api/v1/admin/document-types/{code}/retention-policy` (OpenAPI + docs; `QT-RT5a`, `QT-RT6b`);
+  docs/09 §9.6 ghi rõ `record_id` cho mọi `record_type`; cập nhật docs/02, 03, 04, 12, 13.
+- T4.39: document hiện thực `PUT /admin/document-types/{code}/retention-policy`; sửa `record_id` cờ giữ lại (đặt/gỡ).
+- T4.40: dev seed đặt `two_level_approval_vnd = 5000000000` (giả lập) kèm lịch sử; `make up-v2` + `make smoke-v2`
+  trên cụm `t440` đạt 110/0/0.
+
+Việc còn treo (không chặn Mốc 4):
+1. `docs/13` 13.14 cập nhật các task T4.34–T4.40/T4.C6 (contract-owner, nhỏ).
+2. Treo từ trước: CR tầng dữ liệu staging/prod trong `infra/helm`; endpoint công khai danh sách chi nhánh (CC-132);
+   data-quality và kết xuất chi tiết còn 503 (CC-234, CC-180); các `[CẦN CHỐT]` trong `docs/12` (mới nhất CC-237);
+   các lệch artboard nhỏ ở G-07.
+3. **Mobile: tạm gác, làm sau cùng** theo quyết định người dùng 17/12/2026 (đã xong T4.6, T4.18, T4.28, T4.30,
    T4.32, T4.33; V4 lần 2 chỉ kiểm install/gen:api/typecheck/lint, chưa chạy Jest/bundle/export/ảnh mobile).
 
 ## 4. Lệnh kiểm nhanh
