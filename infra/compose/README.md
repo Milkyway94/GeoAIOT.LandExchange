@@ -202,6 +202,10 @@ Dữ liệu dev cho Mốc 3 (T3.13, V3 L1, G-03, G-06, G-07, G-08; mọi giá tr
   (`Pricing__ZoneDeclarations`), có dòng giá ODT và CLN giả lập. Bốn cán bộ giả lập được giao đủ năm hình thức;
   `gia-lap-can-bo-gl-04` là lãnh đạo đơn vị phạm vi toàn thành phố, thấy dòng đối soát Kho bạc lệch không gắn hồ sơ
   (`CẦN CHỐT: T3.13-RECON-OWNER`).
+- Dev seed đặt ngưỡng duyệt hai cấp GIẢ LẬP `two_level_approval_vnd = 5.000.000.000` đồng khi khoá còn JSON null
+  (T4.40; giá trị lớn hơn giá hồ sơ smoke 1 tỷ để `smoke-v2` duyệt thường). Đây **không phải** ngưỡng chính thức:
+  ngưỡng thật là cấu hình của bản triển khai (`docs/04` QT-S10), không có trong mã hay lược đồ. Chạy lại seed không
+  đổi giá trị và không thêm dòng `system_setting_history`; bản triển khai đã đặt ngưỡng khác thì không bị ghi đè.
 - Bước 7: iLIS giả lập cấp Giấy chứng nhận mới bằng `POST http://localhost:${ILIS_MOCK_HOST_PORT}/mock/certificates`
   rồi báo `integration-gateway` qua webhook iLIS (xem `infra/mocks/ilis/README.md`).
 

@@ -345,4 +345,34 @@ VALUES
    NULL, 'city', true, true, NULL)
 ON CONFLICT (code) DO NOTHING;
 
+-- T4.40: đặt ngưỡng duyệt hai cấp GIẢ LẬP cho máy phát triển. Từ transaction V015 (T4.C6, NB-04) khoá
+-- two_level_approval_vnd khởi tạo JSON null (chưa đặt); còn null thì duyệt hồ sơ trả 503
+-- INTEGRATION_NOT_CONNECTED (two_level_approval_vnd, not_configured) và make smoke-v2 hỏng ở bước duyệt.
+-- Giá trị 5.000.000.000 đồng dưới đây là GIẢ LẬP của dev seed (lớn hơn giá hồ sơ smoke 1 tỷ để duyệt thường),
+-- KHÔNG phải ngưỡng chính thức; ngưỡng thật là cấu hình của bản triển khai (docs/04 QT-S10), không có trong
+-- mã nguồn hay lược đồ. Chỉ đặt khi giá trị đang là JSON null (chạy lại không đổi gì, và không ghi đè bản
+-- triển khai đã đặt ngưỡng khác). Dòng system_setting_history theo ràng buộc V012: change_kind 'applied'
+-- (mặc định), proposal_id rỗng, changed_by_label là nhãn dev seed giả lập, old_value JSON null, new_value
+-- giá trị mới, effective_from now(). Quy ước migration (V004, V010, V011, V015) ghi lịch sử trực tiếp mà không
+-- tăng version; version dừng ở 1 như QT-S10 mô tả cho tới khi cán bộ đặt ngưỡng qua PUT /admin/settings.
+WITH old AS (
+  SELECT key, value
+    FROM "transaction".system_setting
+   WHERE key = 'two_level_approval_vnd'
+     AND value = 'null'::jsonb
+), upd AS (
+  UPDATE "transaction".system_setting s
+     SET value = '5000000000'::jsonb
+    FROM old
+   WHERE s.key = old.key
+  RETURNING s.key
+)
+INSERT INTO "transaction".system_setting_history
+  (setting_key, old_value, new_value, change_note, changed_by_label, change_kind, effective_from)
+SELECT old.key, old.value, '5000000000'::jsonb,
+       'Dev seed (giả lập): đặt ngưỡng duyệt hai cấp GIẢ LẬP 5.000.000.000 đồng cho máy phát triển để make smoke-v2 duyệt hồ sơ giá 1 tỷ; KHÔNG phải ngưỡng chính thức, ngưỡng thật là cấu hình của bản triển khai (docs/04 QT-S10).',
+       'dev-seed (giả lập)', 'applied', now()
+  FROM old
+  JOIN upd ON upd.key = old.key;
+
 COMMIT;
