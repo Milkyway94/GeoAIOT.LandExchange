@@ -944,7 +944,7 @@ Thân phản hồi (200):
 | PUT | `/api/v1/cases/{id}/mortgage-detail` | citizen | Khai điều khoản thế chấp. Chỉ với `case_type = 'mortgage'`. |
 | PUT | `/api/v1/cases/{id}/lease-detail` | citizen | Khai điều khoản cho thuê. Chỉ với `case_type = 'lease'`. |
 | PUT | `/api/v1/cases/{id}/inheritance-detail` | citizen | Khai căn cứ thừa kế. Chỉ với `case_type = 'inheritance'`. |
-| POST | `/api/v1/cases/{id}/precheck` | citizen | Tiền kiểm 4 điều kiện Điều 55 và đối chiếu giá khai. |
+| POST | `/api/v1/cases/{id}/precheck` | citizen | Tiền kiểm 4 điều kiện Điều 55 và đối chiếu giá khai. Chỉ ở `draft`, `awaiting_supplement` (`QT-PC1`, đề xuất). |
 | POST | `/api/v1/cases/{id}/documents` | citizen | Tải giấy tờ kèm theo. |
 | DELETE | `/api/v1/cases/{id}/documents/{doc_id}` | citizen | Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp. |
 | GET | `/api/v1/cases/{id}/fee-estimate` | citizen | Phí và thuế tạm tính theo giá vừa khai. |
@@ -1159,6 +1159,11 @@ Phản hồi (200):
 ```
 
 Điều kiện 3 và 4 lấy từ `parcel_restriction` đang hiệu lực. Nguồn Toà án nhân dân chưa liên thông, nên khi không tìm được dữ liệu điều kiện 3 trả `result: "manual_check"` kèm `evidence_note` nói rõ phải cán bộ tra cứu thủ công, **không** trả `pass`.
+
+| Mã | Quy tắc |
+|---|---|
+| QT-PC1 | Đề xuất của tài liệu (task T4.C4, từ báo cáo V4 lần 1 lỗi L5). **Trạng thái được tiền kiểm**: chỉ `draft` và `awaiting_supplement`, là hai trạng thái công dân còn chỉnh hồ sơ ([nghiệp vụ](01-nghiep-vu.md) bước 1 và bổ sung hồ sơ). Trạng thái khác (đã gửi, đang xác thực, đã có kết luận chính thức, đã công bố…) trả `422 CASE_INVALID_TRANSITION`, không ghi dòng `verification_check` hay `supplementary_check` nào. Hiện thực T4.26 đang áp đúng tập này. `[CẦN CHỐT]` `CC-237`: `awaiting_supplement` có thuộc tập hay chỉ `draft` (mã trong mã nguồn `T4.26-PRECHECK-STATES`). |
+| QT-PC2 | Đề xuất của tài liệu (task T4.C4, L5), khớp [nghiệp vụ](01-nghiep-vu.md) bước 3 ("chạy lại kiểm 4 điều kiện Điều 55 chính thức"). **Kết quả có giá trị là kết luận chính thức**: với mỗi điều kiện (và mỗi kiểm bổ sung), dòng hiện hành (`superseded_at IS NULL`) có `is_preliminary = false` thắng dòng `is_preliminary = true`, **không xét thời điểm** `checked_at`; chỉ khi chưa có kết luận chính thức mới dùng bản tự kiểm. Quy tắc này áp cho mọi chỗ hiển thị (chi tiết hồ sơ của công dân và cán bộ, tóm tắt, trang công khai) **và** cho dữ liệu gửi tổ chức công chứng ([tích hợp](05-tich-hop.md), dòng "sàn → công chứng": kết quả kiểm 4 điều kiện Điều 55). Hiện thực: một hàm chọn duy nhất (`Article55Service.Effective`, `EffectiveSupplementary` ở `transaction-service`) cho mọi nơi; không nơi nào tự chọn theo `checked_at` mới nhất. |
 
 #### `PUT /api/v1/cases/{id}/mortgage-detail`
 

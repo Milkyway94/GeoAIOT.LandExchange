@@ -129,3 +129,6 @@ notification/migrations/V006__news_version_pin.sql
 # trong từng năm (từ báo cáo T4.16); news_article.is_pinned buộc bằng ghim của phiên bản đang phát hành (QT-NW13).
 transaction/migrations/V013__complaint_code_counter_seed.sql
 notification/migrations/V007__news_pin_follows_version.sql
+# T4.C4 (sau V4 lần 1; đề xuất của tài liệu): cột seq (identity) làm khoá thứ tự ghi cho case_state_history,
+# system_setting_history, case_assignment, complaint_response (docs/03 mục 2.8).
+transaction/migrations/V014__history_write_seq.sql

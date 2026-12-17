@@ -43,7 +43,7 @@ SERVICES = (
     "document-service",
     "integration-gateway",
 )
-MERGED_TITLE = "Sàn giao dịch đất đai thành phố Cần Thơ — API"
+MERGED_TITLE = "Sàn giao dịch đất đai — API"
 HEADER = """\
 # =============================================================================
 # BẢN GỘP, SINH TỰ ĐỘNG — KHÔNG SỬA TAY TỆP NÀY.

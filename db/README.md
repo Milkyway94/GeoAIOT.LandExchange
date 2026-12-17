@@ -817,3 +817,17 @@ Mọi thay đổi dưới đây là đề xuất của tài liệu, không phả
 Tương thích với mã đã hợp nhất: `notification-service` (T4.11 sau T4.C2) đã cập nhật phiên bản trước rồi mới cập nhật
 tin, tạo tin với `is_pinned = false`, thu hồi đặt `false`, nên không lỗi. `transaction-service` không phải sửa mã.
 `specs/kiem-thu-rang-buoc.sql` T73 kiểm phần mới.
+
+## Thay đổi ở T4.C4 (hợp đồng sau V4 lần 1)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V014__history_write_seq.sql` | Cột `seq bigint GENERATED ALWAYS AS IDENTITY` (`NOT NULL`, `UNIQUE`: `uq_csh_seq`, `uq_ssh_seq`, `uq_ca_seq`, `uq_cr_seq`) trên `case_state_history`, `system_setting_history`, `case_assignment`, `complaint_response`; chỉ mục `idx_csh_case_seq`, `idx_ssh_key_seq`, `idx_ca_case_role_seq`, `idx_cr_complaint_seq`. Dòng có sẵn đánh số theo mốc giờ cũ, `id` làm khoá phụ (tạm tắt trigger chỉ-INSERT, trigger `updated_at` và `FORCE ROW LEVEL SECURITY` trong giao dịch của migration, bật lại ngay). Quy tắc "mới nhất theo `seq`" ở `docs/03` mục 2.8. |
+
+Tương thích với mã đã hợp nhất: cột do CSDL cấp, `INSERT` không gửi `seq` vẫn chạy; `svc_transaction` không cần quyền
+trên chuỗi định danh (kiểm ở T74). Việc của `transaction-service`: thay mọi `OrderByDescending(OccurredAt | CreatedAt |
+AssignedAt | RespondedAt)` dùng để chọn dòng mới nhất bằng `seq`; khai `seq` là cột CSDL sinh trong ánh xạ ORM; khoá
+dòng cha (`transaction_case`, `system_setting`, `complaint`) trước khi ghi dòng lịch sử. `specs/kiem-thu-rang-buoc.sql`
+T74 kiểm phần mới.
