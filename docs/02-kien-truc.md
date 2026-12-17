@@ -776,7 +776,7 @@ Quy tắc nghiệp vụ gắn với luồng này:
 | QT-06 | SLA bước 3 là 3 ngày làm việc, tính theo lịch ngày làm việc trong `system_setting.working_calendar`. Thời gian ở trạng thái `awaiting_supplement` và `suspended` không tính vào SLA (`transaction_case.sla_paused_seconds`). |
 | QT-07 | Từ chối bắt buộc chọn `reject_reason.code` và hệ thống tự điền `reject_reason.legal_basis` vào quyết định. Công dân có 30 ngày khiếu nại kể từ `rejected_at`. |
 | QT-08 | Yêu cầu bổ sung đặt `supplement_request.due_at = now + 15 ngày`. Quá hạn không phản hồi thì job `case_supplement_expiry` chuyển hồ sơ sang `returned`. |
-| QT-09 | Giá trị hồ sơ vượt `two_level_approval_vnd` (mặc định 10 tỷ đồng) phải có thêm quyết định của `unit_leader`; ghi hai dòng `case_state_history` với `actor_officer_id` khác nhau. |
+| QT-09 | Giá trị hồ sơ vượt ngưỡng `two_level_approval_vnd` (cấu hình của bản triển khai trong `system_setting`; không có giá trị khởi tạo trong lược đồ — task T4.C6, NB-04; còn chưa đặt thì duyệt trả `503 INTEGRATION_NOT_CONNECTED`) phải có thêm quyết định của `unit_leader`; ghi hai dòng `case_state_history` với `actor_officer_id` khác nhau. |
 | QT-10 | Duyệt và từ chối bắt buộc có chữ ký số cá nhân. Không chấp nhận xác nhận bằng mật khẩu. |
 | QT-11 | Khi `parcel_restriction` mới được ghi nhận cho thửa đất, job `restriction_applied` tự chuyển mọi hồ sơ đang mở của thửa đó sang `suspended` và thông báo cán bộ phụ trách. Không chờ cán bộ phát hiện. |
 
