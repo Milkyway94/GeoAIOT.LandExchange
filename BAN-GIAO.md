@@ -15,10 +15,24 @@ Ngày bàn giao: 17/12/2026. Người bàn giao: phiên điều phối Claude Co
 | `m4/T4.33` (worktree `.claude/worktrees/agent-a85b9baf3f2b8ac1f`) | Chưa làm gì (= `f01273e`) |
 | `moc-2`, `moc-3` (đã đẩy), `nhanh-besu` (local) | Đã hợp nhất, không cần đụng |
 
-Cách làm đã dùng (nên giữ): mỗi task một nhánh `m4/<mã>` tách từ `moc-4`; điều phối viên kiểm lại
-build/test của phần đổi rồi `git merge --no-ff` vào `moc-4`; cuối mốc chạy nghiệm thu (verifier) theo
-`docs/11` mục 11.6; ĐẠT mới hợp nhất `moc-4` → `main` và đẩy. `contracts/`, `db/`, `specs/`, `docs/` chỉ
-sửa trong task "hợp đồng" riêng (T4.Cn), chạy đủ lệnh kiểm trong `CLAUDE.md` và nạp PostGIS thật.
+Cách làm: mỗi task một nhánh `m4/<mã>` tách từ `moc-4`, `git merge --no-ff` vào `moc-4`; cuối mốc chạy
+nghiệm thu theo `docs/11` mục 11.6; ĐẠT mới hợp nhất `moc-4` → `main` và đẩy. `contracts/`, `db/`, `specs/`,
+`docs/` chỉ sửa trong task "hợp đồng" riêng (T4.Cn).
+
+**Mức kiểm tra (gọn lại từ 17/12/2026):**
+- Người làm task tự chạy build + test của phần mình sửa **một lần**, báo kết quả. Không chạy lặp 2–10 lần, trừ
+  khi đang điều tra một test chập chờn cụ thể.
+- Khi hợp nhất: **không chạy lại toàn bộ bộ test** đã chạy ở task. Chỉ build lại phần bị đổi nếu lần merge có
+  xung đột hoặc đụng thư viện dùng chung (`libs/`, `contracts/`, `db/`); khi đó chạy test đơn vị của phần bị ảnh
+  hưởng.
+- Task hợp đồng: chạy năm script + `buf lint` + kiểm OpenAPI; chỉ nạp PostGIS thật và kiểm thử ràng buộc khi
+  có đổi `db/`. Điều phối viên không chạy lại các lệnh này sau khi hợp nhất.
+- Không chạy nghiệm thu thu hẹp giữa chừng ("lần 3 chỉ kiểm lỗi X"); sửa xong lỗi thì để nghiệm thu cuối mốc
+  kiểm luôn.
+- Lỗi do máy tải (Testcontainers không dựng được container, timeout khởi động) thì chạy lại một lần; không mở
+  task điều tra trừ khi lặp ở lần chạy sạch.
+- **Giữ nguyên, không bỏ:** 12 luật cứng trong `CLAUDE.md`; nghiệm thu cuối mốc (build + test toàn bộ, cụm thật,
+  luồng nghiệp vụ, màn hình); kiểm hợp đồng khi đổi `contracts/` hoặc `db/`; không có cờ tắt ghi mốc.
 
 ## 2. V4 lần 1 — lỗi chặn và tình trạng sửa
 
@@ -42,9 +56,10 @@ Ghi nhận khác đã xử lý: mẫu thông báo tự nạp khi dựng cụm (T
    - `Settings.TwoLevelApprovalVnd` không viết cứng 10 tỷ (lấy cấu hình `two_level_approval_vnd`);
    - bỏ `sangddcantho://ho-so/` và `Finance:TreasuryName` giả lập khỏi `appsettings.json` (chart bỏ biến rỗng nên
      giá trị trong ảnh lọt vào prod); thiếu `Finance:TreasuryName` thì cảnh báo khởi động + 503 như hiện tại.
-   - Nghiệm thu: `dotnet build` 0 warning, `dotnet format --verify-no-changes`, unit + integration cả bộ 2 lần.
+   - Nghiệm thu: `dotnet build` 0 warning, `dotnet format --verify-no-changes`, unit + integration một lần.
 2. **T4.33** (mobile): `npx jest --clearCache && npm test` lần đầu hỏng 5–14/79 (nghi Babel lần đầu vượt
-   `testTimeout` 5 s), chạy lại thì 79/79. Tìm nguyên nhân có bằng chứng, sửa để 3 lần liền đạt; không nới assert.
+   `testTimeout` 5 s), chạy lại thì 79/79. Sửa (vd. `testTimeout` hợp lý cho test màn hình) rồi chạy một lần sau
+   `--clearCache` để xác nhận; không nới assert. Việc nhỏ, có thể gộp vào V4 lần 2.
 3. **Chạy V4 lần 2** trên `moc-4` theo `docs/11` mục 11.6 và `docs/13` mục 13.10 (xem tiêu chí đầy đủ đã dùng ở
    `reports/V4.md`): build + test toàn bộ (6 .NET, 3 Go + libs + 10 mock, web, mobile, helm, ETL, db-migrate),
    hợp đồng sạch (kiểm thử ràng buộc kỳ vọng **219** ERROR), cụm `make up-v2` + `make smoke-v2` (110 mục, 0 lỗi
