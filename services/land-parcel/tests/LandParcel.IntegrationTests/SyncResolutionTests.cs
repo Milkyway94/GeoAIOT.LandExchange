@@ -118,12 +118,18 @@ public sealed class SyncResolutionTests(ServiceFixture fx)
             "SELECT full_name FROM land_parcel.parcel_owner WHERE parcel_id = @p AND valid_to IS NULL", ("p", Seed.ParcelResolveOwner)));
         Assert.Equal(1L, await fx.ScalarAsync<long>(
             "SELECT count(*) FROM land_parcel.parcel_owner WHERE parcel_id = @p AND valid_to IS NOT NULL", ("p", Seed.ParcelResolveOwner)));
-        AssertLegalDataChange(await AuditAsync("parcel.sync_resolution_apply_external", Seed.ParcelResolveOwner));
+        var applyAudit = await AuditAsync("parcel.sync_resolution_apply_external", Seed.ParcelResolveOwner);
+        AssertLegalDataChange(applyAudit);
 
         // QT-I4: mở khoá, sync_status về matched; parcel.unlocked mang người quyết định.
         Assert.Equal("tradable", await ColumnAsync("trade_status", Seed.ParcelResolveOwner));
         Assert.Equal("matched", await ColumnAsync("sync_status", Seed.ParcelResolveOwner));
-        AssertLegalDataChange(await AuditAsync("parcel.sync_resolution_unlock", Seed.ParcelResolveOwner));
+        var unlockAudit = await AuditAsync("parcel.sync_resolution_unlock", Seed.ParcelResolveOwner);
+        AssertLegalDataChange(unlockAudit);
+        // Hai quyết định trên cùng thửa (áp theo iLIS rồi mở khoá): mỗi quyết định một record_id (docs/09 mục 9.6).
+        Assert.NotEqual(
+            applyAudit["ledger_record"]!["record_id"]!.GetValue<string>(),
+            unlockAudit["ledger_record"]!["record_id"]!.GetValue<string>());
         Assert.Equal(1L, await CountAsync("parcel.unlocked", Seed.ParcelResolveOwner));
         Assert.Equal(1L, await CountAsync("parcel.trade_status_changed", Seed.ParcelResolveOwner));
         Assert.Equal(2L, await fx.ScalarAsync<long>(

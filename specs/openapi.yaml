@@ -10225,6 +10225,64 @@ paths:
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/document-types/{code}/retention-policy:
+    put:
+      tags:
+      - retention
+      summary: Gắn hoặc gỡ dòng danh mục thời hạn lưu trữ cho một loại giấy tờ
+      description: |
+        Task T4.C6 (xử lý G-04 của báo cáo V4 lần 2; đề xuất của tài liệu; docs/04 mục 3.22 QT-RT6b). Mã quyền
+        retention.policy.update. Thân DocumentTypeRetentionPolicyWrite thay toàn bộ ánh xạ
+        document_type.retention_policy_code: chuỗi mã một dòng retention_policy đang có, hoặc null để gỡ gắn.
+        Header If-Match bắt buộc là version của document_type (ETag/field version ở GET /admin/document-types),
+        lệch trả 409 CONFLICT_STALE_VERSION. Thành công tăng version của dòng document_type, ghi audit_log
+        (action_code document_type.retention_policy, category config_change, is_sensitive true, giá trị trước/sau
+        và người thực hiện), trả 200 kèm ETag mới. Mã danh mục không tồn tại: 400 VALIDATION_FAILED, details
+        [{"field":"retention_policy_code","issue":"unknown_policy"}]. Không có document_type: 404 NOT_FOUND.
+        Gắn, đổi hay gỡ không đổi hạn của mục đã lập (QT-RT5). Làm theo phía service: document-service.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        description: Mã loại giấy tờ (document.document_type.code).
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentTypeRetentionPolicyWrite'
+      responses:
+        '200':
+          description: Đã cập nhật ánh xạ thời hạn lưu trữ cho loại giấy tờ
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentType'
+          headers:
+            ETag:
+              description: version của document_type sau lời gọi, dạng "<version>".
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /admin/document-templates:
     get:
       tags:
@@ -21569,8 +21627,32 @@ components:
           type: integer
         is_active:
           type: boolean
+        retention_policy_code:
+          type:
+          - string
+          - 'null'
+          description: |
+            Dòng danh mục thời hạn lưu trữ áp cho loại giấy tờ (document.document_type.retention_policy_code, docs/03
+            mục 3.9; thêm ở task T4.C6, đề xuất của tài liệu). null khi chưa gắn; gắn hoặc gỡ qua
+            PUT /admin/document-types/{code}/retention-policy (QT-RT6b). Gắn/đổi/gỡ không đổi hạn của mục đã lập.
         version:
           type: integer
+    DocumentTypeRetentionPolicyWrite:
+      type: object
+      additionalProperties: false
+      description: |
+        Thân PUT /admin/document-types/{code}/retention-policy (task T4.C6, đề xuất của tài liệu; docs/04 mục 3.22
+        QT-RT6b). Bắt buộc có mặt trường để phân biệt gỡ gắn (null) với thiếu trường.
+      required:
+      - retention_policy_code
+      properties:
+        retention_policy_code:
+          type:
+          - string
+          - 'null'
+          pattern: ^[a-z][a-z0-9_]*$
+          maxLength: 64
+          description: Mã một dòng retention_policy đang có, hoặc null để gỡ gắn.
     SignerBinding:
       type: object
       description: |

@@ -351,7 +351,8 @@ public sealed partial class SyncResolutionCommands(
             ["version"] = p.Version,
         };
         Record(run, actionCode, actionLabel, AuditResult.Success, details,
-            new LedgerRecord(LedgerRecordType.LegalDataChange, p.Id, "land_parcel", RecordHash.Of(record)));
+            // record_id là id của bản ghi quyết định, không phải id thửa (docs/09 mục 9.6).
+            new LedgerRecord(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "land_parcel", RecordHash.Of(record)));
     }
 
     // Không đổi bản sao: ghi bản ghi cần rà (không ghi mốc vì không có dữ liệu pháp lý nào đổi).

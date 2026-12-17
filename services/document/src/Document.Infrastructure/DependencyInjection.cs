@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.SectionName));
         services.AddScoped<IRetentionStore, RetentionStore>();
         services.AddScoped<RetentionCommands>();
+        services.AddScoped<DocumentTypeCommands>();
         services.AddScoped<LegalHoldCommands>();
         services.AddSingleton<RetentionWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<RetentionWorker>());

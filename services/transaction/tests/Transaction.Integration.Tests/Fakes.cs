@@ -355,10 +355,15 @@ public sealed class FakeDocuments : IDocumentDirectory
 
     public ConcurrentDictionary<Guid, bool> WithDocuments { get; } = new();
 
+    /// <summary>Danh sách giấy tờ tuỳ biến theo hồ sơ (task T4.34: giấy tờ đã tiêu huỷ có destroyed_at).</summary>
+    public ConcurrentDictionary<Guid, IReadOnlyList<CaseDocumentInfo>> CaseDocuments { get; } = new();
+
     public Task<IReadOnlyList<CaseDocumentInfo>> ListCaseDocumentsAsync(Guid caseId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<CaseDocumentInfo>>(WithDocuments.ContainsKey(caseId)
-            ? [new CaseDocumentInfo(Guid.NewGuid(), RequiredType, "du-thao.pdf", 1, 1024, "application/pdf", "valid", "pending", null, DateTimeOffset.UtcNow, 1)]
-            : []);
+        Task.FromResult<IReadOnlyList<CaseDocumentInfo>>(CaseDocuments.TryGetValue(caseId, out var documents)
+            ? documents
+            : WithDocuments.ContainsKey(caseId)
+                ? [new CaseDocumentInfo(Guid.NewGuid(), RequiredType, "du-thao.pdf", 1, 1024, "application/pdf", "valid", "pending", null, DateTimeOffset.UtcNow, 1)]
+                : []);
 
     public Task<IReadOnlyList<DocumentTypeInfo>> ListDocumentTypesAsync(CaseType caseType, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DocumentTypeInfo>>([new DocumentTypeInfo(RequiredType, "Dự thảo hợp đồng (giả lập)", true)]);

@@ -38,6 +38,10 @@ public static partial class AuditRecorder
     /// Loại bản ghi ghi mốc ngay ngoài các loại bắt buộc ở MandatoryImmediateTypes, đọc từ system_setting anchor_immediate.
     /// Chỉ thêm được, không bớt được.
     /// </param>
+    /// <param name="auditId">
+    /// Mã bản ghi kiểm toán do bên gọi cấp trước, khi bản ghi ghi mốc phải dùng chính mã này làm record_id (ví dụ
+    /// <see cref="LedgerRecordType.SyncErrorResolution"/> theo docs/09 mục 9.6). Vắng thì sinh mới.
+    /// </param>
     /// <returns>Mã bản ghi kiểm toán (blockchain-service dùng làm audit_log.id).</returns>
     public static Guid Record(
         DbContext dbContext,
@@ -45,24 +49,37 @@ public static partial class AuditRecorder
         EventActor actor,
         string? requestId,
         DateTimeOffset occurredAt,
-        IReadOnlySet<LedgerRecordType>? additionalImmediateTypes = null)
+        IReadOnlySet<LedgerRecordType>? additionalImmediateTypes = null,
+        Guid? auditId = null)
     {
         ArgumentNullException.ThrowIfNull(dbContext);
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(actor);
+        if (auditId == Guid.Empty)
+        {
+            throw new ArgumentException("audit_id không được rỗng.", nameof(auditId));
+        }
+
         Validate(entry);
 
-        var auditId = Guid.CreateVersion7();
+        var resolvedAuditId = auditId ?? Guid.CreateVersion7();
+        if (entry.LedgerRecord is { RecordType: LedgerRecordType.SyncErrorResolution } record && record.RecordId != resolvedAuditId)
+        {
+            // docs/09 mục 9.6: record_id của sync_error_resolution là id dòng nhật ký kiểm toán quyết định
+            // (aggregate_id của sự kiện audit.entry_recorded), cũng là resolution_audit_log_id gửi integration-gateway.
+            throw new ArgumentException("record_id của sync_error_resolution phải bằng audit_id của bản ghi kiểm toán.", nameof(entry));
+        }
+
         var payload = BuildPayload(entry, ResolveAnchorMode(entry.LedgerRecord, additionalImmediateTypes));
         OutboxWriter.Enqueue(
             dbContext,
             EventCatalog.AuditEntryRecorded,
-            OutboxWriter.FormatAggregateId(auditId),
+            OutboxWriter.FormatAggregateId(resolvedAuditId),
             actor,
             requestId,
             occurredAt,
             payload);
-        return auditId;
+        return resolvedAuditId;
     }
 
     /// <summary>Cách ghi mốc: immediate với các loại bắt buộc ở MandatoryImmediateTypes và loại bổ sung, còn lại batch.</summary>

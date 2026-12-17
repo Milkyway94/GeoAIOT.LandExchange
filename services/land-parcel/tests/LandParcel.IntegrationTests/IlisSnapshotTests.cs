@@ -346,6 +346,39 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
     }
 
     [Fact]
+    public async Task Repeated_sync_of_same_parcel_writes_distinct_ledger_record_ids()
+    {
+        // G-05 (task T4.37): docs/09 mục 9.6 — mỗi quyết định một record_id; đồng bộ lại cùng thửa là quyết định khác,
+        // không dùng lại khoá (record_type, record_id) của bản ghi trước.
+        var first = Payload(Seed.IlisSnapshotResync, Seed.ParcelSnapshotResync, "Số 26A đường Giả Lập", Seed.NewOwnerHash);
+        first["parcel"]!["parcel_no"] = "26";
+        first["restrictions"] = new JsonArray();
+        first["certificates"] = new JsonArray();
+        first["land_users"] = new JsonArray();
+        first["source_updated_at"] = "2026-12-06T02:00:00Z";
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(Parse(Guid.CreateVersion7(), first)));
+
+        var second = first.DeepClone().AsObject();
+        second["source_updated_at"] = "2026-12-07T02:00:00Z";
+        second["fetched_at"] = "2026-12-07T03:00:00Z";
+        second["parcel"]!["area_m2"] = "130.50";
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(Parse(Guid.CreateVersion7(), second)));
+
+        var ids = await fx.ScalarAsync<string[]>(
+            """
+            SELECT array_agg(payload->'ledger_record'->>'record_id' ORDER BY occurred_at)
+              FROM land_parcel.outbox_event
+             WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'parcel.ilis_snapshot_apply'
+               AND payload->>'target_id' = @p AND payload->'ledger_record'->>'record_type' = 'legal_data_change'
+            """,
+            ("p", Seed.ParcelSnapshotResync.ToString("D")));
+        Assert.NotNull(ids);
+        Assert.Equal(2, ids.Length);
+        Assert.Equal(2, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(Seed.ParcelSnapshotResync.ToString("D"), ids);
+    }
+
+    [Fact]
     public async Task Snapshot_with_plus_seven_offsets_is_stored_as_utc()
     {
         // T3.16: iLIS gửi mốc thời gian độ lệch +07:00; Npgsql chỉ ghi timestamptz độ lệch 0. Trước đây sự kiện

@@ -401,7 +401,7 @@ public sealed class FinanceRecorder(ITransactionDb db, ActorContext actor)
     /// <summary>Ghi kiểm toán có hoặc không có bản ghi ghi mốc, cùng giao dịch với thao tác.</summary>
     public Guid Record(
         AuditCategory category, string actionCode, string actionLabel, string targetType, Guid targetId, string? targetLabel, string? adminUnitCode,
-        JsonObject details, LedgerRecord? ledger, CaseSettings settings, DateTimeOffset occurredAt)
+        JsonObject details, LedgerRecord? ledger, CaseSettings settings, DateTimeOffset occurredAt, Guid? auditId = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var entry = new AuditEntry
@@ -421,7 +421,7 @@ public sealed class FinanceRecorder(ITransactionDb db, ActorContext actor)
             Details = details,
             LedgerRecord = ledger,
         };
-        return AuditRecorder.Record(db.Context, entry, actor.ToEventActor(), actor.RequestId, occurredAt, settings.AnchorImmediate);
+        return AuditRecorder.Record(db.Context, entry, actor.ToEventActor(), actor.RequestId, occurredAt, settings.AnchorImmediate, auditId);
     }
 
     /// <summary>Bản ghi ghi mốc của một dòng nguồn: băm bản tuần tự hoá chuẩn.</summary>

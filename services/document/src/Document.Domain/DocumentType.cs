@@ -1,13 +1,19 @@
+using System.Text.RegularExpressions;
+using Gddd.Errors;
+
 namespace Gddd.Document.Domain;
 
 /// <summary>
 /// Loại giấy tờ (bảng document.document_type, docs/03 mục 3.9). Giấy tờ nhân thân không nằm trong
 /// danh mục vì lấy từ VNeID (CLAUDE.md ràng buộc 8, QT-C13). Danh mục chỉ đọc ở task này.
 /// </summary>
-public sealed class DocumentType
+public sealed partial class DocumentType
 {
     /// <summary>Mỗi MB là 1.048.576 byte.</summary>
     public const long BytesPerMegabyte = 1024L * 1024L;
+
+    /// <summary>Độ dài tối đa của mã dòng danh mục thời hạn (document_type.retention_policy_code, OpenAPI 64).</summary>
+    public const int MaxRetentionPolicyCodeLength = 64;
 
     /// <summary>Cho EF Core.</summary>
     private DocumentType()
@@ -102,4 +108,28 @@ public sealed class DocumentType
     /// Văn phòng Đăng ký đất đai (nghiệp vụ) cùng contract-owner.
     /// </summary>
     public bool AppliesTo(CaseType caseType) => AppliesToCaseTypes.Length == 0 || AppliesToCaseTypes.Contains(caseType);
+
+    /// <summary>
+    /// Gắn hoặc gỡ dòng danh mục thời hạn lưu trữ (docs/04 QT-RT6b): <paramref name="policyCode"/> null là gỡ.
+    /// <paramref name="expectedVersion"/> là If-Match; lệch trả CONFLICT_STALE_VERSION. Tăng version.
+    /// </summary>
+    public void SetRetentionPolicy(string? policyCode, int expectedVersion)
+    {
+        if (expectedVersion != Version)
+        {
+            throw new GdddException(ErrorCodes.ConflictStaleVersion);
+        }
+
+        if (policyCode is not null && (policyCode.Length > MaxRetentionPolicyCodeLength || !RetentionPolicyCodePattern().IsMatch(policyCode)))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details:
+                [new ErrorDetail("retention_policy_code", policyCode.Length > MaxRetentionPolicyCodeLength ? "max_length" : "invalid_value")]);
+        }
+
+        RetentionPolicyCode = policyCode;
+        Version++;
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9_]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex RetentionPolicyCodePattern();
 }

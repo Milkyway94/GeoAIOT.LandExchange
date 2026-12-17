@@ -205,7 +205,8 @@ public sealed class GrpcDocumentDirectory(Doc.DocumentService.DocumentServiceCli
         return [.. r.Documents.Select(d => new CaseDocumentInfo(
             Guid.Parse(d.Id), d.DocumentTypeCode, d.FileName, d.VersionNo, d.SizeBytes, d.MimeType,
             ProtoEnums.Text(d.SignatureStatus), ProtoEnums.Text(d.ReviewStatus), d.HasReviewNote ? d.ReviewNote : null,
-            ProtoEnums.Time(d.UploadedAt) ?? DateTimeOffset.MinValue, d.Version))];
+            ProtoEnums.Time(d.UploadedAt) ?? DateTimeOffset.MinValue, d.Version,
+            ProtoEnums.Time(d.DestroyedAt)))];
     }
 
     /// <inheritdoc />

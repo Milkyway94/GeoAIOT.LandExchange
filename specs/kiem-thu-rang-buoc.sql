@@ -162,7 +162,8 @@ UNION ALL
 SELECT 'system_setting lech kieu', key FROM "transaction".system_setting
  WHERE NOT (value_type = jsonb_typeof(value)
             OR (value_type IN ('integer', 'decimal') AND jsonb_typeof(value) = 'number')
-            OR (value_type IN ('string', 'enum') AND jsonb_typeof(value) = 'string'))
+            OR (value_type IN ('string', 'enum') AND jsonb_typeof(value) = 'string')
+            OR (key = 'two_level_approval_vnd' AND value = 'null'::jsonb))
 UNION ALL
 SELECT table_schema || '.' || table_name, column_name FROM information_schema.columns
  WHERE column_name ILIKE '%anchor%enabl%';
@@ -2092,4 +2093,16 @@ SELECT table_name, is_identity, identity_generation, is_nullable
   FROM information_schema.columns
  WHERE table_schema = 'transaction' AND column_name = 'seq'
  ORDER BY table_name;
+ROLLBACK;
+
+\echo ''
+\echo '### T75. (T4.C6) G-03/NB-04: two_level_approval_vnd không có giá trị khởi tạo (JSON null); JSON null chỉ được cho khoá này, khoá khác -> BI CHAN; đặt số cho khoá này -> THANH CONG (rollback)'
+SELECT key, value, jsonb_typeof(value) AS kieu_that
+  FROM "transaction".system_setting WHERE key = 'two_level_approval_vnd';
+BEGIN;
+SAVEPOINT t75a;
+UPDATE "transaction".system_setting SET value = 'null'::jsonb WHERE key = 'sla_step2_receive_days';
+ROLLBACK TO SAVEPOINT t75a;
+UPDATE "transaction".system_setting SET value = '123'::jsonb WHERE key = 'two_level_approval_vnd';
+SELECT key, value FROM "transaction".system_setting WHERE key = 'two_level_approval_vnd';
 ROLLBACK;
