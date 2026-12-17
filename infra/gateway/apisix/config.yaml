@@ -73,6 +73,7 @@ nginx_config:
     - GATEWAY_ADMIN_ALLOW_CIDR_2
     - GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_1
     - GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_2
+    - GATEWAY_EXTERNAL_SCHEME_HEADER
   http_server_configuration_snippet: |
     # Băm IP người gọi và đường dẫn gốc (trước proxy-rewrite), plugin gddd-edge gán ở pha rewrite.
     set $gddd_ip_hash "-";
@@ -80,6 +81,15 @@ nginx_config:
     # Mã tuyến đã khớp ("-" khi gateway trả 404 vì không tuyến nào khớp), plugin gddd-edge gán (T2.18).
     set $gddd_route_id "-";
   http:
+    # Proxy kết thúc TLS đứng trước gateway (nginx trên máy chủ, mục 1.9 docs/04). Mặc định giữ như APISIX:
+    # chỉ tin 127.0.0.1 với header X-Real-IP. Khi đặt sau nginx thì khai trong .env (<khoá compose>):
+    #   GATEWAY_TRUSTED_PROXY_CIDR=<địa chỉ nguồn nginx, gateway thấy ở kết nối đã công bố> (vd 172.28.0.1/32)
+    #   GATEWAY_REAL_IP_HEADER=X-Gddd-Client-IP  (nginx ghi đè bằng $remote_addr, client không giả được)
+    #   GATEWAY_EXTERNAL_SCHEME_HEADER=X-Forwarded-Proto  (nginx ghi đè bằng $scheme; plugin gddd-edge đọc)
+    real_ip_header: "${{GATEWAY_REAL_IP_HEADER:=X-Real-IP}}"
+    real_ip_from:
+      - "unix:"
+      - "${{GATEWAY_TRUSTED_PROXY_CIDR:=127.0.0.1}}"
     # Nhật ký truy cập theo docs/04 mục 1.9: thời điểm, đường dẫn (không chuỗi truy vấn), mã
     # trạng thái, thời gian xử lý, băm của IP, X-Request-Id. Không ghi $remote_addr.
     # route_id, upstream_addr (địa chỉ nội bộ của service đích, không phải của người gọi) thêm ở T2.18 để

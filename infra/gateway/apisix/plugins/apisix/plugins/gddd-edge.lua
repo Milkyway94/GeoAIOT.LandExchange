@@ -24,8 +24,9 @@
 --    (KC_HOSTNAME_BACKCHANNEL_DYNAMIC) dựng token_endpoint, jwks_uri theo các giá trị này. Host vốn được
 --    chuyển nguyên cho upstream (pass_host mặc định) nên không mở thêm đường giả mạo nào.
 --    Tuyến web (web_page_upstreams, T2.23): X-Forwarded-Host = Host nguyên dạng host:port, X-Forwarded-Proto = scheme
---    của kết nối tới gateway; giá trị client gửi luôn bị ghi đè (web dựng chuyển hướng, kiểm cùng nguồn theo hai
---    header này, web/src/lib/publicOrigin.ts).
+--    của kết nối tới gateway (hoặc scheme proxy ghi ở GATEWAY_EXTERNAL_SCHEME_HEADER khi gateway đứng sau proxy kết thúc
+--    TLS); giá trị client gửi luôn bị ghi đè (web dựng chuyển hướng, kiểm cùng nguồn theo hai header này,
+--    web/src/lib/publicOrigin.ts).
 -- 5. Mã tuyến đã khớp đặt vào biến nginx $gddd_route_id cho nhật ký truy cập (task T2.18); "-" khi không tuyến
 --    nào khớp. make gateway-route-test đọc biến này để phân biệt 404 của gateway với phản hồi của service.
 --
@@ -49,6 +50,33 @@ local plugin_name = "gddd-edge"
 
 -- Muối băm IP đọc một lần khi worker nạp module. Biến phải khai trong nginx_config.envs.
 local ip_hash_salt = os_getenv("GATEWAY_IP_HASH_SALT") or ""
+
+-- Gateway đứng sau proxy kết thúc TLS (nginx) thì scheme kết nối tới gateway là http. Biến
+-- GATEWAY_EXTERNAL_SCHEME_HEADER khai tên header mà proxy ghi đè bằng scheme trình duyệt gọi vào
+-- (proxy_set_header X-Forwarded-Proto $scheme), khi đó dùng giá trị http/https của header ấy.
+-- Rỗng (mặc định, máy phát triển) thì dùng scheme kết nối tới gateway như cũ.
+local external_scheme_var = nil
+local original_scheme_var = nil
+do
+    local header = os_getenv("GATEWAY_EXTERNAL_SCHEME_HEADER") or ""
+    if header ~= "" then
+        local normalized = header:lower():gsub("-", "_")
+        external_scheme_var = "http_" .. normalized
+        -- Lõi APISIX (init.lua handle_x_forwarded_headers) ghi giá trị client gửi của X-Forwarded-Proto gốc vào
+        -- ctx.var.original_x_forwarded_proto rồi ghi đè header theo scheme kết nối; đọc bản gốc để lấy scheme proxy ghi.
+        original_scheme_var = "original_" .. normalized
+    end
+end
+
+local function request_scheme(ctx)
+    if external_scheme_var then
+        local value = ctx.var[original_scheme_var] or ctx.var[external_scheme_var]
+        if value == "https" or value == "http" then
+            return value
+        end
+    end
+    return ngx.var.scheme
+end
 
 -- Mã lỗi theo docs/04 mục 1.5. Mã nào gateway không phân biệt được thì INTERNAL_ERROR (QT-ER3).
 local ERRORS = {
@@ -159,7 +187,7 @@ end
 -- chỉ đọc X-Forwarded-Host, X-Forwarded-Proto rồi Host để dựng chuyển hướng, kiểm cùng nguồn, cờ Secure; Keycloak thì
 -- đọc cổng từ X-Forwarded-Port nên giữ host không cổng như cũ. Mọi trường hợp đều GHI ĐÈ giá trị client gửi.
 local function set_forwarded_host(ctx, web_page)
-    local scheme = ngx.var.scheme
+    local scheme = request_scheme(ctx)
     local host, port = split_host_port(ngx.var.http_host)
     if not host then
         -- Host sai dạng: không chuyển tiếp X-Forwarded-Host, X-Forwarded-Port nào của client.
