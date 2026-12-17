@@ -325,4 +325,51 @@ public sealed class AuditRecorderTests
         Assert.Throws<ArgumentException>(() => new LedgerRecord(LedgerRecordType.CaseApproval, Guid.CreateVersion7(), "Bad-Table", new string('a', 64)));
         Assert.Throws<ArgumentException>(() => new LedgerRecord(LedgerRecordType.CaseApproval, Guid.Empty, "case_state_history", new string('a', 64)));
     }
+
+    [Fact]
+    public void Explicit_audit_id_becomes_aggregate_id_and_sync_error_resolution_record_id()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var auditId = Guid.CreateVersion7();
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.CaseDecision,
+            ActionCode = "treasury.reconcile_resolve",
+            ActionLabel = "Xử lý dòng đối soát Kho bạc lệch",
+            TargetType = "treasury_reconciliation",
+            TargetId = Guid.CreateVersion7(),
+            LedgerRecord = new LedgerRecord(LedgerRecordType.SyncErrorResolution, auditId, "treasury_reconciliation", new string('d', 64)),
+        };
+
+        var returned = AuditRecorder.Record(db, entry, EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-a", At, auditId: auditId);
+        var message = db.ChangeTracker.Entries<OutboxMessage>().Single().Entity;
+        var json = EventEnvelope.Serialize(message);
+        var result = EventSchemas.Evaluate("schemas/audit.entry_recorded.v1.schema.json", json);
+
+        Assert.Equal(auditId, returned);
+        Assert.Equal(auditId.ToString("D"), message.AggregateId);
+        Assert.True(result.IsValid, EventSchemas.Describe(result));
+        using var doc = JsonDocument.Parse(json);
+        var ledger = doc.RootElement.GetProperty("payload").GetProperty("ledger_record");
+        Assert.Equal("sync_error_resolution", ledger.GetProperty("record_type").GetString());
+        Assert.Equal(auditId.ToString("D"), ledger.GetProperty("record_id").GetString());
+    }
+
+    [Fact]
+    public void Sync_error_resolution_record_id_must_equal_audit_id()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.CaseDecision,
+            ActionCode = "treasury.reconcile_resolve",
+            ActionLabel = "Xử lý dòng đối soát Kho bạc lệch",
+            LedgerRecord = new LedgerRecord(LedgerRecordType.SyncErrorResolution, Guid.CreateVersion7(), "treasury_reconciliation", new string('e', 64)),
+        };
+
+        Assert.Throws<ArgumentException>(() => AuditRecorder.Record(db, entry, EventActor.System("kiem-thu"), null, At));
+        Assert.Throws<ArgumentException>(() => AuditRecorder.Record(db, entry, EventActor.System("kiem-thu"), null, At, auditId: Guid.CreateVersion7()));
+        Assert.Throws<ArgumentException>(() => AuditRecorder.Record(db, entry, EventActor.System("kiem-thu"), null, At, auditId: Guid.Empty));
+        Assert.Empty(db.ChangeTracker.Entries());
+    }
 }
