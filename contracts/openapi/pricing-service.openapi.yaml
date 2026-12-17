@@ -4,24 +4,33 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API pricing-service
+  title: Sàn giao dịch đất đai — API pricing-service
   version: 1.0.0
   description: |
     Đường dẫn công khai và quản trị do pricing-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
     Định tuyến: docs/04-api.md mục 1.9.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
 servers:
-- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng công dân, môi trường vận hành
-- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
-- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Môi trường kiểm thử nghiệp vụ
+- url: https://{citizen_host}/api/v1
+  description: Cổng công dân, môi trường vận hành. Tên miền theo bản triển khai (docs/10 mục 10.8)
+  variables:
+    citizen_host:
+      default: cong-dan.ban-trien-khai.invalid
+- url: https://{admin_host}/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan. Tên miền theo bản triển khai
+  variables:
+    admin_host:
+      default: quan-tri.ban-trien-khai.invalid
+- url: https://{staging_host}/api/v1
+  description: Môi trường kiểm thử nghiệp vụ. Tên miền theo bản triển khai
+  variables:
+    staging_host:
+      default: kiem-thu.ban-trien-khai.invalid
 security:
 - citizenToken: []
 tags:
@@ -561,7 +570,7 @@ components:
         period_name:
           type: string
           examples:
-          - Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026
+          - Bảng giá đất áp dụng từ 01/01/2026 (dữ liệu giả lập)
         valid_from:
           type: string
           format: date

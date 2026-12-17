@@ -2070,3 +2070,26 @@ UPDATE notification.news_article SET status = 'withdrawn', withdrawn_at = now(),
  WHERE id = '00000000-0000-0000-0000-0000000e7301';
 SELECT status, is_pinned FROM notification.news_article WHERE id = '00000000-0000-0000-0000-0000000e7301';
 ROLLBACK;
+
+\echo '### T74. (T4.C4) Thu tu ghi seq do CSDL cap: INSERT kem seq, UPDATE seq -> BI CHAN (2); svc_transaction ghi hai dong khong kem seq, seq tang -> THANH CONG; bon bang co seq identity ALWAYS, NOT NULL'
+BEGIN;
+SAVEPOINT t74a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label, seq)
+VALUES ('ledger_secondary_network', '"none"', 'Hệ thống', 1);
+ROLLBACK TO SAVEPOINT t74a;
+UPDATE "transaction".case_assignment SET seq = 1 WHERE false;
+ROLLBACK TO SAVEPOINT t74a;
+SET LOCAL ROLE svc_transaction;
+INSERT INTO "transaction".system_setting_history (id, setting_key, new_value, changed_by_label)
+VALUES ('00000000-0000-0000-0000-0000000e7401', 'ledger_secondary_network', '"none"', 'Dòng giả lập T74 thứ nhất');
+INSERT INTO "transaction".system_setting_history (id, setting_key, new_value, changed_by_label)
+VALUES ('00000000-0000-0000-0000-0000000e7402', 'ledger_secondary_network', '"none"', 'Dòng giả lập T74 thứ hai');
+SELECT (b.seq > a.seq) AS seq_tang_theo_thu_tu_ghi
+  FROM "transaction".system_setting_history a, "transaction".system_setting_history b
+ WHERE a.id = '00000000-0000-0000-0000-0000000e7401' AND b.id = '00000000-0000-0000-0000-0000000e7402';
+RESET ROLE;
+SELECT table_name, is_identity, identity_generation, is_nullable
+  FROM information_schema.columns
+ WHERE table_schema = 'transaction' AND column_name = 'seq'
+ ORDER BY table_name;
+ROLLBACK;

@@ -1,4 +1,4 @@
-// TreasuryService — Kho bạc Nhà nước TP Cần Thơ qua integration-gateway.
+// TreasuryService — Kho bạc Nhà nước của bản triển khai qua integration-gateway.
 // Server: integration-gateway. Bên gọi: transaction-service (ITreasuryStatementSource của
 // FinancePorts.cs, đối soát Kho bạc, lệnh giải ngân và hoàn trả cọc).
 //

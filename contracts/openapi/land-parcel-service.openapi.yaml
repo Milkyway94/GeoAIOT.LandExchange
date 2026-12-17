@@ -4,24 +4,33 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API land-parcel-service
+  title: Sàn giao dịch đất đai — API land-parcel-service
   version: 1.0.0
   description: |
     Đường dẫn công khai và quản trị do land-parcel-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
     Định tuyến: docs/04-api.md mục 1.9.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
 servers:
-- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng công dân, môi trường vận hành
-- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
-- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Môi trường kiểm thử nghiệp vụ
+- url: https://{citizen_host}/api/v1
+  description: Cổng công dân, môi trường vận hành. Tên miền theo bản triển khai (docs/10 mục 10.8)
+  variables:
+    citizen_host:
+      default: cong-dan.ban-trien-khai.invalid
+- url: https://{admin_host}/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan. Tên miền theo bản triển khai
+  variables:
+    admin_host:
+      default: quan-tri.ban-trien-khai.invalid
+- url: https://{staging_host}/api/v1
+  description: Môi trường kiểm thử nghiệp vụ. Tên miền theo bản triển khai
+  variables:
+    staging_host:
+      default: kiem-thu.ban-trien-khai.invalid
 security:
 - citizenToken: []
 tags:
@@ -678,13 +687,13 @@ paths:
     get:
       tags:
       - admin-units
-      summary: Danh mục 103 phường, xã đang hiệu lực
+      summary: Danh mục phường, xã đang hiệu lực
       description: |
         Danh mục phường, xã cho cổng quản trị (docs/04 mục 3.15, G-ADMIN-UNITS của báo cáo V2 lần 5).
         Cổng quản trị đi qua cụm gateway quản trị nên dùng đường này, không dùng /admin-units công
         khai (cụm quản trị không chuyển đường công khai, trả 404). Chỉ cấp ward, commune, đang hiệu lực
         (status active, valid_to null); không có cấp huyện. Có phân trang theo quy ước chung: page_size
-        tối đa 100 nên 103 đơn vị cần hai trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
+        tối đa 100 nên danh mục trên 100 đơn vị cần nhiều trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
         công khai (code, name, level, legacy_province_code) cộng trường quản trị; khai ở task T3.C0,
         đề xuất của tài liệu, khớp dữ liệu service đang trả (trước đó khai object không lược đồ).
       security:
@@ -1243,7 +1252,7 @@ paths:
         Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
         docs/07-man-hinh.md mục 2 cho bộ lọc tra cứu. Đường dẫn công khai, không thuộc
         nhóm /admin/** của cổng quản trị. Nguồn: bảng admin_unit, chỉ cấp ward, commune
-        (không có cấp huyện). Không phân trang: danh mục có 103 đơn vị đang hiệu lực.
+        (không có cấp huyện). Không phân trang: trả toàn bộ đơn vị cấp xã đang hiệu lực của bản triển khai.
         legacy_province_code cho phép nhóm phường xã theo địa bàn trước sắp xếp.
       security: []
       parameters:
@@ -1647,7 +1656,7 @@ components:
         label:
           type: string
           examples:
-          - Phường Tân An
+          - Phường Giả Lập Một (dữ liệu giả lập)
         admin_unit:
           oneOf:
           - $ref: common.yaml#/components/schemas/AdminUnitRef

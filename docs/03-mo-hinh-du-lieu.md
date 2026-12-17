@@ -233,6 +233,27 @@ Thêm ở task T1.C1. Nguồn chuẩn: `db/common/migrations/V002__roles.sql` v�
 - **Không ai có quyền `TEMP`** (task T2.C1, `QD-TEMP-01`: đề xuất của task T1.C8, người điều hành dự án đồng ý ngày 12/12/2026, không phải quyết định của chủ đầu tư). `db/common/migrations/V004__temp_privilege.sql` thu `TEMPORARY` của `PUBLIC` trên cơ sở dữ liệu hiện tại và không cấp lại cho tài khoản nào, vì không mã nguồn nào dùng bảng tạm. Tài khoản ứng dụng, kể cả sau `SET ROLE gddd_public_read`, không tạo được bảng tạm hay hàm `pg_temp` (phép thử T42). Việc này bớt một đường tạo hàm rò rỉ, không thay `security_barrier`.
 - **Tài khoản CDC.** Vai trò `gddd_cdc` (T1.C5): `REPLICATION`, `BYPASSRLS` vì câu đọc của lần chụp đầu chịu chính sách hàng, chỉ `SELECT` đúng các bảng trong publication `gddd_cdc_publication`, không quyền ghi. Danh sách bảng còn `CẦN CHỐT` (`CC-125`); chi tiết ở `../db/README.md`. `[CẦN CHỐT]` danh sách cột công khai, mã `T1.C1-PUBLIC-COLUMNS`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
+### 2.8 Thứ tự ghi của bảng lịch sử
+
+Đề xuất của tài liệu (task T4.C4, từ T4.23, T4.24; `../db/transaction/migrations/V014__history_write_seq.sql`). Mốc giờ treo tường (`occurred_at`, `created_at`, `assigned_at`, `responded_at`) không dùng được làm thứ tự ghi: đồng hồ máy chủ có thể bước lùi khi đồng bộ giờ, nên dòng ghi sau mang mốc sớm hơn dòng ghi trước. Bốn bảng có suy luận "dòng mới nhất" có thêm cột `seq bigint GENERATED ALWAYS AS IDENTITY` (`NOT NULL`, `UNIQUE`) do cơ sở dữ liệu cấp:
+
+| Bảng | "Mới nhất" dùng cho | Khoá nhóm | Chỉ mục |
+|---|---|---|---|
+| `case_state_history` | Trạng thái và thao tác gần nhất của hồ sơ, mốc quyết định | `case_id` | `idx_csh_case_seq (case_id, seq DESC)` |
+| `system_setting_history` | Giá trị gần nhất, đề nghị đang chờ của một khoá (`QT-S6`) | `setting_key` | `idx_ssh_key_seq (setting_key, seq DESC)` |
+| `case_assignment` | Phân công gần nhất của một vai trò trên hồ sơ | `case_id`, `role_code` | `idx_ca_case_role_seq (case_id, role_code, seq DESC)` |
+| `complaint_response` | Văn bản trả lời sau cùng của phản ánh, khiếu nại | `complaint_id` | `idx_cr_complaint_seq (complaint_id, seq DESC)` |
+
+Quy tắc:
+
+1. **"Mới nhất" của một khoá nhóm là dòng có `seq` lớn nhất.** Không sắp xếp theo mốc giờ để suy ra dòng mới nhất, kể cả khi cộng `id` làm khoá phụ. Mốc giờ chỉ để hiển thị và lọc theo khoảng thời gian.
+2. `seq` cấp lúc `INSERT`, không lúc `COMMIT`. Để thứ tự `seq` trong một khoá nhóm trùng thứ tự commit, service phải tuần tự hoá việc ghi theo dòng cha trước khi `INSERT`: `SELECT ... FOR UPDATE` trên `transaction_case` (đã có, mục 2.5), trên `system_setting` theo `key`, trên `complaint` theo `id`. Giữa các khoá nhóm khác nhau `seq` không phản ánh thứ tự commit; không dùng `seq` làm con trỏ đọc tăng dần toàn bảng (đọc gia tăng toàn bảng dùng outbox, `ADR-003`).
+3. Ứng dụng **không gửi** giá trị `seq` (`GENERATED ALWAYS`; `INSERT` kèm `seq` bị từ chối). Ánh xạ ORM khai cột do cơ sở dữ liệu sinh.
+4. Dòng có trước V014 được đánh `seq` theo thứ tự mốc giờ cũ, `id` làm khoá phụ.
+5. Mốc giờ vẫn giữ quy ước của T4.23, T4.24 (mốc dòng mới không trước mốc dòng mới nhất cùng khoá) để giao diện không hiện thời gian đi lùi; đó là việc hiển thị, không phải khoá thứ tự.
+
+Khoá cấp dữ liệu khác có suy luận "mới nhất" chưa đổi trong task này: `land_parcel.parcel_open_case` (`held_at`, mục 4) và `case_document` (đã có `version_no`).
+
 ---
 
 ## 3. Nhóm danh mục
@@ -1285,8 +1306,9 @@ Bảng này là bản ghi gốc của mọi quyết định trên hồ sơ. Khô
 | `is_internal_note` | `boolean` | có | `false` | sàn | `true` là ghi chú nội bộ, không hiển thị cho công dân. |
 | `visible_to_citizen` | `boolean` | có | `true` | sàn | |
 | `client_ip` | `inet` | không | — | sàn | |
-| `occurred_at` | `timestamptz` | có | `now()` | sàn | |
+| `occurred_at` | `timestamptz` | có | `now()` | sàn | Thời điểm hiển thị. Không dùng để suy ra dòng mới nhất (mục 2.8). |
 | `created_at` | `timestamptz` | có | `now()` | sàn | |
+| `seq` | `bigint` identity, `UNIQUE` | có | CSDL cấp | sàn | Thứ tự ghi (task T4.C4, đề xuất; mục 2.8). Dòng mới nhất của hồ sơ là `seq` lớn nhất. |
 
 Ràng buộc: `CHECK (action_code <> 'reject' OR reject_reason_code IS NOT NULL)`, `CHECK (action_code NOT IN ('approve','reject') OR signature_id IS NOT NULL)`, `CHECK (actor_kind <> 'officer' OR actor_officer_id IS NOT NULL)`. Thêm ở task T2.C3 (`../db/transaction/migrations/V005__reject_template_checks.sql`, đề xuất của tài liệu): `chk_csh_action_code` thay `chk_csh_action` (thêm giá trị `note`); `chk_csh_reject_no_free_text CHECK (action_code <> 'reject' OR reason_text IS NULL)`; `chk_csh_note` buộc dòng `note` có `from_state = to_state`, `reason_text` không rỗng, và ghi chú nội bộ (`is_internal_note = true`) không được `visible_to_citizen = true`. Thêm ở task T2.C12 (`../db/transaction/migrations/V007__reject_reason_not_return.sql`, báo cáo V2 lần 3 lỗi L10; đề xuất của tài liệu thực thi luật phân biệt `rejected`/`returned`): `chk_csh_reject_to_rejected` (`action_code = 'reject'` chỉ tới `rejected`), `chk_csh_return_to_returned` (`return` chỉ tới `returned`), `chk_csh_returned_not_reject` (dòng chuyển vào `returned` chỉ có `action_code = 'return'` và không có `reject_reason_code`), ba ràng buộc `NOT VALID` nên lịch sử đã ghi không bị kiểm lại; trigger `trg_csh_reject_reason_active` chặn dòng `reject` mới có mẫu lý do không còn `is_active` (mục 3.10).
 
@@ -1306,6 +1328,7 @@ Không có `UPDATE` và `DELETE` trên bảng này: cấp quyền ở mức cơ 
 | `released_at` | `timestamptz` | không | — | sàn | Thời điểm thôi phụ trách. Rỗng nghĩa là đang phụ trách. |
 | `note` | `text` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
+| `seq` | `bigint` identity, `UNIQUE` | có | CSDL cấp | sàn | Thứ tự ghi (task T4.C4, đề xuất; mục 2.8). Phân công mới nhất của `(case_id, role_code)` là `seq` lớn nhất, không phải `assigned_at` lớn nhất. |
 
 Ràng buộc: chỉ mục duy nhất một phần `UNIQUE (case_id, role_code) WHERE released_at IS NULL` — một hồ sơ chỉ có một cán bộ đang phụ trách cho mỗi vai trò.
 
@@ -1838,6 +1861,7 @@ Ràng buộc: `CHECK (status = 'draft' OR declaration_confirmed = true)`, `CHECK
 | `responded_at` | `timestamptz` | có | `now()` | sàn | |
 | `is_final` | `boolean` | có | `true` | sàn | `false` khi còn chờ trả lời tiếp. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
+| `seq` | `bigint` identity, `UNIQUE` | có | CSDL cấp | sàn | Thứ tự ghi (task T4.C4, đề xuất; mục 2.8). Văn bản trả lời sau cùng là `seq` lớn nhất. |
 
 Ràng buộc: `CHECK (length(btrim(legal_basis)) > 0)`.
 
@@ -2241,8 +2265,9 @@ Mọi thay đổi cấu hình đều ghi vào nhật ký kiểm toán kèm ngư�
 | `proposal_id` | `uuid` FK → `system_setting_history.id` | không | — | sàn | Đề nghị mà dòng `approved`, `rejected` quyết định; bắt buộc với hai loại đó, rỗng với hai loại còn lại (`chk_ssh_proposal_link`). Mỗi đề nghị nhiều nhất một quyết định (`uq_ssh_decision`). |
 | `rejected_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo từ chối; chỉ có ở `rejected` (`chk_ssh_rejected`, `chk_ssh_rejected_by_only_rejected`). |
 | `decision_note` | `text` | không | — | sàn | Ghi chú phê duyệt hoặc lý do từ chối; bắt buộc, không rỗng với `rejected`. |
+| `seq` | `bigint` identity, `UNIQUE` | có | CSDL cấp | sàn | Thứ tự ghi (task T4.C4, đề xuất; mục 2.8). "Mới nhất", "ghi sau" trong quy tắc đề nghị đang chờ xét theo `seq`, không theo `created_at`. |
 
-Chỉ `INSERT`, không `UPDATE`, không `DELETE`. Từ task T4.C2 (đề xuất của tài liệu, [API](04-api.md) `QT-S6`–`QT-S9`): đề nghị đang chờ của một khoá là dòng `proposed` mới nhất của khoá chưa có dòng quyết định trỏ tới và không có dòng `applied`, `approved` nào ghi sau nó; đề nghị mới thay đề nghị cũ. Trigger `trg_ssh_decision_ins` buộc dòng quyết định trỏ tới một dòng `proposed` cùng khoá và người quyết định khác người đề nghị ([phân quyền](06-phan-quyen.md) mục 2.5). Dòng `applied`, `approved`, `rejected` được ghi mốc loại `setting_change` theo lô (mục 11, `CC-233`); dòng `proposed` không ghi mốc vì chưa là quyết định.
+Chỉ `INSERT`, không `UPDATE`, không `DELETE`. Từ task T4.C2 (đề xuất của tài liệu, [API](04-api.md) `QT-S6`–`QT-S9`): đề nghị đang chờ của một khoá là dòng `proposed` mới nhất của khoá chưa có dòng quyết định trỏ tới và không có dòng `applied`, `approved` nào ghi sau nó (từ task T4.C4: "mới nhất", "ghi sau" theo `seq`, mục 2.8); đề nghị mới thay đề nghị cũ. Trigger `trg_ssh_decision_ins` buộc dòng quyết định trỏ tới một dòng `proposed` cùng khoá và người quyết định khác người đề nghị ([phân quyền](06-phan-quyen.md) mục 2.5). Dòng `applied`, `approved`, `rejected` được ghi mốc loại `setting_change` theo lô (mục 11, `CC-233`); dòng `proposed` không ghi mốc vì chưa là quyết định.
 
 ### 10.8 `notification` — Thông báo
 

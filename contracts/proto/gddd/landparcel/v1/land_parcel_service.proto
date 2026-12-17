@@ -373,7 +373,7 @@ message AdminUnit {
   optional string previous_code = 9;
   // admin_unit.legal_basis.
   optional string legal_basis = 10;
-  // admin_unit.legacy_province_code: mã tỉnh cũ (Cần Thơ, Hậu Giang, Sóc Trăng) trước hợp nhất.
+  // admin_unit.legacy_province_code: mã địa bàn cấp tỉnh trước sắp xếp đơn vị hành chính 01/7/2025.
   optional string legacy_province_code = 11;
 }
 

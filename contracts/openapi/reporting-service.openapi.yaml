@@ -4,24 +4,33 @@
 
 openapi: 3.1.0
 info:
-  title: Sàn giao dịch đất đai thành phố Cần Thơ — API reporting-service
+  title: Sàn giao dịch đất đai — API reporting-service
   version: 1.0.0
   description: |
     Đường dẫn công khai và quản trị do reporting-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
     Định tuyến: docs/04-api.md mục 1.9.
   contact:
-    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+    name: Sở Nông nghiệp và Môi trường — cơ quan chủ quản của bản triển khai
   license:
     name: Dùng nội bộ cơ quan nhà nước
     identifier: LicenseRef-GovInternal
 servers:
-- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng công dân, môi trường vận hành
-- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
-- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
-  description: Môi trường kiểm thử nghiệp vụ
+- url: https://{citizen_host}/api/v1
+  description: Cổng công dân, môi trường vận hành. Tên miền theo bản triển khai (docs/10 mục 10.8)
+  variables:
+    citizen_host:
+      default: cong-dan.ban-trien-khai.invalid
+- url: https://{admin_host}/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan. Tên miền theo bản triển khai
+  variables:
+    admin_host:
+      default: quan-tri.ban-trien-khai.invalid
+- url: https://{staging_host}/api/v1
+  description: Môi trường kiểm thử nghiệp vụ. Tên miền theo bản triển khai
+  variables:
+    staging_host:
+      default: kiem-thu.ban-trien-khai.invalid
 security:
 - citizenToken: []
 tags:
@@ -850,7 +859,7 @@ paths:
     get:
       tags:
       - reports
-      summary: Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp
+      summary: Thống kê theo phường, xã; theo khu vực đăng ký (chi nhánh); theo địa bàn trước sắp xếp
       description: |
         Ba cách nhóm theo địa bàn là tham số group_by của endpoint này, không phải
         ba endpoint. legacy_province_code lọc về một địa bàn trước sắp xếp. Dùng ở
@@ -1545,7 +1554,7 @@ components:
                 legacy_province_name:
                   type: string
                   examples:
-                  - Cần Thơ (cũ)
+                  - Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
                 ward_count:
                   type: integer
                   minimum: 0
@@ -1601,7 +1610,7 @@ components:
           - string
           - 'null'
           examples:
-          - Sóc Trăng (cũ)
+          - Tỉnh Giả Lập B (cũ, dữ liệu giả lập)
         ward_count:
           type:
           - integer
