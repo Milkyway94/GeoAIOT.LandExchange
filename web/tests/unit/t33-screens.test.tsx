@@ -39,7 +39,7 @@ describe("C-11 Nộp nghĩa vụ tài chính", () => {
     renderWithClient(<PaymentPage code="GL-HS-0001" />);
     const table = await screen.findByRole("table", { name: "Các khoản phải nộp" });
     await waitFor(() => expect(within(table).getAllByText("Bạn").length).toBe(3));
-    expect(within(table).getByText("Trần Thị B (giả lập)")).toBeInTheDocument();
+    expect(within(table).getByText("Trần Thị Hương")).toBeInTheDocument();
     expect(within(table).getAllByRole("checkbox")).toHaveLength(2);
     expect(screen.getByText("56.350.000 đ")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Chuyển khoản theo mã hồ sơ/));

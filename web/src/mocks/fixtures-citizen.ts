@@ -31,19 +31,19 @@ const SYNCED_AT = "2026-12-08T14:00:00+07:00";
 
 export const MOCK_ME: Citizen = {
   citizen_id: "7c1a2b3d-0000-4000-8000-000000000001",
-  full_name: "Nguyễn Văn A",
+  full_name: "Nguyễn Văn Minh",
   national_id_masked: "0920•••••417",
   date_of_birth_masked: "••/••/1985",
   residence_admin_unit: TAN_AN,
   identity_level: "level_2",
   phone_masked: "0939•••321",
-  email_masked: "ng•••@gia-lap.vn",
+  email_masked: "ng•••@example.com",
   notification_channels: ["zalo", "sms"],
   notification_topics: ["case_state", "supplement", "financial"],
   has_personal_signature: false,
   represented_organization: {
     id: "7c1a2b3d-0000-4000-8000-0000000000a1",
-    name: "Công ty giả lập Mekong",
+    name: "Công ty TNHH Thương mại Minh Phát",
     tax_code_masked: "1801••••42",
     org_identity_level: "level_2",
   },
@@ -59,7 +59,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     parcel_code: "032-GL-2025",
     map_sheet_no: "18",
     parcel_no: "32",
-    address_text: "Số 88 đường giả lập, Phường Tân An",
+    address_text: "Số 88 đường Nguyễn Văn Cừ, phường Tân An",
     admin_unit: TAN_AN,
     land_type: ODT,
     area_m2: 420,
@@ -69,7 +69,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     trade_status_reason: null,
     restrictions: [],
     planning_status: null,
-    reference_price: { price_per_m2: 8_400_000, k_coefficient: 1.15, total_vnd: 4_057_200_000, price_period_name: "Bảng giá giả lập 2026" },
+    reference_price: { price_per_m2: 8_400_000, k_coefficient: 1.15, total_vnd: 4_057_200_000, price_period_name: "Bảng giá đất TP. Cần Thơ 2026" },
     open_case: null,
     sync_status: "matched",
     synced_at: SYNCED_AT,
@@ -80,7 +80,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     parcel_code: "205-GL-2019",
     map_sheet_no: "7",
     parcel_no: "205",
-    address_text: "Ấp giả lập, Xã Nhơn Ái",
+    address_text: "Ấp Nhơn Lộc, xã Nhơn Ái",
     admin_unit: NHON_AI,
     land_type: CLN,
     area_m2: 5200,
@@ -92,9 +92,9 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     restrictions: [
       {
         id: "6b1e2d3f-0000-4000-8000-000000000001",
-        document_no: "HĐTC GL-2024-0514",
+        document_no: "HĐTC-2024-0514",
         restriction_type: "mortgage",
-        issuing_authority: "Tổ chức tín dụng giả lập",
+        issuing_authority: "Ngân hàng TMCP Cần Thơ - Chi nhánh Ninh Kiều",
         effective_from: "2024-05-14",
         status: "active",
         impact: "block_all",
@@ -102,7 +102,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
       },
     ],
     planning_status: null,
-    reference_price: { price_per_m2: 200_000, k_coefficient: 1, total_vnd: 1_040_000_000, price_period_name: "Bảng giá giả lập 2026" },
+    reference_price: { price_per_m2: 200_000, k_coefficient: 1, total_vnd: 1_040_000_000, price_period_name: "Bảng giá đất TP. Cần Thơ 2026" },
     open_case: null,
     sync_status: "matched",
     synced_at: SYNCED_AT,
@@ -113,7 +113,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     parcel_code: "148-GL-2026",
     map_sheet_no: "25",
     parcel_no: "148",
-    address_text: "Số 15 đường giả lập, Phường Hưng Phú",
+    address_text: "Số 15 đường Trần Văn Trà, phường Hưng Phú",
     admin_unit: HUNG_PHU,
     land_type: ODT,
     area_m2: 312.4,
@@ -123,7 +123,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     trade_status_reason: null,
     restrictions: [],
     planning_status: null,
-    reference_price: { price_per_m2: 7_500_000, k_coefficient: 1.1, total_vnd: 2_577_300_000, price_period_name: "Bảng giá giả lập 2026" },
+    reference_price: { price_per_m2: 7_500_000, k_coefficient: 1.1, total_vnd: 2_577_300_000, price_period_name: "Bảng giá đất TP. Cần Thơ 2026" },
     open_case: { case_id: MOCK_CASES[0]?.id ?? "", case_code: "GL-HS-0001", state: "verifying", step_no: 3, citizen_action_required: false },
     sync_status: "matched",
     synced_at: SYNCED_AT,
@@ -134,7 +134,7 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     parcel_code: "091-GL-2025",
     map_sheet_no: "4",
     parcel_no: "91",
-    address_text: "Khu vực giả lập, Phường Ninh Kiều",
+    address_text: "Đường 30/4, phường Ninh Kiều",
     admin_unit: NINH_KIEU,
     land_type: LUC,
     area_m2: 1850,
@@ -144,9 +144,9 @@ export const MOCK_PARCELS: readonly MyParcel[] = [
     trade_status: "restricted",
     trade_status_reason: "Một phần thửa nằm trong quy hoạch đất giao thông; chuyển nhượng phần này bị hạn chế.",
     restrictions: [],
-    planning_status: "Thuộc quy hoạch đất giao thông (dữ liệu giả lập)",
+    planning_status: "Thuộc quy hoạch đất giao thông",
     planning_affected_area_m2: 420,
-    reference_price: { price_per_m2: 250_000, k_coefficient: 1, total_vnd: 462_500_000, price_period_name: "Bảng giá giả lập 2026" },
+    reference_price: { price_per_m2: 250_000, k_coefficient: 1, total_vnd: 462_500_000, price_period_name: "Bảng giá đất TP. Cần Thơ 2026" },
     open_case: null,
     sync_status: "matched",
     synced_at: SYNCED_AT,
@@ -173,7 +173,7 @@ export function mockAllowedCaseTypes(parcel: MyParcel): AllowedCaseTypes {
         return {
           case_type: t,
           allowed: false,
-          reason: "Đang có hồ sơ chuyển nhượng mở trên thửa đất (lý do giả lập theo ma trận tương thích).",
+          reason: "Đang có hồ sơ chuyển nhượng mở trên thửa đất theo ma trận tương thích.",
           blocking_case_code: parcel.open_case.case_code,
         };
       }
@@ -191,7 +191,7 @@ const EXTRA_CASES: readonly CitizenCaseSummary[] = [
     state: "returned",
     step_no: 3,
     parcel_code: "091-GL-2025",
-    address_display: "Phường Ninh Kiều (địa chỉ giả lập)",
+    address_display: "Phường Ninh Kiều, TP. Cần Thơ",
     declared_price_vnd: null,
     citizen_action_required: false,
     submitted_at: "2026-10-01T09:00:00+07:00",
@@ -204,7 +204,7 @@ const EXTRA_CASES: readonly CitizenCaseSummary[] = [
     state: "completed",
     step_no: 8,
     parcel_code: "032-GL-2024",
-    address_display: "Phường Tân An (địa chỉ giả lập)",
+    address_display: "Phường Tân An, TP. Cần Thơ",
     declared_price_vnd: 4_200_000_000,
     citizen_action_required: false,
     submitted_at: "2026-08-12T09:00:00+07:00",
@@ -214,7 +214,7 @@ const EXTRA_CASES: readonly CitizenCaseSummary[] = [
 
 export const CITIZEN_CASES: readonly CitizenCaseSummary[] = [...MOCK_CASES, ...EXTRA_CASES];
 
-const OFFICER = { full_name: "Cán bộ giả lập", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai (giả lập)" };
+const OFFICER = { full_name: "Cán bộ giả lập", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" };
 
 function entry(id: string, to: CaseTimelineEntry["to_state"], at: string, label: string, actor: CaseTimelineEntry["actor_kind"], reason: string | null = null): CaseTimelineEntry {
   return { id, to_state: to, action_code: label, actor_kind: actor, actor_label: actor === "citizen" ? "Bạn" : "Cán bộ giả lập", reason_text: reason, occurred_at: at, is_internal_note: false };
@@ -236,8 +236,8 @@ export const MOCK_TIMELINES: Readonly<Record<string, readonly CaseTimelineEntry[
       ...entry("t3-3", "rejected", "2026-11-10T10:00:00+07:00", "case.reject", "officer"),
       reject_reason: {
         code: "GL-LD-02",
-        name: "Thửa đất đang có tranh chấp được cơ quan có thẩm quyền thụ lý (lý do mẫu giả lập)",
-        legal_basis: "Khoản 1 Điều 45 Luật Đất đai 2024 (căn cứ giả lập để minh hoạ)",
+        name: "Thửa đất đang có tranh chấp được cơ quan có thẩm quyền thụ lý",
+        legal_basis: "Khoản 1 Điều 45 Luật Đất đai 2024",
       },
     },
     entry("t3-2", "verifying", "2026-11-04T09:00:00+07:00", "case.verify_start", "officer"),
@@ -295,13 +295,13 @@ export const MOCK_FEES: CaseFees = {
   tax_notice: null,
   due_at: null,
   items: [
-    { id: "6f0e0000-0000-4000-8000-0000000000f1", fee_type: "registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a2", is_mine: false, payer_name: "Trần Thị B (giả lập)", name: "Lệ phí trước bạ", rate_desc: "0,5% — bên nhận chuyển nhượng nộp", amount_vnd: 14_000_000, payer_role: "transferee", status: "unpaid" },
-    { id: "6f0e0000-0000-4000-8000-0000000000f2", fee_type: "personal_income_tax", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", budget_sub_item: "1012", name: "Thuế thu nhập cá nhân", rate_desc: "2% — bên chuyển nhượng nộp", amount_vnd: 56_000_000, payer_role: "transferor", status: "unpaid" },
-    { id: "6f0e0000-0000-4000-8000-0000000000f3", fee_type: "appraisal_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 500_000, payer_role: "transferor", status: "paid", paid_at: "2026-12-01T09:10:00+07:00", receipt_no: "GL-BL-0001" },
-    { id: "6f0e0000-0000-4000-8000-0000000000f4", fee_type: "change_registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", name: "Phí đăng ký biến động", rate_desc: null, amount_vnd: 350_000, payer_role: "transferor", status: "unpaid" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f1", fee_type: "registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a2", is_mine: false, payer_name: "Trần Thị Hương", name: "Lệ phí trước bạ", rate_desc: "0,5% — bên nhận chuyển nhượng nộp", amount_vnd: 14_000_000, payer_role: "transferee", status: "unpaid" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f2", fee_type: "personal_income_tax", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn Minh", budget_sub_item: "1012", name: "Thuế thu nhập cá nhân", rate_desc: "2% — bên chuyển nhượng nộp", amount_vnd: 56_000_000, payer_role: "transferor", status: "unpaid" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f3", fee_type: "appraisal_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn Minh", name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 500_000, payer_role: "transferor", status: "paid", paid_at: "2026-12-01T09:10:00+07:00", receipt_no: "GL-BL-0001" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f4", fee_type: "change_registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn Minh", name: "Phí đăng ký biến động", rate_desc: null, amount_vnd: 350_000, payer_role: "transferor", status: "unpaid" },
   ],
   totals: { my_payable_vnd: 56_350_000, my_paid_vnd: 500_000, other_party_payable_vnd: 14_000_000, all_parties_total_vnd: 70_850_000 },
-  notice: "Số tiền tạm tính theo giá thoả thuận (dữ liệu giả lập). Số thuế chính thức do cơ quan thuế xác định.",
+  notice: "Số tiền tạm tính theo giá thoả thuận. Số thuế chính thức do cơ quan thuế xác định.",
 };
 
 export function mockCaseDetail(summary: CitizenCaseSummary, parcel: MyParcel | undefined): CitizenCaseDetail {
@@ -314,8 +314,8 @@ export function mockCaseDetail(summary: CitizenCaseSummary, parcel: MyParcel | u
     ...summary,
     parcel,
     parties: [
-      { id: "p-1", role: summary.case_type === "gift" ? "donor" : "transferor", party_kind: "citizen", full_name: "Nguyễn Văn A", national_id_masked: "0920•••••417", vneid_verified: true, owner_match_status: "matched" },
-      { id: "p-2", role: summary.case_type === "gift" ? "donee" : "transferee", party_kind: "citizen", full_name: "Trần Thị B (giả lập)", national_id_masked: "0921•••••032", vneid_verified: true, owner_match_status: "pending" },
+      { id: "p-1", role: summary.case_type === "gift" ? "donor" : "transferor", party_kind: "citizen", full_name: "Nguyễn Văn Minh", national_id_masked: "0920•••••417", vneid_verified: true, owner_match_status: "matched" },
+      { id: "p-2", role: summary.case_type === "gift" ? "donee" : "transferee", party_kind: "citizen", full_name: "Trần Thị Hương", national_id_masked: "0921•••••032", vneid_verified: true, owner_match_status: "pending" },
     ],
     documents: summary.state === "draft" ? [] : docs,
     open_supplement: code === "GL-HS-0002" ? MOCK_SUPPLEMENT : undefined,
@@ -328,7 +328,7 @@ export function mockCaseDetail(summary: CitizenCaseSummary, parcel: MyParcel | u
             reference_price_vnd: parcel.reference_price.total_vnd,
             price_deviation_pct: Math.round(((summary.declared_price_vnd - parcel.reference_price.total_vnd) / parcel.reference_price.total_vnd) * 1000) / 10,
             price_assessment: "above_table",
-            price_message: "Giá thoả thuận cao hơn bảng giá đất nhân hệ số K (dữ liệu giả lập).",
+            price_message: "Giá thoả thuận cao hơn bảng giá đất nhân hệ số K.",
           }
         : undefined,
     notary_organization_name: null,
@@ -338,15 +338,15 @@ export function mockCaseDetail(summary: CitizenCaseSummary, parcel: MyParcel | u
         ? null
         : {
             ...(parcel?.admin_unit ? { admin_unit: parcel.admin_unit } : {}),
-            registry_branch: { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực giả lập" },
+            registry_branch: { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" },
           },
     decision_anchor: DECISION_ANCHORS[code] ?? null,
     reject_reason:
       summary.state === "rejected"
         ? {
             code: "GL-LD-02",
-            name: "Thửa đất đang có tranh chấp được cơ quan có thẩm quyền thụ lý (lý do mẫu giả lập)",
-            legal_basis: "Khoản 1 Điều 45 Luật Đất đai 2024 (căn cứ giả lập để minh hoạ)",
+            name: "Thửa đất đang có tranh chấp được cơ quan có thẩm quyền thụ lý",
+            legal_basis: "Khoản 1 Điều 45 Luật Đất đai 2024",
             appeal_deadline_at: "2026-12-10T23:59:59+07:00",
           }
         : null,
@@ -373,9 +373,9 @@ export const MOCK_PRECHECK: VerificationSummary = {
   is_preliminary: true,
   checked_at: "2026-12-12T10:00:00+07:00",
   conditions: [
-    CONDITION("has_certificate", "Điều 55 Luật Kinh doanh bất động sản 2023", "pass", "Giấy chứng nhận khớp hệ thống đăng ký đất đai (giả lập)"),
+    CONDITION("has_certificate", "Điều 55 Luật Kinh doanh bất động sản 2023", "pass", "Giấy chứng nhận khớp hệ thống đăng ký đất đai"),
     CONDITION("no_dispute", "Điều 55 Luật Kinh doanh bất động sản 2023", "manual_check", "Chưa liên thông dữ liệu thụ lý tranh chấp; cán bộ kiểm thủ công"),
-    CONDITION("no_seizure", "Điều 55 Luật Kinh doanh bất động sản 2023", "pass", "Không có văn bản ngăn chặn đang hiệu lực (giả lập)"),
+    CONDITION("no_seizure", "Điều 55 Luật Kinh doanh bất động sản 2023", "pass", "Không có văn bản ngăn chặn đang hiệu lực"),
     CONDITION("within_term", "Điều 55 Luật Kinh doanh bất động sản 2023", "pass", "Thời hạn sử dụng lâu dài"),
   ],
   supplementary_checks: [
@@ -394,7 +394,7 @@ export const MOCK_DELEGATIONS: readonly Delegation[] = [
   {
     id: "9e3a4b5c-0000-4000-8000-000000000001",
     direction: "granted",
-    counterpart_name: "Nguyễn Thị L (giả lập)",
+    counterpart_name: "Nguyễn Thị Lan",
     counterpart_national_id_masked: "0920•••••581",
     relationship: "Con",
     scope_parcel_code: "205-GL-2019",
@@ -409,8 +409,8 @@ export const MOCK_DELEGATIONS: readonly Delegation[] = [
 
 /** Phiên đăng nhập giả lập (GET /me/sessions); IP đã che. */
 export const MOCK_SESSIONS: readonly CitizenSession[] = [
-  { sid: "s-gl-1", is_current: true, device_label: "Chrome trên Windows (giả lập)", client_ip_masked: "113.161.•••.•••", started_at: "2026-12-13T08:00:00+07:00", last_seen_at: "2026-12-13T08:40:00+07:00" },
-  { sid: "s-gl-2", is_current: false, device_label: "Ứng dụng trên điện thoại (giả lập)", client_ip_masked: "14.241.•••.•••", started_at: "2026-12-11T19:10:00+07:00", last_seen_at: "2026-12-11T19:35:00+07:00" },
+  { sid: "s-gl-1", is_current: true, device_label: "Chrome trên Windows", client_ip_masked: "113.161.•••.•••", started_at: "2026-12-13T08:00:00+07:00", last_seen_at: "2026-12-13T08:40:00+07:00" },
+  { sid: "s-gl-2", is_current: false, device_label: "Ứng dụng trên điện thoại", client_ip_masked: "14.241.•••.•••", started_at: "2026-12-11T19:10:00+07:00", last_seen_at: "2026-12-11T19:35:00+07:00" },
 ];
 
 export const MOCK_PRIVACY_REQUESTS: readonly PrivacyRequest[] = [
@@ -436,7 +436,7 @@ export const MOCK_COMPLAINTS: readonly Complaint[] = [
     complaint_code: "KN-GL-0001",
     complaint_type: "feedback",
     case_code: "GL-HS-0001",
-    title: "Phản ánh thời gian xử lý (giả lập)",
+    title: "Phản ánh thời gian xử lý hồ sơ",
     status: "processing",
     submitted_at: "2026-12-06T09:00:00+07:00",
     due_at: "2026-12-21T17:00:00+07:00",

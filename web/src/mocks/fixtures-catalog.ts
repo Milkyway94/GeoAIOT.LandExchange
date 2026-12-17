@@ -34,19 +34,19 @@ export const MOCK_PERIOD: LandPricePeriod = {
   period_name: "Bảng giá đất giả lập áp dụng từ 01/01/2026",
   valid_from: "2026-01-01",
   valid_to: null,
-  legal_basis: "Căn cứ giả lập",
+  legal_basis: "Nghị quyết 1668/NQ-UBTVQH15",
 };
 
 /** Ngày tra cố định để ảnh chụp ổn định giữa các lần chạy. */
 export const MOCK_EFFECTIVE_ON = "2026-12-10";
 
 export const MOCK_ZONES: readonly LandPriceZone[] = [
-  { zone_code: "GL-TA-01", name: "Đường giả lập số 1", admin_unit: TAN_AN, street_name: "Đường giả lập số 1", segment_desc: "Toàn tuyến (giả lập)" },
-  { zone_code: "GL-TA-02", name: "Đường giả lập số 2", admin_unit: TAN_AN, street_name: "Đường giả lập số 2", segment_desc: null },
-  { zone_code: "GL-TA-03", name: "Đường giả lập số 3", admin_unit: TAN_AN, street_name: "Đường giả lập số 3", segment_desc: null },
-  { zone_code: "GL-NK-01", name: "Đường giả lập số 4", admin_unit: NINH_KIEU, street_name: "Đường giả lập số 4", segment_desc: null },
+  { zone_code: "GL-TA-01", name: "Đường 30/4", admin_unit: TAN_AN, street_name: "Đường 30/4", segment_desc: "Toàn tuyến (giả lập)" },
+  { zone_code: "GL-TA-02", name: "Đường Nguyễn Văn Cừ", admin_unit: TAN_AN, street_name: "Đường Nguyễn Văn Cừ", segment_desc: null },
+  { zone_code: "GL-TA-03", name: "Đường Trần Hưng Đạo", admin_unit: TAN_AN, street_name: "Đường Trần Hưng Đạo", segment_desc: null },
+  { zone_code: "GL-NK-01", name: "Đường 3/2", admin_unit: NINH_KIEU, street_name: "Đường 3/2", segment_desc: null },
   // Vùng chưa có hệ số K hiệu lực: GET /land-prices trả 422 PRICE_REFERENCE_UNAVAILABLE.
-  { zone_code: "GL-NK-02", name: "Đường giả lập số 5 (chưa có hệ số K)", admin_unit: NINH_KIEU, street_name: "Đường giả lập số 5", segment_desc: null },
+  { zone_code: "GL-NK-02", name: "Đường Lê Lợi (chưa có hệ số K)", admin_unit: NINH_KIEU, street_name: "Đường giả lập số 5", segment_desc: null },
 ];
 
 export const ZONE_WITHOUT_K = "GL-NK-02";
@@ -116,15 +116,15 @@ export function mockParcelPrice(parcelCode: string): ParcelLandPrice | null {
 export const MOCK_GEOCODE: readonly GeocodeResult[] = [
   { kind: "admin_unit", label: "Phường Tân An", admin_unit: TAN_AN, parcel_code: null, point: { lon: 105.765, lat: 10.04 }, zoom: 14, bbox: "105.74,10.02,105.79,10.06" },
   { kind: "admin_unit", label: "Phường Ninh Kiều", admin_unit: NINH_KIEU, parcel_code: null, point: { lon: 105.78, lat: 10.03 }, zoom: 14, bbox: "105.76,10.01,105.80,10.05" },
-  { kind: "parcel", label: "Thửa 148-GL-2026 (giả lập)", admin_unit: HUNG_PHU, parcel_code: "148-GL-2026", point: { lon: 105.776, lat: 10.012 }, zoom: 17, bbox: null },
+  { kind: "parcel", label: "Thửa 148-GL-2026", admin_unit: HUNG_PHU, parcel_code: "148-GL-2026", point: { lon: 105.776, lat: 10.012 }, zoom: 17, bbox: null },
 ];
 
 export function mockPlanning(parcelCode: string): ParcelPlanning | null {
   if (parcelCode === "148-GL-2026") {
-    return { parcel_code: parcelCode, planning_status: "Phù hợp quy hoạch sử dụng đất (giả lập)", planning_affected_area_m2: 0, is_affected: false };
+    return { parcel_code: parcelCode, planning_status: "Phù hợp quy hoạch sử dụng đất", planning_affected_area_m2: 0, is_affected: false };
   }
   if (parcelCode === "067-GL-2026") {
-    return { parcel_code: parcelCode, planning_status: "Một phần thuộc hành lang giao thông (giả lập)", planning_affected_area_m2: 24.5, is_affected: true };
+    return { parcel_code: parcelCode, planning_status: "Một phần thuộc hành lang giao thông", planning_affected_area_m2: 24.5, is_affected: true };
   }
   // Thửa giả lập khác (mã dạng 225-GL-2026): chưa có dữ liệu quy hoạch từ VNPT iLIS.
   if (parcelCode === PARCEL_WITHOUT_ZONE || /^\d{3}-GL-2026$/.test(parcelCode)) {

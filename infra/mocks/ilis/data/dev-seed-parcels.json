@@ -6,7 +6,7 @@
       "map_sheet_no": "901",
       "parcel_no": "2",
       "admin_unit_code": "GL00001",
-      "address_text": "Thửa giả lập số 2, Phường Giả Lập Một (giả lập)",
+      "address_text": "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP. Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -47,12 +47,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000002",
-        "certificate_no": "GL 000002",
+        "ilis_certificate_id": "ILIS-GCN-CT-015842",
+        "certificate_no": "CT-015842",
         "issued_date": "2025-09-01",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Thửa giả lập số 2, Phường Giả Lập Một (giả lập)",
+        "issued_address_text": "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP. Cần Thơ",
         "issued_admin_unit_code": "GL00001",
         "area_m2": 100.0,
         "term_type": "indefinite",
@@ -61,7 +61,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,
@@ -75,7 +75,7 @@
       "map_sheet_no": "901",
       "parcel_no": "3",
       "admin_unit_code": "GL00001",
-      "address_text": "Thửa giả lập số 3, Phường Giả Lập Một (giả lập)",
+      "address_text": "Số 88 Nguyễn Văn Cừ, phường Ninh Kiều, TP. Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "CLN",
@@ -116,12 +116,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000003",
-        "certificate_no": "GL 000003",
+        "ilis_certificate_id": "ILIS-GCN-CT-015843",
+        "certificate_no": "CT-015843",
         "issued_date": "2025-09-01",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Thửa giả lập số 3, Phường Giả Lập Một (giả lập)",
+        "issued_address_text": "Số 88 Nguyễn Văn Cừ, phường Ninh Kiều, TP. Cần Thơ",
         "issued_admin_unit_code": "GL00001",
         "area_m2": 100.0,
         "term_type": "fixed_term",
@@ -130,7 +130,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,
@@ -144,7 +144,7 @@
       "map_sheet_no": "901",
       "parcel_no": "4",
       "admin_unit_code": "GL00001",
-      "address_text": "Thửa giả lập số 4, Phường Giả Lập Một (giả lập)",
+      "address_text": "Số 40 đường 3/2, phường Ninh Kiều, TP. Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -185,12 +185,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000004",
-        "certificate_no": "GL 000004",
+        "ilis_certificate_id": "ILIS-GCN-CT-015844",
+        "certificate_no": "CT-015844",
         "issued_date": "2025-09-01",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Thửa giả lập số 4, Phường Giả Lập Một (giả lập)",
+        "issued_address_text": "Số 40 đường 3/2, phường Ninh Kiều, TP. Cần Thơ",
         "issued_admin_unit_code": "GL00001",
         "area_m2": 100.0,
         "term_type": "indefinite",
@@ -199,7 +199,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,
@@ -213,7 +213,7 @@
       "map_sheet_no": "901",
       "parcel_no": "5",
       "admin_unit_code": "GL00001",
-      "address_text": "Thửa giả lập số 5, Phường Giả Lập Một (giả lập)",
+      "address_text": "Số 27 Mậu Thân, phường Ninh Kiều, TP. Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -254,12 +254,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000005",
-        "certificate_no": "GL 000005",
+        "ilis_certificate_id": "ILIS-GCN-CT-015845",
+        "certificate_no": "CT-015845",
         "issued_date": "2025-09-01",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Thửa giả lập số 5, Phường Giả Lập Một (giả lập)",
+        "issued_address_text": "Số 27 Mậu Thân, phường Ninh Kiều, TP. Cần Thơ",
         "issued_admin_unit_code": "GL00001",
         "area_m2": 100.0,
         "term_type": "indefinite",
@@ -268,7 +268,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,
@@ -282,7 +282,7 @@
       "map_sheet_no": "901",
       "parcel_no": "6",
       "admin_unit_code": "GL00001",
-      "address_text": "Thửa giả lập số 6, Phường Giả Lập Một (giả lập)",
+      "address_text": "Số 104 Võ Văn Kiệt, phường Ninh Kiều, TP. Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "CLN",
@@ -323,12 +323,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000006",
-        "certificate_no": "GL 000006",
+        "ilis_certificate_id": "ILIS-GCN-CT-015846",
+        "certificate_no": "CT-015846",
         "issued_date": "2025-09-01",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Thửa giả lập số 6, Phường Giả Lập Một (giả lập)",
+        "issued_address_text": "Số 104 Võ Văn Kiệt, phường Ninh Kiều, TP. Cần Thơ",
         "issued_admin_unit_code": "GL00001",
         "area_m2": 100.0,
         "term_type": "fixed_term",
@@ -337,7 +337,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,
@@ -351,7 +351,7 @@
       "map_sheet_no": "901",
       "parcel_no": "7",
       "admin_unit_code": "GL00001",
-      "address_text": "Thửa giả lập số 7, Phường Giả Lập Một (giả lập)",
+      "address_text": "Số 56 Nguyễn Trãi, phường Ninh Kiều, TP. Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -392,12 +392,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000007",
-        "certificate_no": "GL 000007",
+        "ilis_certificate_id": "ILIS-GCN-CT-015847",
+        "certificate_no": "CT-015847",
         "issued_date": "2025-09-01",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Thửa giả lập số 7, Phường Giả Lập Một (giả lập)",
+        "issued_address_text": "Số 56 Nguyễn Trãi, phường Ninh Kiều, TP. Cần Thơ",
         "issued_admin_unit_code": "GL00001",
         "area_m2": 100.0,
         "term_type": "indefinite",
@@ -406,7 +406,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,

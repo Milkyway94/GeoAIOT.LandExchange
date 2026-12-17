@@ -199,11 +199,11 @@ func TestByLocationAndCertificate(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("thiếu tham số phải 400, được %d", resp.StatusCode)
 	}
-	resp, _ = do(t, ts, "GET", "/ilis/v1/certificates/GL%20000101", nil, "")
+	resp, _ = do(t, ts, "GET", "/ilis/v1/certificates/CT-015901", nil, "")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("certificate %d", resp.StatusCode)
 	}
-	resp, _ = do(t, ts, "GET", "/ilis/v1/certificates/GL%20000101", map[string]string{HeaderScenario: ScenarioCertNotFound}, "")
+	resp, _ = do(t, ts, "GET", "/ilis/v1/certificates/CT-015901", map[string]string{HeaderScenario: ScenarioCertNotFound}, "")
 	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("X-Mock-Error-Class") != "data_conflict" {
 		t.Fatalf("cert_not_found: %d %q", resp.StatusCode, resp.Header.Get("X-Mock-Error-Class"))
 	}
@@ -323,11 +323,11 @@ func TestDriftOwner(t *testing.T) {
 	ts := newTestServer(t, nil)
 	_, b := do(t, ts, "GET", "/ilis/v1/parcels/ILIS-GL-000001", map[string]string{HeaderScenario: ScenarioDriftOwner}, "")
 	p := decodeParcel(t, b)
-	if p.LandUsers[0].FullName != "Nguyễn Văn Á (giả lập)" {
+	if p.LandUsers[0].FullName != "Nguyễn Văn Bình" {
 		t.Fatalf("tên chủ phải lệch, được %q", p.LandUsers[0].FullName)
 	}
 	_, b = do(t, ts, "GET", "/ilis/v1/parcels/ILIS-GL-000001", nil, "")
-	if decodeParcel(t, b).LandUsers[0].FullName != "Nguyễn Văn A (giả lập)" {
+	if decodeParcel(t, b).LandUsers[0].FullName != "Nguyễn Văn Minh" {
 		t.Fatal("kịch bản lệch không được sửa bộ dữ liệu gốc")
 	}
 }

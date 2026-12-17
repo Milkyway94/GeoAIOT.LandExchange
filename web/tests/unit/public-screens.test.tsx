@@ -212,7 +212,7 @@ describe("C-12 Giá đất", () => {
     expect(await screen.findByText("Vị trí 1")).toBeInTheDocument();
     expect(screen.getByText(/Sau hệ số K 1,15/)).toBeInTheDocument();
     expect(await screen.findByText("Trung vị")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Đường giả lập số 1 — Phường Tân An" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Đường 30/4 — Phường Tân An" })).toBeInTheDocument();
     expect(screen.getByText(/Bảng giá áp dụng từ 01\/01\/2026/)).toBeInTheDocument();
     expect(await screen.findByText("— đang xem", { exact: false })).toBeInTheDocument();
   });
@@ -226,7 +226,7 @@ describe("C-12 Giá đất", () => {
     await screen.findByText("Vị trí 1");
     fireEvent.change(screen.getByLabelText(/Đường \/ Khu vực/), { target: { value: "GL-TA-02" } });
     fireEvent.click(within(screen.getByRole("region", { name: "Chọn khu vực tra giá đất" })).getByRole("button", { name: "Tra cứu" }));
-    expect(await screen.findByRole("heading", { name: "Đường giả lập số 2 — Phường Tân An" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Đường Nguyễn Văn Cừ — Phường Tân An" })).toBeInTheDocument();
     const last = new URL(urls[urls.length - 1] ?? "http://x");
     expect(last.searchParams.get("zone_code")).toBe("GL-TA-02");
     expect(last.searchParams.get("land_type_code")).toBe("ODT");
@@ -248,7 +248,7 @@ describe("C-12 Giá đất", () => {
     await screen.findByText("Vị trí 1");
     fireEvent.change(screen.getByLabelText(/Phường \/ Xã/), { target: { value: "GL-NK" } });
     const zone = screen.getByLabelText(/Đường \/ Khu vực/);
-    await within(zone).findByRole("option", { name: "Đường giả lập số 5 (chưa có hệ số K)" });
+    await within(zone).findByRole("option", { name: "Đường Lê Lợi (chưa có hệ số K)" });
     fireEvent.change(zone, { target: { value: "GL-NK-02" } });
     fireEvent.click(within(screen.getByRole("region", { name: "Chọn khu vực tra giá đất" })).getByRole("button", { name: "Tra cứu" }));
     expect(await screen.findByText("Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này.")).toBeInTheDocument();
@@ -265,8 +265,8 @@ describe("C-12 Giá đất", () => {
 describe("C-22 Tin tức, C-13, C-16", () => {
   it("danh sách: tin nổi bật, không có tin đã thu hồi", async () => {
     renderWithClient(<NewsPage />);
-    expect(await screen.findByRole("link", { name: "Triển khai Sàn giao dịch đất đai điện tử (tin giả lập)" })).toBeInTheDocument();
-    expect(screen.queryByText("Tin đã thu hồi (tin giả lập)")).toBeNull();
+    expect(await screen.findByRole("link", { name: "Triển khai Sàn giao dịch đất đai điện tử TP. Cần Thơ" })).toBeInTheDocument();
+    expect(screen.queryByText("Thông báo thu hồi tin về bảng giá đất")).toBeNull();
     const tabs = screen.getAllByRole("tab");
     expect(tabs).toHaveLength(5);
     await vi.waitFor(() => expect(tabs[0]).toHaveTextContent("Tất cả5"));
@@ -278,9 +278,9 @@ describe("C-22 Tin tức, C-13, C-16", () => {
     expect(await screen.findByText(/Bạn không có quyền/)).toBeInTheDocument();
   });
   it("tin đã thu hồi mở qua đường dẫn: có nhãn và lý do", async () => {
-    renderWithClient(<NewsDetailPage slug="gia-lap-tin-da-thu-hoi" />);
+    renderWithClient(<NewsDetailPage slug="tin-da-thu-hoi" />);
     expect(await screen.findByText("Tin đã thu hồi")).toBeInTheDocument();
-    expect(screen.getByText(/Người quyết định: Lãnh đạo giả lập, Sở Nông nghiệp và Môi trường/)).toBeInTheDocument();
+    expect(screen.getByText(/Người quyết định: Trần Quốc Dũng, Sở Nông nghiệp và Môi trường TP. Cần Thơ/)).toBeInTheDocument();
   });
   it("điều khoản: lịch sử phiên bản, ngày hiệu lực chưa công bố, ẩn PDF; mở phiên bản cũ ghi rõ", async () => {
     renderWithClient(<LegalPage />);

@@ -223,7 +223,7 @@ function feesFor(detail: CitizenCaseDetail) {
       { id: "e-4", fee_type: "registration_fee" as const, name: "Lệ phí trước bạ", rate_desc: "0,5% — bên nhận nộp", amount_vnd: reg, payer_role: "transferee" as const, status: "unpaid" as const },
     ],
     totals: { my_payable_vnd: pit + 850_000, my_paid_vnd: 0, other_party_payable_vnd: reg, all_parties_total_vnd: pit + reg + 850_000 },
-    notice: "Tạm tính theo giá vừa khai (dữ liệu giả lập). Số thuế chính thức do cơ quan thuế xác định.",
+    notice: "Tạm tính theo giá vừa khai. Số thuế chính thức do cơ quan thuế xác định.",
   };
 }
 
@@ -293,8 +293,8 @@ const caseHandlers = [
         price_assessment: assessment,
         price_message:
           assessment === "below_table"
-            ? "Giá khai thấp hơn bảng giá đất nhân hệ số K quá 10 phần trăm; cơ quan thuế có thể ấn định lại (giả lập)."
-            : "Giá khai hợp lệ so với bảng giá đất nhân hệ số K (giả lập).",
+            ? "Giá khai thấp hơn bảng giá đất nhân hệ số K quá 10 phần trăm; cơ quan thuế có thể ấn định lại."
+            : "Giá khai hợp lệ so với bảng giá đất nhân hệ số K.",
         risk_flags: [],
         version: next.version,
       },

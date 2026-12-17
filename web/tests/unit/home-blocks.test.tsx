@@ -15,7 +15,7 @@ function renderWithClient(ui: ReactElement) {
 describe("Khối tin rao bán trang chủ qua MSW", () => {
   it("bình thường: hiển thị tin, nhãn trạng thái và tổng số", async () => {
     renderWithClient(<HomeListings />);
-    expect(await screen.findByText("Đất nông nghiệp, xã Nhơn Ái")).toBeInTheDocument();
+    expect(await screen.findByText("Đất trồng cây lâu năm, xã Nhơn Ái")).toBeInTheDocument();
     expect(screen.getAllByText("Đã xác minh").length).toBeGreaterThan(0);
     expect(screen.getByText(/Hiển thị 5 \/ 5 tin rao bán/)).toBeInTheDocument();
   });

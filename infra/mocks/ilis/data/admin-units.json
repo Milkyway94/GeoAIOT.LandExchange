@@ -29,7 +29,7 @@
   "legacy": [
     {
       "code": "92L01",
-      "name": "Phường Cũ A (giả lập)",
+      "name": "Phường An Cư",
       "level": "ward",
       "status": "merged",
       "valid_from": "2008-01-01",
@@ -37,7 +37,7 @@
     },
     {
       "code": "92L02",
-      "name": "Phường Cũ B (giả lập)",
+      "name": "Phường Cái Khế",
       "level": "ward",
       "status": "merged",
       "valid_from": "2008-01-01",
@@ -45,7 +45,7 @@
     },
     {
       "code": "92L03",
-      "name": "Phường Cũ C (giả lập)",
+      "name": "Phường Hưng Lợi",
       "level": "ward",
       "status": "merged",
       "valid_from": "2008-01-01",
@@ -53,7 +53,7 @@
     },
     {
       "code": "92L04",
-      "name": "Xã Cũ D (giả lập), tỉnh Hậu Giang cũ",
+      "name": "Xã Tân Phước Hưng, tỉnh Hậu Giang cũ",
       "level": "commune",
       "status": "merged",
       "valid_from": "2008-01-01",

@@ -329,7 +329,7 @@ describe("C-18 thông tin thế chấp", () => {
     const d = await draft("mortgage", "032-GL-2025");
     renderWithClient(<FeeEstimate caseId={d.id!} caseType="mortgage" />);
     expect(await screen.findByText("Phí đăng ký thế chấp", undefined, WAIT)).toBeInTheDocument();
-    expect(screen.getByText(/Số tiền giả lập/)).toBeInTheDocument();
+    expect(screen.getByText(/Mức phí đang chờ nghị quyết/)).toBeInTheDocument();
   });
 });
 

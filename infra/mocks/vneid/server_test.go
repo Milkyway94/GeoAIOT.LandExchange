@@ -158,7 +158,7 @@ func TestCodeFlowIssuesSignedIdentity(t *testing.T) {
 	var ui map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&ui)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || ui["full_name"] != "Bùi Thị L (giả lập)" {
+	if resp.StatusCode != http.StatusOK || ui["full_name"] != "Bùi Thị Lan" {
 		t.Fatalf("userinfo: %d %v", resp.StatusCode, ui)
 	}
 	// mã dùng một lần

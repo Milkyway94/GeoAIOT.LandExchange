@@ -70,7 +70,7 @@ describe("C-21 tra cứu mã xác minh", () => {
 describe("C-10 chi tiết hồ sơ", () => {
   it("từ chối: lý do mẫu, căn cứ pháp lý và quyền khiếu nại", async () => {
     const { container } = renderWithClient(<CaseDetailPage code="GL-HS-0003" />);
-    expect((await screen.findAllByText(/lý do mẫu giả lập/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Thửa đất đang có tranh chấp/)).length).toBeGreaterThan(0);
     expect(container.querySelector('[data-closure="rejected"]')).not.toBeNull();
     expect(container.querySelector('[data-closure="returned"]')).toBeNull();
     expect(screen.getByText("Gửi khiếu nại")).toBeInTheDocument();

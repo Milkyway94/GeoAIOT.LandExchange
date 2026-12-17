@@ -71,7 +71,7 @@ const PAYER: Readonly<Partial<Record<CaseType, FeePayerRole>>> = { gift: "donor"
 function mockPlatformFees(d: Detail): FeeItem[] {
   const t = d.case_type ?? "gift";
   const payer = (d.parties ?? []).find((p) => p.is_me);
-  const base = { payer_party_id: payer?.id, is_mine: true, payer_name: payer?.full_name, payer_role: PAYER[t] ?? "donor", status: "unpaid" as const, rate_desc: "Mức giả lập — chờ nghị quyết HĐND (CC-51)" };
+  const base = { payer_party_id: payer?.id, is_mine: true, payer_name: payer?.full_name, payer_role: PAYER[t] ?? "donor", status: "unpaid" as const, rate_desc: "Mức tạm tính" };
   const reg: FeeItem =
     t === "mortgage"
       ? { ...base, id: newId("f1"), fee_type: "mortgage_registration_fee", name: "Phí đăng ký thế chấp", amount_vnd: 350_000 }
@@ -114,7 +114,7 @@ function decedentParty(): CaseParty {
     id: newId("de"),
     role: "decedent",
     party_kind: "citizen",
-    full_name: "Người để lại di sản (giả lập)",
+    full_name: "Người để lại di sản",
     national_id_masked: mask(MOCK_DECEDENT_NATIONAL_ID),
     vneid_verified: false,
     owner_match_status: "matched",
@@ -496,8 +496,8 @@ const caseHandlers = [
         items,
         totals: { my_payable_vnd: total, my_paid_vnd: 0, other_party_payable_vnd: 0, all_parties_total_vnd: total },
         notice: empty
-          ? "Hình thức này chưa có biểu tạm tính (giả lập)."
-          : "Số tiền giả lập: mức phí theo nghị quyết của Hội đồng nhân dân thành phố chưa công bố. Khoản chính thức sinh khi hồ sơ tới bước đăng ký.",
+          ? "Hình thức này chưa có biểu tạm tính."
+          : "Mức phí đang chờ nghị quyết của Hội đồng nhân dân thành phố. Khoản chính thức sinh khi hồ sơ tới bước đăng ký.",
       },
     });
   }),

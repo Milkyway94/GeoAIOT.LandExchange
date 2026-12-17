@@ -1,51 +1,51 @@
 {
-  "_note": "DỮ LIỆU GIẢ LẬP cho giả lập VNeID, không phải dữ liệu dân cư thật. Số định danh dạng 999xxxxxxxxx là số giả, trùng chủ sử dụng giả lập của infra/mocks/ilis để luồng thửa đất của tôi khớp được. Tên trường là ĐỀ XUẤT phía sàn: CẦN CHỐT T2.1-VNEID-CLAIMS (docs/05 mục 5.3).",
+  "_note": "Dữ liệu mẫu cho VNeID giả lập, không phải dữ liệu dân cư thật. Số định danh dạng 999xxxxxxxxx là số giả, trùng chủ sử dụng giả lập của infra/mocks/ilis để luồng thửa đất của tôi khớp được. Tên trường là ĐỀ XUẤT phía sàn: CẦN CHỐT T2.1-VNEID-CLAIMS (docs/05 mục 5.3).",
   "citizens": [
     {
       "sub": "vneid-gl-0001",
       "personal_id": "999000000001",
-      "full_name": "Nguyễn Văn A (giả lập)",
+      "full_name": "Nguyễn Văn Minh",
       "birthdate": "1985-04-12",
-      "permanent_address": "Số 15 Trần Hưng Đạo, Phường Tân An, TP Cần Thơ (giả lập)",
+      "permanent_address": "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP Cần Thơ",
       "identity_level": "level_2"
     },
     {
       "sub": "vneid-gl-0002",
       "personal_id": "999000000002",
-      "full_name": "Trần Thị B (giả lập)",
+      "full_name": "Trần Thị Hương",
       "birthdate": "1990-09-03",
-      "permanent_address": "Số 8 Hai Bà Trưng, Phường Ninh Kiều, TP Cần Thơ (giả lập)",
+      "permanent_address": "Số 8 Hai Bà Trưng, phường Ninh Kiều, TP Cần Thơ",
       "identity_level": "level_2"
     },
     {
       "sub": "vneid-gl-0003",
       "personal_id": "999000000003",
-      "full_name": "Lê Văn C (giả lập)",
+      "full_name": "Lê Quốc Bảo",
       "birthdate": "1978-01-20",
-      "permanent_address": "Số 21 Nguyễn Trãi, Phường Ninh Kiều, TP Cần Thơ (giả lập)",
+      "permanent_address": "Số 21 Nguyễn Trãi, phường Ninh Kiều, TP Cần Thơ",
       "identity_level": "level_2"
     },
     {
       "sub": "vneid-gl-0009",
       "personal_id": "999000000009",
-      "full_name": "Bùi Thị L (giả lập)",
+      "full_name": "Bùi Thị Lan",
       "birthdate": "1982-06-30",
-      "permanent_address": "Số 3 Võ Nguyên Giáp, Phường Cái Răng, TP Cần Thơ (giả lập)",
+      "permanent_address": "Số 3 Võ Nguyên Giáp, phường Cái Răng, TP Cần Thơ",
       "identity_level": "level_2",
       "organization": {
         "vneid_org_id": "vneid-org-gl-0010",
-        "name": "Công ty Giả Lập M",
+        "name": "Công ty TNHH Thương mại Minh Phát",
         "tax_code": "999000000010",
-        "title": "Giám đốc (giả lập)",
+        "title": "Giám đốc",
         "identity_level": "level_2"
       }
     },
     {
       "sub": "vneid-gl-0011",
       "personal_id": "999000000011",
-      "full_name": "Ngô Văn N (giả lập)",
+      "full_name": "Ngô Văn Nam",
       "birthdate": "2000-02-02",
-      "permanent_address": "Ấp Nhơn Lộc, Xã Phong Điền, TP Cần Thơ (giả lập)",
+      "permanent_address": "Ấp Nhơn Lộc, xã Phong Điền, TP Cần Thơ",
       "identity_level": "level_1"
     }
   ]

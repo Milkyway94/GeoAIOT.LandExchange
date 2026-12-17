@@ -33,13 +33,14 @@ func decodeIssue(t *testing.T, b []byte) issueResp {
 
 func TestDevSeedMirrorParcels(t *testing.T) {
 	ts := newTestServer(t, nil)
+	certs := map[string]string{"2": "CT-015842", "3": "CT-015843", "4": "CT-015844", "5": "CT-015845", "6": "CT-015846", "7": "CT-015847"}
 	for _, no := range []string{"2", "3", "4", "5", "6", "7"} {
 		resp, b := do(t, ts, "GET", "/ilis/v1/parcels/by-location?admin_unit_code=GL00001&map_sheet_no=901&parcel_no="+no, nil, "")
 		if resp.StatusCode != 200 {
 			t.Fatalf("thửa dev seed %s: %d %s", no, resp.StatusCode, b)
 		}
 		p := decodeParcel(t, b)
-		if p.Certificate == nil || p.Certificate.CertificateNo != "GL 00000"+no || p.AreaM2 != 100 || !p.Simulated {
+		if p.Certificate == nil || p.Certificate.CertificateNo != certs[no] || p.AreaM2 != 100 || !p.Simulated {
 			t.Fatalf("thửa dev seed %s sai: %+v", no, p)
 		}
 		if p.SourceUpdatedAt.Location() != time.UTC {
@@ -81,7 +82,7 @@ func TestIssueCertificateReplacesOld(t *testing.T) {
 		r.Data.Certificate.TermType != "fixed_term" || r.Data.Certificate.TermEndDate == nil {
 		t.Fatalf("giấy mới sai: %+v", r.Data.Certificate)
 	}
-	if len(r.Data.PreviousCertificates) != 1 || r.Data.PreviousCertificates[0].CertificateNo != "GL 000003" ||
+	if len(r.Data.PreviousCertificates) != 1 || r.Data.PreviousCertificates[0].CertificateNo != "CT-015843" ||
 		r.Data.PreviousCertificates[0].Status != "replaced" {
 		t.Fatalf("giấy cũ phải replaced: %+v", r.Data.PreviousCertificates)
 	}
@@ -102,7 +103,7 @@ func TestIssueCertificateReplacesOld(t *testing.T) {
 	if p := decodeParcel(t, b); p.Certificate.CertificateNo != "GL 100001" {
 		t.Fatalf("thửa chưa đổi giấy: %+v", p.Certificate)
 	}
-	resp, b = do(t, ts, "GET", "/ilis/v1/certificates/GL%20000003", nil, "")
+	resp, b = do(t, ts, "GET", "/ilis/v1/certificates/CT-015843", nil, "")
 	var rec struct {
 		Certificate  Certificate `json:"certificate"`
 		IlisParcelID string      `json:"ilis_parcel_id"`
@@ -126,7 +127,7 @@ func TestIssueCertificateReplacesOld(t *testing.T) {
 		t.Fatalf("gọi lại phải 200 không gửi thông báo: %d %s", resp.StatusCode, b)
 	}
 	// Số đã dùng cho thửa khác (kể cả giấy đã thay).
-	resp, _ = do(t, ts, "POST", "/mock/certificates", nil, `{"ilis_parcel_id":"ILIS-GL-DEV-000004","certificate_no":"GL 000003"}`)
+	resp, _ = do(t, ts, "POST", "/mock/certificates", nil, `{"ilis_parcel_id":"ILIS-GL-DEV-000004","certificate_no":"CT-015843"}`)
 	if resp.StatusCode != 409 {
 		t.Fatalf("số trùng phải 409, được %d", resp.StatusCode)
 	}
@@ -137,7 +138,7 @@ func TestIssueCertificateReplacesOld(t *testing.T) {
 		t.Fatalf("xoá trạng thái: %d", resp.StatusCode)
 	}
 	_, b = do(t, ts, "GET", "/ilis/v1/parcels/ILIS-GL-DEV-000003", nil, "")
-	if p := decodeParcel(t, b); p.Certificate.CertificateNo != "GL 000003" || len(p.PreviousCertificates) != 0 {
+	if p := decodeParcel(t, b); p.Certificate.CertificateNo != "CT-015843" || len(p.PreviousCertificates) != 0 {
 		t.Fatalf("chưa về dữ liệu gốc: %+v", p)
 	}
 }
@@ -165,7 +166,7 @@ func TestIssueCertificateValidation(t *testing.T) {
 	}
 	// Webhook không cấu hình: vẫn cấp, báo disabled; chủ sử dụng mới thay chủ cũ.
 	resp, b := do(t, ts, "POST", "/mock/certificates", nil, `{"ilis_parcel_id":"ILIS-GL-DEV-000002","issued_date":"2026-12-14",`+
-		`"land_users":[{"owner_kind":"citizen","full_name":"Trần Thị B (giả lập)","national_id":"999000000002","national_id_masked":"9990•••••002","is_primary":true}]}`)
+		`"land_users":[{"owner_kind":"citizen","full_name":"Trần Thị Hương","national_id":"999000000002","national_id_masked":"9990•••••002","is_primary":true}]}`)
 	if resp.StatusCode != 201 || decodeIssue(t, b).Data.Webhook != "disabled" {
 		t.Fatalf("cấp không webhook: %d %s", resp.StatusCode, b)
 	}

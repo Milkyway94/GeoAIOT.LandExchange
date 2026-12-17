@@ -84,58 +84,58 @@ def parcel(i, sheet, no, unit, addr, legacy, lt, area, term, term_end, form, ori
 
 
 def build():
-    a1 = "Số 15 Trần Hưng Đạo, Phường Tân An, TP Cần Thơ (giả lập)"
+    a1 = "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP Cần Thơ"
     parcel(1, "25", "148", "92TA", a1, None, "ODT", 120.5, "indefinite", None, "sole",
            "Nhận chuyển nhượng", "2026-11-20T08:15:00+07:00", (105.7801, 10.0301),
-           cert("GL 000101", "2025-09-12", a1, "92TA", 120.5, "indefinite"),
-           [owner(1, "Nguyễn Văn A (giả lập)")], [], "Nguyễn Văn Á (giả lập)")
-    a2 = "Số 88 Nguyễn Văn Cừ, Phường Ninh Kiều, TP Cần Thơ (giả lập)"
+           cert("CT-015901", "2025-09-12", a1, "92TA", 120.5, "indefinite"),
+           [owner(1, "Nguyễn Văn Minh")], [], "Nguyễn Văn Bình")
+    a2 = "Số 88 Nguyễn Văn Cừ, phường Ninh Kiều, TP Cần Thơ"
     parcel(2, "12", "37", "92NK", a2, None, "ODT", 86.0, "indefinite", None, "co_owned",
            "Nhận tặng cho", "2026-11-25T10:00:00+07:00", (105.7702, 10.0402),
-           cert("GL 000102", "2025-10-03", a2, "92NK", 86.0, "indefinite"),
-           [owner(2, "Trần Thị B (giả lập)", 0.5), owner(3, "Lê Văn C (giả lập)", 0.5, False)],
-           [restriction("TC-GL-0002", "mortgage", "Ngân hàng giả lập", "2026-01-10",
+           cert("CT-015902", "2025-10-03", a2, "92NK", 86.0, "indefinite"),
+           [owner(2, "Trần Thị Hương", 0.5), owner(3, "Lê Quốc Bảo", 0.5, False)],
+           [restriction("HĐTC-2026/0012", "mortgage", "Ngân hàng TMCP Cần Thơ - Chi nhánh Ninh Kiều", "2026-01-10",
                         "2026-01-10", "2031-01-10")],
-           "Trần Thị Bê (giả lập)")
-    a3 = "Ấp Giả Lập 1, Xã Phong Điền, TP Cần Thơ (giả lập)"
+           "Trần Thị Hồng")
+    a3 = "Ấp 2, xã Phong Điền, TP Cần Thơ"
     parcel(3, "7", "512", "92PD", a3, None, "LUA", 2450.0, "fixed_term", "2063-10-15",
            "joint_household", "Được Nhà nước giao đất", "2026-12-01T07:30:00+07:00",
            (105.6601, 10.0101),
-           cert("GL 000103", "2025-12-20", a3, "92PD", 2450.0, "fixed_term", "2063-10-15"),
-           [owner(4, "Phạm Văn D (giả lập)"), owner(5, "Phạm Thị E (giả lập)", None, False)], [],
-           "Phạm Văn Đ (giả lập)")
+           cert("CT-015903", "2025-12-20", a3, "92PD", 2450.0, "fixed_term", "2063-10-15"),
+           [owner(4, "Phạm Văn Đức"), owner(5, "Phạm Thị Yến", None, False)], [],
+           "Phạm Văn Đông")
     # Địa chỉ cũ, đơn vị cũ sáp nhập trọn vào một phường mới: tự xác định được.
-    l4 = "Số 3 Hẻm Giả Lập, Phường Cũ A, TP Cần Thơ" + LEGACY_SUFFIX
-    parcel(4, "31", "90", "92TA", "Số 3 Hẻm Giả Lập, Phường Tân An, TP Cần Thơ (giả lập)",
+    l4 = "Số 3 hẻm 12, Phường An Cư, TP Cần Thơ" + LEGACY_SUFFIX
+    parcel(4, "31", "90", "92TA", "Số 3 hẻm 12, phường Ninh Kiều, TP Cần Thơ",
            (l4, "92L01"), "ODT", 64.3, "indefinite", None, "sole", "Nhận thừa kế",
            "2026-11-28T14:00:00+07:00", (105.7811, 10.0311),
-           cert("GL 000104", "2019-05-17", l4, "92L01", 64.3, "indefinite"),
-           [owner(6, "Võ Văn G (giả lập)")], [], "Võ Văn Giang (giả lập)")
+           cert("CT-015904", "2019-05-17", l4, "92L01", 64.3, "indefinite"),
+           [owner(6, "Võ Văn Giang")], [], "Võ Văn Giàu")
     # Địa chỉ cũ, đơn vị cũ tách vào hai phường mới: iLIS không trả phường mới -> e_addr_unresolved.
-    l5 = "Số 40 Đường Giả Lập, Phường Cũ B, TP Cần Thơ" + LEGACY_SUFFIX
+    l5 = "Số 40 đường Nguyễn Văn Linh, Phường Cái Khế, TP Cần Thơ" + LEGACY_SUFFIX
     parcel(5, "18", "221", None, None, (l5, "92L02"), "ODT", 150.0, "indefinite", None, "sole",
            "Nhận chuyển nhượng", "2026-12-02T09:45:00+07:00", (105.7751, 10.0351),
-           cert("GL 000105", "2018-03-02", l5, "92L02", 150.0, "indefinite"),
-           [owner(7, "Đặng Thị H (giả lập)")], [], "Đặng Thị Hạnh (giả lập)")
-    l6 = "Ấp Giả Lập 2, Xã Cũ D, tỉnh Hậu Giang cũ" + LEGACY_SUFFIX
+           cert("CT-015905", "2018-03-02", l5, "92L02", 150.0, "indefinite"),
+           [owner(7, "Đặng Thị Hạnh")], [], "Đặng Thị Hà")
+    l6 = "Ấp 2, Xã Tân Phước Hưng, tỉnh Hậu Giang cũ" + LEGACY_SUFFIX
     parcel(6, "4", "1033", None, None, (l6, "92L04"), "CLN", 1820.75, "fixed_term", "2054-06-30",
            "sole", "Được Nhà nước công nhận quyền sử dụng đất", "2026-12-03T16:20:00+07:00",
            (105.7001, 9.9501),
-           cert("GL 000106", "2014-06-30", l6, "92L04", 1820.75, "fixed_term", "2054-06-30"),
-           [owner(8, "Huỳnh Văn K (giả lập)")], [], "Huỳnh Văn Khang (giả lập)")
-    a7 = "Số 7 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)"
+           cert("CT-015906", "2014-06-30", l6, "92L04", 1820.75, "fixed_term", "2054-06-30"),
+           [owner(8, "Huỳnh Văn Khang")], [], "Huỳnh Văn Khoa")
+    a7 = "Số 7 đường Trần Chiên, phường Cái Răng, TP Cần Thơ"
     parcel(7, "40", "15", "92CR", a7, None, "ODT", 95.2, "indefinite", None, "sole",
            "Nhận chuyển nhượng", "2026-12-05T11:10:00+07:00", (105.7901, 10.0001),
-           cert("GL 000107", None, a7, "92CR", 95.2, "indefinite", None, "processing"),
-           [owner(9, "Bùi Thị L (giả lập)")], [], "Bùi Thị Lan (giả lập)")
-    a8 = "Số 9 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)"
+           cert("CT-015907", None, a7, "92CR", 95.2, "indefinite", None, "processing"),
+           [owner(9, "Bùi Thị Lan")], [], "Bùi Thị Lệ")
+    a8 = "Số 9 đường Trần Chiên, phường Cái Răng, TP Cần Thơ"
     parcel(8, "41", "16", "92CR", a8, None, "TMD", 310.0, "fixed_term", "2070-12-31", "sole",
            "Được Nhà nước cho thuê đất", "2026-12-06T08:00:00+07:00", (105.7911, 10.0011),
-           cert("GL 000108", "2025-08-08", a8, "92CR", 310.0, "fixed_term", "2070-12-31"),
-           [owner(10, "Công ty Giả Lập M", None, True, "organization")],
-           [restriction("KB-GL-0008", "seizure", "Cơ quan thi hành án dân sự (giả lập)",
+           cert("CT-015908", "2025-08-08", a8, "92CR", 310.0, "fixed_term", "2070-12-31"),
+           [owner(10, "Công ty TNHH Thương mại Minh Phát", None, True, "organization")],
+           [restriction("QĐ-0123/2026/CTHADS", "seizure", "Chi cục Thi hành án dân sự thành phố Cần Thơ",
                         "2026-11-30", "2026-11-30", None)],
-           "Công ty Giả Lập N")
+           "Công ty TNHH Thương mại Minh Phát")
 
 
 UNITS = {
@@ -149,13 +149,13 @@ UNITS = {
         {"code": "92PD", "name": "Xã Phong Điền", "level": "commune", "valid_from": "2025-07-01"},
     ],
     "legacy": [
-        {"code": "92L01", "name": "Phường Cũ A (giả lập)", "level": "ward", "status": "merged",
+        {"code": "92L01", "name": "Phường An Cư", "level": "ward", "status": "merged",
          "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
-        {"code": "92L02", "name": "Phường Cũ B (giả lập)", "level": "ward", "status": "merged",
+        {"code": "92L02", "name": "Phường Cái Khế", "level": "ward", "status": "merged",
          "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
-        {"code": "92L03", "name": "Phường Cũ C (giả lập)", "level": "ward", "status": "merged",
+        {"code": "92L03", "name": "Phường Hưng Lợi", "level": "ward", "status": "merged",
          "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
-        {"code": "92L04", "name": "Xã Cũ D (giả lập), tỉnh Hậu Giang cũ", "level": "commune",
+        {"code": "92L04", "name": "Xã Tân Phước Hưng, tỉnh Hậu Giang cũ", "level": "commune",
          "status": "merged", "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
     ],
     "mapping": [
@@ -196,11 +196,22 @@ def envelope(x0):
     return {"type": "MultiPolygon", "coordinates": [[ring]]}
 
 
+DEV_SEED_ADDR = {
+    2: "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP. Cần Thơ",
+    3: "Số 88 Nguyễn Văn Cừ, phường Ninh Kiều, TP. Cần Thơ",
+    4: "Số 40 đường 3/2, phường Ninh Kiều, TP. Cần Thơ",
+    5: "Số 27 Mậu Thân, phường Ninh Kiều, TP. Cần Thơ",
+    6: "Số 104 Võ Văn Kiệt, phường Ninh Kiều, TP. Cần Thơ",
+    7: "Số 56 Nguyễn Trãi, phường Ninh Kiều, TP. Cần Thơ",
+}
+DEV_SEED_CERT = {2: "CT-015842", 3: "CT-015843", 4: "CT-015844", 5: "CT-015845", 6: "CT-015846", 7: "CT-015847"}
+
+
 def dev_seed_parcels():
     out = []
     for n, lt, term, term_end, x0 in DEV_SEED:
-        addr = "Thửa giả lập số %d, Phường Giả Lập Một (giả lập)" % n
-        c = cert("GL %06d" % n, "2025-09-01", addr, DEV_SEED_UNIT, 100.0, term, term_end)
+        addr = DEV_SEED_ADDR[n]
+        c = cert(DEV_SEED_CERT[n], "2025-09-01", addr, DEV_SEED_UNIT, 100.0, term, term_end)
         out.append({
             "ilis_parcel_id": "ILIS-GL-DEV-%06d" % n, "map_sheet_no": DEV_SEED_SHEET, "parcel_no": str(n),
             "admin_unit_code": DEV_SEED_UNIT, "address_text": addr,
@@ -208,7 +219,7 @@ def dev_seed_parcels():
             "land_type_code": lt, "area_m2": 100.0, "term_type": term, "term_end_date": term_end,
             "ownership_form": "sole", "use_origin": "Dữ liệu giả lập", "source_updated_at": DEV_SEED_UPDATED,
             "srid": 4326, "geometry": envelope(x0), "certificate": c,
-            "land_users": [owner(1, "Nguyễn Văn A (giả lập)")], "restrictions": [],
+            "land_users": [owner(1, "Nguyễn Văn Minh")], "restrictions": [],
         })
     return out
 

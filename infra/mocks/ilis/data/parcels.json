@@ -6,7 +6,7 @@
       "map_sheet_no": "25",
       "parcel_no": "148",
       "admin_unit_code": "92TA",
-      "address_text": "Số 15 Trần Hưng Đạo, Phường Tân An, TP Cần Thơ (giả lập)",
+      "address_text": "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -47,12 +47,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000101",
-        "certificate_no": "GL 000101",
+        "ilis_certificate_id": "ILIS-GCN-CT-015901",
+        "certificate_no": "CT-015901",
         "issued_date": "2025-09-12",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Số 15 Trần Hưng Đạo, Phường Tân An, TP Cần Thơ (giả lập)",
+        "issued_address_text": "Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP Cần Thơ",
         "issued_admin_unit_code": "92TA",
         "area_m2": 120.5,
         "term_type": "indefinite",
@@ -61,7 +61,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Nguyễn Văn A (giả lập)",
+          "full_name": "Nguyễn Văn Minh",
           "national_id": "999000000001",
           "national_id_masked": "9990•••••001",
           "share_ratio": null,
@@ -70,7 +70,7 @@
       ],
       "restrictions": [],
       "drift": {
-        "owner_full_name": "Nguyễn Văn Á (giả lập)"
+        "owner_full_name": "Nguyễn Văn Bình"
       }
     },
     {
@@ -78,7 +78,7 @@
       "map_sheet_no": "12",
       "parcel_no": "37",
       "admin_unit_code": "92NK",
-      "address_text": "Số 88 Nguyễn Văn Cừ, Phường Ninh Kiều, TP Cần Thơ (giả lập)",
+      "address_text": "Số 88 Nguyễn Văn Cừ, phường Ninh Kiều, TP Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -119,12 +119,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000102",
-        "certificate_no": "GL 000102",
+        "ilis_certificate_id": "ILIS-GCN-CT-015902",
+        "certificate_no": "CT-015902",
         "issued_date": "2025-10-03",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Số 88 Nguyễn Văn Cừ, Phường Ninh Kiều, TP Cần Thơ (giả lập)",
+        "issued_address_text": "Số 88 Nguyễn Văn Cừ, phường Ninh Kiều, TP Cần Thơ",
         "issued_admin_unit_code": "92NK",
         "area_m2": 86.0,
         "term_type": "indefinite",
@@ -133,7 +133,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Trần Thị B (giả lập)",
+          "full_name": "Trần Thị Hương",
           "national_id": "999000000002",
           "national_id_masked": "9990•••••002",
           "share_ratio": 0.5,
@@ -141,7 +141,7 @@
         },
         {
           "owner_kind": "citizen",
-          "full_name": "Lê Văn C (giả lập)",
+          "full_name": "Lê Quốc Bảo",
           "national_id": "999000000003",
           "national_id_masked": "9990•••••003",
           "share_ratio": 0.5,
@@ -150,9 +150,9 @@
       ],
       "restrictions": [
         {
-          "document_no": "TC-GL-0002",
+          "document_no": "HĐTC-2026/0012",
           "restriction_type": "mortgage",
-          "issuing_authority": "Ngân hàng giả lập",
+          "issuing_authority": "Ngân hàng TMCP Cần Thơ - Chi nhánh Ninh Kiều",
           "issued_date": "2026-01-10",
           "effective_from": "2026-01-10",
           "effective_to": "2031-01-10",
@@ -162,7 +162,7 @@
         }
       ],
       "drift": {
-        "owner_full_name": "Trần Thị Bê (giả lập)"
+        "owner_full_name": "Trần Thị Hồng"
       }
     },
     {
@@ -170,7 +170,7 @@
       "map_sheet_no": "7",
       "parcel_no": "512",
       "admin_unit_code": "92PD",
-      "address_text": "Ấp Giả Lập 1, Xã Phong Điền, TP Cần Thơ (giả lập)",
+      "address_text": "Ấp 2, xã Phong Điền, TP Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "LUA",
@@ -211,12 +211,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000103",
-        "certificate_no": "GL 000103",
+        "ilis_certificate_id": "ILIS-GCN-CT-015903",
+        "certificate_no": "CT-015903",
         "issued_date": "2025-12-20",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Ấp Giả Lập 1, Xã Phong Điền, TP Cần Thơ (giả lập)",
+        "issued_address_text": "Ấp 2, xã Phong Điền, TP Cần Thơ",
         "issued_admin_unit_code": "92PD",
         "area_m2": 2450.0,
         "term_type": "fixed_term",
@@ -225,7 +225,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Phạm Văn D (giả lập)",
+          "full_name": "Phạm Văn Đức",
           "national_id": "999000000004",
           "national_id_masked": "9990•••••004",
           "share_ratio": null,
@@ -233,7 +233,7 @@
         },
         {
           "owner_kind": "citizen",
-          "full_name": "Phạm Thị E (giả lập)",
+          "full_name": "Phạm Thị Yến",
           "national_id": "999000000005",
           "national_id_masked": "9990•••••005",
           "share_ratio": null,
@@ -242,7 +242,7 @@
       ],
       "restrictions": [],
       "drift": {
-        "owner_full_name": "Phạm Văn Đ (giả lập)"
+        "owner_full_name": "Phạm Văn Đông"
       }
     },
     {
@@ -250,8 +250,8 @@
       "map_sheet_no": "31",
       "parcel_no": "90",
       "admin_unit_code": "92TA",
-      "address_text": "Số 3 Hẻm Giả Lập, Phường Tân An, TP Cần Thơ (giả lập)",
-      "legacy_address_text": "Số 3 Hẻm Giả Lập, Phường Cũ A, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
+      "address_text": "Số 3 hẻm 12, phường Ninh Kiều, TP Cần Thơ",
+      "legacy_address_text": "Số 3 hẻm 12, Phường An Cư, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
       "legacy_admin_unit_code": "92L01",
       "land_type_code": "ODT",
       "area_m2": 64.3,
@@ -291,12 +291,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000104",
-        "certificate_no": "GL 000104",
+        "ilis_certificate_id": "ILIS-GCN-CT-015904",
+        "certificate_no": "CT-015904",
         "issued_date": "2019-05-17",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Số 3 Hẻm Giả Lập, Phường Cũ A, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
+        "issued_address_text": "Số 3 hẻm 12, Phường An Cư, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
         "issued_admin_unit_code": "92L01",
         "area_m2": 64.3,
         "term_type": "indefinite",
@@ -305,7 +305,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Võ Văn G (giả lập)",
+          "full_name": "Võ Văn Giang",
           "national_id": "999000000006",
           "national_id_masked": "9990•••••006",
           "share_ratio": null,
@@ -314,7 +314,7 @@
       ],
       "restrictions": [],
       "drift": {
-        "owner_full_name": "Võ Văn Giang (giả lập)"
+        "owner_full_name": "Võ Văn Giàu"
       }
     },
     {
@@ -323,7 +323,7 @@
       "parcel_no": "221",
       "admin_unit_code": null,
       "address_text": null,
-      "legacy_address_text": "Số 40 Đường Giả Lập, Phường Cũ B, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
+      "legacy_address_text": "Số 40 đường Nguyễn Văn Linh, Phường Cái Khế, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
       "legacy_admin_unit_code": "92L02",
       "land_type_code": "ODT",
       "area_m2": 150.0,
@@ -363,12 +363,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000105",
-        "certificate_no": "GL 000105",
+        "ilis_certificate_id": "ILIS-GCN-CT-015905",
+        "certificate_no": "CT-015905",
         "issued_date": "2018-03-02",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Số 40 Đường Giả Lập, Phường Cũ B, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
+        "issued_address_text": "Số 40 đường Nguyễn Văn Linh, Phường Cái Khế, TP Cần Thơ (giả lập, địa chỉ trước 01/7/2025)",
         "issued_admin_unit_code": "92L02",
         "area_m2": 150.0,
         "term_type": "indefinite",
@@ -377,7 +377,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Đặng Thị H (giả lập)",
+          "full_name": "Đặng Thị Hạnh",
           "national_id": "999000000007",
           "national_id_masked": "9990•••••007",
           "share_ratio": null,
@@ -386,7 +386,7 @@
       ],
       "restrictions": [],
       "drift": {
-        "owner_full_name": "Đặng Thị Hạnh (giả lập)"
+        "owner_full_name": "Đặng Thị Hà"
       }
     },
     {
@@ -395,7 +395,7 @@
       "parcel_no": "1033",
       "admin_unit_code": null,
       "address_text": null,
-      "legacy_address_text": "Ấp Giả Lập 2, Xã Cũ D, tỉnh Hậu Giang cũ (giả lập, địa chỉ trước 01/7/2025)",
+      "legacy_address_text": "Ấp 2, Xã Tân Phước Hưng, tỉnh Hậu Giang cũ (giả lập, địa chỉ trước 01/7/2025)",
       "legacy_admin_unit_code": "92L04",
       "land_type_code": "CLN",
       "area_m2": 1820.75,
@@ -435,12 +435,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000106",
-        "certificate_no": "GL 000106",
+        "ilis_certificate_id": "ILIS-GCN-CT-015906",
+        "certificate_no": "CT-015906",
         "issued_date": "2014-06-30",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Ấp Giả Lập 2, Xã Cũ D, tỉnh Hậu Giang cũ (giả lập, địa chỉ trước 01/7/2025)",
+        "issued_address_text": "Ấp 2, Xã Tân Phước Hưng, tỉnh Hậu Giang cũ (giả lập, địa chỉ trước 01/7/2025)",
         "issued_admin_unit_code": "92L04",
         "area_m2": 1820.75,
         "term_type": "fixed_term",
@@ -449,7 +449,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Huỳnh Văn K (giả lập)",
+          "full_name": "Huỳnh Văn Khang",
           "national_id": "999000000008",
           "national_id_masked": "9990•••••008",
           "share_ratio": null,
@@ -458,7 +458,7 @@
       ],
       "restrictions": [],
       "drift": {
-        "owner_full_name": "Huỳnh Văn Khang (giả lập)"
+        "owner_full_name": "Huỳnh Văn Khoa"
       }
     },
     {
@@ -466,7 +466,7 @@
       "map_sheet_no": "40",
       "parcel_no": "15",
       "admin_unit_code": "92CR",
-      "address_text": "Số 7 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)",
+      "address_text": "Số 7 đường Trần Chiên, phường Cái Răng, TP Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "ODT",
@@ -507,12 +507,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000107",
-        "certificate_no": "GL 000107",
+        "ilis_certificate_id": "ILIS-GCN-CT-015907",
+        "certificate_no": "CT-015907",
         "issued_date": null,
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "processing",
-        "issued_address_text": "Số 7 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)",
+        "issued_address_text": "Số 7 đường Trần Chiên, phường Cái Răng, TP Cần Thơ",
         "issued_admin_unit_code": "92CR",
         "area_m2": 95.2,
         "term_type": "indefinite",
@@ -521,7 +521,7 @@
       "land_users": [
         {
           "owner_kind": "citizen",
-          "full_name": "Bùi Thị L (giả lập)",
+          "full_name": "Bùi Thị Lan",
           "national_id": "999000000009",
           "national_id_masked": "9990•••••009",
           "share_ratio": null,
@@ -530,7 +530,7 @@
       ],
       "restrictions": [],
       "drift": {
-        "owner_full_name": "Bùi Thị Lan (giả lập)"
+        "owner_full_name": "Bùi Thị Lệ"
       }
     },
     {
@@ -538,7 +538,7 @@
       "map_sheet_no": "41",
       "parcel_no": "16",
       "admin_unit_code": "92CR",
-      "address_text": "Số 9 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)",
+      "address_text": "Số 9 đường Trần Chiên, phường Cái Răng, TP Cần Thơ",
       "legacy_address_text": null,
       "legacy_admin_unit_code": null,
       "land_type_code": "TMD",
@@ -579,12 +579,12 @@
         ]
       },
       "certificate": {
-        "ilis_certificate_id": "ILIS-GCN-GL000108",
-        "certificate_no": "GL 000108",
+        "ilis_certificate_id": "ILIS-GCN-CT-015908",
+        "certificate_no": "CT-015908",
         "issued_date": "2025-08-08",
         "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
         "status": "issued",
-        "issued_address_text": "Số 9 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)",
+        "issued_address_text": "Số 9 đường Trần Chiên, phường Cái Răng, TP Cần Thơ",
         "issued_admin_unit_code": "92CR",
         "area_m2": 310.0,
         "term_type": "fixed_term",
@@ -593,7 +593,7 @@
       "land_users": [
         {
           "owner_kind": "organization",
-          "full_name": "Công ty Giả Lập M",
+          "full_name": "Công ty TNHH Thương mại Minh Phát",
           "national_id": "999000000010",
           "national_id_masked": "9990•••••010",
           "share_ratio": null,
@@ -602,9 +602,9 @@
       ],
       "restrictions": [
         {
-          "document_no": "KB-GL-0008",
+          "document_no": "QĐ-0123/2026/CTHADS",
           "restriction_type": "seizure",
-          "issuing_authority": "Cơ quan thi hành án dân sự (giả lập)",
+          "issuing_authority": "Chi cục Thi hành án dân sự thành phố Cần Thơ",
           "issued_date": "2026-11-30",
           "effective_from": "2026-11-30",
           "effective_to": null,
@@ -614,7 +614,7 @@
         }
       ],
       "drift": {
-        "owner_full_name": "Công ty Giả Lập N"
+        "owner_full_name": "Công ty TNHH Thương mại Minh Phát"
       }
     }
   ]
