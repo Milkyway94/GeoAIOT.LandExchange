@@ -75,7 +75,7 @@ def seed_drafts():
     print("== 1. Soạn bản nháp khởi tạo (notification-service -seed-templates)", flush=True)
     r = subprocess.run(smoke.COMPOSE + ["run", "--rm", "--no-deps", "-T", SERVICE, "-seed-templates",
                                         "-seed-drafted-by", DRAFTER_ID],
-                       cwd=ROOT, capture_output=True, text=True, timeout=300)
+                       cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=300)
     print((r.stdout + r.stderr).strip()[-2000:])
     if r.returncode != 0:
         raise SystemExit(f"-seed-templates thoát mã {r.returncode}.")
