@@ -16,6 +16,9 @@ x-env: &env
       required: true
     - path: ../../.env
       required: false
+    # Tệp môi trường phát triển chuẩn (.env.dev, gitignore — không commit). Có tệp thì đè lên trên.
+    - path: ../../.env.dev
+      required: false
 
 x-healthcheck: &hc
   interval: 5s
