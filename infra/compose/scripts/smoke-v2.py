@@ -143,7 +143,7 @@ def check(name, ok, detail=""):
 
 
 def compose(*args, stdin=None):
-    return subprocess.run(COMPOSE + list(args), cwd=ROOT, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120)
+    return subprocess.run(COMPOSE + list(args), cwd=ROOT, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8", errors="replace", timeout=120)
 
 
 def psql(sql):
@@ -985,7 +985,7 @@ class SpoofBrowser(kc.Browser):
 
 
 def _docker_json(*args):
-    r = subprocess.run(["docker", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+    r = subprocess.run(["docker", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8", errors="replace", timeout=60)
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
 
 
