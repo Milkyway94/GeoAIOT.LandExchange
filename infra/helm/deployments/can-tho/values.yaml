@@ -13,6 +13,8 @@ global:
   # Giá trị hiển thị riêng địa phương, chỉ chart web dùng (task T4.27, M-22; web/src/lib/locality.ts). Công khai, không bí mật.
   locality:
     name: TP. Cần Thơ
+    # Tên ngắn sau "Sàn GDĐĐ" trong mẫu thông báo (notification-service, T4.29); chart web không dùng.
+    shortName: Cần Thơ
     registryOfficeName: Văn phòng Đăng ký đất đai TP. Cần Thơ
     # CẦN CHỐT: CC-111 — số tổng đài hỗ trợ chưa xác nhận; trống thì web không hiển thị.
     supportHotline: ""

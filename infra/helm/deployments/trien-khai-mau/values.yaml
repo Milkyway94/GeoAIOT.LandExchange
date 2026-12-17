@@ -12,6 +12,8 @@ global:
   # Giá trị hiển thị riêng địa phương, chỉ chart web dùng (task T4.27, M-22). GIẢ LẬP, ghi rõ trong chuỗi hiển thị.
   locality:
     name: Tỉnh Mẫu (giả lập)
+    # Tên ngắn sau "Sàn GDĐĐ" trong mẫu thông báo (notification-service, T4.29); chart web không dùng.
+    shortName: Tỉnh Mẫu (giả lập)
     registryOfficeName: Văn phòng Đăng ký đất đai Tỉnh Mẫu (giả lập)
     supportHotline: 0000 (giả lập)
     supportAddress: Địa chỉ cơ quan chủ quản (giả lập)

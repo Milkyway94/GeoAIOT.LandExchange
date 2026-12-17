@@ -809,6 +809,13 @@ services:
       GDDD_AUTH_OFFICER_AUDIENCE: gddd-admin-api
       GDDD_AUTH_OFFICER_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
       GDDD_AUTH_OFFICER_SUBJECT_CLAIM: sub
+      # Giá trị riêng của bản triển khai trong mẫu thông báo (task T4.29, M-22): bản can-tho, môi trường dev. Dùng chung
+      # biến với khối web &web_locality (cùng giá trị hiển thị); thiếu thì mẫu hiện câu trung tính.
+      # CẦN CHỐT: CC-111 — tổng đài chưa xác nhận, để trống.
+      GDDD_LOCALITY_NAME: "${LOCALITY_NAME-TP. Cần Thơ}"
+      GDDD_LOCALITY_SHORT_NAME: "${LOCALITY_SHORT_NAME-Cần Thơ}"
+      GDDD_REGISTRY_OFFICE_NAME: "${REGISTRY_OFFICE_NAME-Văn phòng Đăng ký đất đai TP. Cần Thơ}"
+      GDDD_SUPPORT_HOTLINE: "${SUPPORT_HOTLINE-}"
     healthcheck:
       <<: *hc
       test: ["CMD", "/notification-service", "-healthcheck"]
