@@ -327,6 +327,20 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
               AND payload->>'action_code' = 'escrow.dispute_close' AND payload->'ledger_record'->>'record_type' = 'legal_data_change'
               AND payload->>'anchor_mode' = 'immediate' AND actor_label NOT LIKE 'officer:%'
             """, ("id", p.Id)));
+        // G-05 (task T4.37): mở rồi đóng tranh chấp trên cùng khoản cọc là hai quyết định, mỗi quyết định một record_id
+        // (docs/09 mục 9.6), không dùng lại id khoản cọc hay id quyết định trước.
+        var disputeIds = await fixture.ScalarAsync<string[]>(
+            """
+            SELECT array_agg(payload->'ledger_record'->>'record_id')
+              FROM transaction.outbox_event
+             WHERE event_name = 'audit.entry_recorded' AND payload->>'target_id' = @id
+               AND payload->>'action_code' IN ('escrow.dispute_open', 'escrow.dispute_close')
+               AND payload->'ledger_record'->>'record_type' = 'legal_data_change'
+            """, ("id", p.Id));
+        Assert.NotNull(disputeIds);
+        Assert.Equal(2, disputeIds.Length);
+        Assert.Equal(2, disputeIds.Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(depositId, disputeIds);
 
         // Hoàn trả theo lệnh của cán bộ có thẩm quyền khi hồ sơ tạm dừng (QT-F12).
         var refund = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements",

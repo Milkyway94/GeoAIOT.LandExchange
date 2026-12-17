@@ -189,7 +189,8 @@ public sealed partial class ParcelCommands(
                 ["candidate_codes"] = new JsonArray([.. candidates.Select(c => (JsonNode)JsonValue.Create(c))]),
                 ["note"] = note.Trim(),
             },
-            LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, parcel.Id, "land_parcel", RecordHash.Of(record)),
+            // record_id là id của bản ghi quyết định, không phải id thửa: một thửa nhận nhiều quyết định (docs/09 mục 9.6).
+            LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "land_parcel", RecordHash.Of(record)),
         }, actor.ToEventActor(), actor.RequestId, now);
 
         try

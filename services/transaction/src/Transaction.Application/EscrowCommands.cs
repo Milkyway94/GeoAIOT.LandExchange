@@ -231,7 +231,8 @@ public sealed class EscrowCommands(
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         recorder.Record(AuditCategory.CaseDecision, "escrow.dispute_open", "Ghi nhận tranh chấp tiền cọc", "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
             new JsonObject { ["escrow_deposit_id"] = deposit.Id.ToString("D"), ["from_status"] = EnumText.Of(previous), ["to_status"] = "disputed" },
-            FinanceRecorder.Ledger(LedgerRecordType.LegalDataChange, deposit.Id, "escrow_deposit", DepositRecord(deposit, c, "dispute_open")),
+            // record_id là id của bản ghi quyết định, không phải id khoản cọc: mở rồi đóng tranh chấp là hai quyết định (docs/09 mục 9.6).
+            FinanceRecorder.Ledger(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "escrow_deposit", DepositRecord(deposit, c, "dispute_open")),
             settings, now);
         await db.SaveAsync(cancellationToken);
         return (deposit, c);
@@ -282,7 +283,8 @@ public sealed class EscrowCommands(
                 ["document_sha256"] = input.DocumentSha256,
                 ["signature_id"] = signatureId,
             },
-            FinanceRecorder.Ledger(LedgerRecordType.LegalDataChange, deposit.Id, "escrow_deposit", DepositRecord(deposit, c, "dispute_close")),
+            // record_id là id của bản ghi quyết định, khác quyết định mở tranh chấp trên cùng khoản cọc (docs/09 mục 9.6).
+            FinanceRecorder.Ledger(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "escrow_deposit", DepositRecord(deposit, c, "dispute_close")),
             settings, now);
         await db.SaveAsync(cancellationToken);
         return (deposit, c);
