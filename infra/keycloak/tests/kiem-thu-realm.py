@@ -37,6 +37,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# In tiếng Việt được kể cả khi máy chủ đặt LANG=C/POSIX (không có UTF-8): ép stdout/stderr sang UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 # Keycloak ghi khoá vĩnh viễn (permanentLockout) bằng failedLoginNotBefore = Long.MAX_VALUE.
 PERMANENT_LOCK_NOT_BEFORE = 2 ** 63 - 1

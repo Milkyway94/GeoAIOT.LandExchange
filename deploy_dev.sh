@@ -12,6 +12,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Máy chủ có thể đặt LANG=C/POSIX: ép mọi tiến trình Python in tiếng Việt bằng UTF-8.
+export PYTHONUTF8=1
+export PYTHONIOENCODING=utf-8
 cd "$ROOT"
 
 die() { printf 'LỖI: %s\n' "$*" >&2; exit 1; }

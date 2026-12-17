@@ -65,6 +65,11 @@ import urllib.parse
 import uuid
 
 sys.dont_write_bytecode = True  # không để __pycache__ trong infra/keycloak/tests khi nạp mô-đun kiểm realm
+
+# In tiếng Việt được kể cả khi máy chủ đặt LANG=C/POSIX (không có UTF-8): ép stdout/stderr sang UTF-8.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 
