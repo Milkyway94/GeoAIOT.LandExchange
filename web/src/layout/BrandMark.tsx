@@ -1,25 +1,19 @@
 /**
- * Ô biểu tượng hệ thống ở góc thanh điều hướng — ngoại lệ gradient đã có trong thiết kế (8.1).
- * Không phải quốc huy hay logo cơ quan (8.6 F8).
+ * Biểu trưng sàn ở góc đầu trang / thanh điều hướng — dùng ảnh Huy hiệu quốc gia Việt Nam do người dùng cung cấp
+ * (Huy hiệu quốc gia Việt Nam vàng đỏ.png), đã tách nền trong suốt và thu nhỏ còn 192px.
+ * Không tự vẽ quốc huy/logo cơ quan (8.6 F8); muốn đổi thì thay tệp web/public/images/quoc-huy-viet-nam.png.
  */
 export function BrandMark({ size = 36 }: { size?: 32 | 36 }) {
-  const icon = size === 36 ? 18 : 16;
   return (
     <span className={`brand-mark brand-mark--${size}`} aria-hidden="true">
-      <svg
-        width={icon}
-        height={icon}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M3 21h18" />
-        <path d="M5 21V7l7-4 7 4v14" />
-        <path d="M9 21v-4h6v4" />
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nội bộ, không cần bộ tối ưu ảnh */}
+      <img
+        className="brand-mark__emblem"
+        src="/images/quoc-huy-viet-nam.png"
+        alt=""
+        width={size}
+        height={size}
+      />
     </span>
   );
 }
