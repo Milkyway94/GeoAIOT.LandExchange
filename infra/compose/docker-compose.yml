@@ -16,6 +16,9 @@ x-env: &env
       required: true
     - path: ../../.env
       required: false
+    # Tệp môi trường phát triển chuẩn (.env.dev, gitignore — không commit). Có tệp thì đè lên trên.
+    - path: ../../.env.dev
+      required: false
 
 x-healthcheck: &hc
   interval: 5s
@@ -304,7 +307,7 @@ services:
     <<: *env
     build:
       context: ../mocks/vneid
-    image: landexchange-dev/vneid-mock:local
+    image: registry.fourier.group/geo/vneid-mock:${GEO_IMAGE_TAG:-dev1}
     environment:
       VNEID_MOCK_ISSUER: "${VNEID_MOCK_ISSUER:-http://localhost:${VNEID_MOCK_HOST_PORT:-15491}}"
       VNEID_MOCK_REDIRECT_PREFIXES: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/realms/citizens/broker/vneid/"
@@ -319,7 +322,7 @@ services:
     <<: *env
     build:
       context: ../mocks/ilis
-    image: landexchange-dev/ilis-mock:local
+    image: registry.fourier.group/geo/ilis-mock:${GEO_IMAGE_TAG:-dev1}
     # T3.13 (V3 G-07): sau POST /mock/certificates (cấp Giấy chứng nhận mới sau đăng ký biến động) giả lập báo
     # integration-gateway qua webhook iLIS để chạy ilis_delta. integration-gateway chỉ có ở hồ sơ v2: không có thì
     # thông báo lỗi, giả lập vẫn cấp (sàn đọc lại theo lịch hoặc POST /api/v1/admin/sync-jobs).
@@ -390,7 +393,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/ca
-    image: landexchange-dev/ca-mock:local
+    image: registry.fourier.group/geo/ca-mock:${GEO_IMAGE_TAG:-dev1}
     # Cây chứng thư giả lập sinh lần đầu rồi lưu vào volume, khởi động lại không đổi gốc tin cậy (T2.15).
     # Tài khoản ký officer-gl-01..03 của cán bộ dev seed có số sê-ri, hiệu lực cố định (khớp gia-lap/du-lieu-gia-lap.sql);
     # tài khoản ký công dân sinh khi có yêu cầu ký đầu tiên (T2.20). Nhịp tự xác nhận: CA_MOCK_SIGN_CONFIRM_DELAY.
@@ -408,7 +411,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/tsa
-    image: landexchange-dev/tsa-mock:local
+    image: registry.fourier.group/geo/tsa-mock:${GEO_IMAGE_TAG:-dev1}
     # Chứng thư gốc và chứng thư ký TSA sinh lần đầu rồi lưu vào volume (T2.15).
     environment:
       TSA_MOCK_CA_CERT_FILE: /data/root.pem
@@ -428,7 +431,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/treasury
-    image: landexchange-dev/treasury-mock:local
+    image: registry.fourier.group/geo/treasury-mock:${GEO_IMAGE_TAG:-dev1}
     # T3.1: thông báo biến động có chữ ký gửi integration-gateway (CẦN CHỐT: CC-15 — Kho bạc có thông báo không).
     environment:
       TREASURY_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/treasury
@@ -449,7 +452,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/payment-gateway
-    image: landexchange-dev/payment-gateway-mock:local
+    image: registry.fourier.group/geo/payment-gateway-mock:${GEO_IMAGE_TAG:-dev1}
     environment:
       PAYMENT_MOCK_TOKEN: "${PAYMENT_MOCK_TOKEN:-dev-payment-mock-token}"
       PAYMENT_MOCK_REQUEST_SECRET: "${PAYMENT_REQUEST_SECRET:-dev-payment-request-secret-gia-lap}"
@@ -466,7 +469,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/tax
-    image: landexchange-dev/tax-mock:local
+    image: registry.fourier.group/geo/tax-mock:${GEO_IMAGE_TAG:-dev1}
     environment:
       TAX_MOCK_TOKEN: "${TAX_MOCK_TOKEN:-dev-tax-mock-token}"
       TAX_MOCK_REQUEST_SECRET: "${TAX_REQUEST_SECRET:-dev-tax-request-secret-gia-lap}"
@@ -481,7 +484,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/notary
-    image: landexchange-dev/notary-mock:local
+    image: registry.fourier.group/geo/notary-mock:${GEO_IMAGE_TAG:-dev1}
     environment:
       NOTARY_MOCK_TOKEN: "${NOTARY_MOCK_TOKEN:-dev-notary-mock-token}"
       NOTARY_MOCK_REQUEST_SECRET: "${NOTARY_REQUEST_SECRET:-dev-notary-request-secret-gia-lap}"
@@ -497,7 +500,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/sms
-    image: landexchange-dev/sms-mock:local
+    image: registry.fourier.group/geo/sms-mock:${GEO_IMAGE_TAG:-dev1}
     healthcheck:
       <<: *hc
       test: ["CMD", "/sms-mock", "-healthcheck"]
@@ -508,7 +511,7 @@ services:
     profiles: [v2]
     build:
       context: ../mocks/zalo
-    image: landexchange-dev/zalo-mock:local
+    image: registry.fourier.group/geo/zalo-mock:${GEO_IMAGE_TAG:-dev1}
     healthcheck:
       <<: *hc
       test: ["CMD", "/zalo-mock", "-healthcheck"]
@@ -519,7 +522,7 @@ services:
     build:
       context: ../..
       dockerfile: services/identity/Dockerfile
-    image: landexchange-dev/identity-service:local
+    image: registry.fourier.group/geo/identity-service:${GEO_IMAGE_TAG:-dev1}
     depends_on: &svc_deps
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
@@ -559,7 +562,7 @@ services:
     build:
       context: ../..
       dockerfile: services/land-parcel/Dockerfile
-    image: landexchange-dev/land-parcel-service:local
+    image: registry.fourier.group/geo/land-parcel-service:${GEO_IMAGE_TAG:-dev1}
     depends_on:
       <<: *svc_deps
       elasticsearch: { condition: service_healthy }
@@ -576,7 +579,7 @@ services:
     build:
       context: ../..
       dockerfile: services/transaction/Dockerfile
-    image: landexchange-dev/transaction-service:local
+    image: registry.fourier.group/geo/transaction-service:${GEO_IMAGE_TAG:-dev1}
     depends_on: *svc_deps
     environment:
       Observability__UseOtlpExporter: "false"
@@ -605,7 +608,7 @@ services:
     build:
       context: ../..
       dockerfile: services/pricing/Dockerfile
-    image: landexchange-dev/pricing-service:local
+    image: registry.fourier.group/geo/pricing-service:${GEO_IMAGE_TAG:-dev1}
     depends_on: *svc_deps
     environment:
       Gddd__Outbox__BootstrapServers: kafka:9092
@@ -656,7 +659,7 @@ services:
     build:
       context: ../..
       dockerfile: services/document/Dockerfile
-    image: landexchange-dev/document-service:local
+    image: registry.fourier.group/geo/document-service:${GEO_IMAGE_TAG:-dev1}
     depends_on:
       <<: *svc_deps
       minio: { condition: service_healthy }
@@ -728,7 +731,7 @@ services:
     build:
       context: ../..
       dockerfile: services-go/blockchain/Dockerfile
-    image: landexchange-dev/blockchain-service:local
+    image: registry.fourier.group/geo/blockchain-service:${GEO_IMAGE_TAG:-dev1}
     depends_on: &go_deps
       postgres: { condition: service_healthy }
       kafka: { condition: service_healthy }
@@ -772,7 +775,7 @@ services:
     build:
       context: ../..
       dockerfile: services-go/notification/Dockerfile
-    image: landexchange-dev/notification-service:local
+    image: registry.fourier.group/geo/notification-service:${GEO_IMAGE_TAG:-dev1}
     depends_on:
       <<: *go_deps
       rabbitmq: { condition: service_healthy }
@@ -826,7 +829,7 @@ services:
     build:
       context: ../..
       dockerfile: services-go/integration-gateway/Dockerfile
-    image: landexchange-dev/integration-gateway:local
+    image: registry.fourier.group/geo/integration-gateway:${GEO_IMAGE_TAG:-dev1}
     depends_on:
       <<: *go_deps
       redis: { condition: service_healthy }
@@ -918,7 +921,7 @@ services:
     build:
       context: ../..
       dockerfile: services/reporting/Dockerfile
-    image: landexchange-dev/reporting-service:local
+    image: registry.fourier.group/geo/reporting-service:${GEO_IMAGE_TAG:-dev1}
     depends_on:
       <<: *svc_deps
       minio: { condition: service_healthy }
@@ -976,7 +979,7 @@ services:
       dockerfile: ../infra/web/Dockerfile
       args:
         PORTAL: citizen
-    image: landexchange-dev/citizen-web:local
+    image: registry.fourier.group/geo/citizen-web:${GEO_IMAGE_TAG:-dev1}
     environment:
       # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
       TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
@@ -999,7 +1002,7 @@ services:
       dockerfile: ../infra/web/Dockerfile
       args:
         PORTAL: admin
-    image: landexchange-dev/admin-web:local
+    image: registry.fourier.group/geo/admin-web:${GEO_IMAGE_TAG:-dev1}
     environment:
       # Issuer realm cán bộ trình duyệt thấy (cùng nguồn qua gateway quản trị), oidc.ts. CẦN CHỐT: T2.1-OIDC-HOSTNAME.
       OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"

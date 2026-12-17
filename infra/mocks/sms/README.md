@@ -30,5 +30,5 @@ Thư điện tử không có giả lập riêng: dùng mailpit (`axllent/mailpit
 đọc thư cổng 8025.
 
 ```
-go test ./... && docker build -t landexchange-dev/sms-mock:local .
+go test ./... && docker build -t registry.fourier.group/geo/sms-mock:dev1 .
 ```

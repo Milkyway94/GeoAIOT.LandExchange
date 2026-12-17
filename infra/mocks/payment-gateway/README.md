@@ -50,7 +50,7 @@ Chọn bằng header `X-Mock-Scenario`, `PUT /mock/scenario` hoặc biến `PAYM
 
 ```bash
 make mocks-test
-docker build -t landexchange-dev/payment-gateway-mock:local infra/mocks/payment-gateway
+docker build -t registry.fourier.group/geo/payment-gateway-mock:dev1 infra/mocks/payment-gateway
 ```
 
 Trong Compose: dịch vụ `payment-gateway-mock` của hồ sơ `v2`, địa chỉ `http://payment-gateway-mock:8080`.

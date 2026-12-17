@@ -23,5 +23,5 @@ Biến môi trường: `ZALO_MOCK_ADDR` (mặc định `:8080`), `ZALO_MOCK_ACCE
 kiểm), `ZALO_MOCK_SCENARIO`, `ZALO_MOCK_FAIL_COUNT`. Nhật ký của giả lập che số điện thoại.
 
 ```
-go test ./... && docker build -t landexchange-dev/zalo-mock:local .
+go test ./... && docker build -t registry.fourier.group/geo/zalo-mock:dev1 .
 ```
