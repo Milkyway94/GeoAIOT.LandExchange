@@ -80,7 +80,8 @@ RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume t�
 ## Hồ sơ v2: service nghiệp vụ (T2.12)
 
 ```bash
-make up-v2   COMPOSE_PROJECT=x   # make up, rồi giả lập, trust-init, rồi tám service; chờ healthcheck
+make up-v2   COMPOSE_PROJECT=x   # make up, giả lập, trust-init + reporting-init, chín service, web, mẫu thông báo
+make seed-templates-dev COMPOSE_PROJECT=x  # CHỈ cụm dev: soạn + phát hành mẫu thông báo khởi tạo (up-v2 tự gọi)
 make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
 make web-smoke                   # kiểm cổng web qua hai gateway (scripts/web-smoke.py, T2.23)
 make up-web  COMPOSE_PROJECT=x   # build lại riêng citizen-web, admin-web sau khi sửa web/
@@ -213,6 +214,22 @@ lại giả lập không đổi gốc tin cậy, `trust-init` không lệch. Xo�
 `reporting-service` (T4.1) đọc kho báo cáo ClickHouse (database `reporting`, `reporting-init` tạo database rỗng)
 và ghi tệp kết xuất (bucket `report-exports`), Data Lake (bucket `data-lake`) vào MinIO; service tự tạo hai bucket.
 Chưa chạy ETL thì API báo cáo trả 502 `INTEGRATION_UNAVAILABLE` (chưa có lần tổng hợp nào), không trả số giả.
+`up-v2` chạy `reporting-init` cùng đợt với `trust-init`, trước chín service (T4.25, V4 lần 1 L1: service dựng với
+`--no-deps` nên `depends_on` không chờ init). Healthcheck của `reporting-service` gọi `/readyz` (PostgreSQL, database
+ClickHouse `reporting`, bucket kết xuất), nên thiếu database thì `up --wait` báo lỗi thay vì đánh dấu `healthy`.
+Dev seed có một lịch báo cáo định kỳ GIẢ LẬP `gia_lap_bao_cao_thang` (T4.25, V4 G-03): hợp đồng chưa có đường tạo
+lịch, danh sách báo cáo thật `CẦN CHỐT` (docs/03 mục 10.21); tác vụ nền mở kỳ tháng vừa kết thúc cho lịch này.
+
+Mẫu thông báo khởi tạo (T4.25, V4 lần 1 G-02): bước cuối của `up-v2` là `make seed-templates-dev`
+(`scripts/nap-mau-thong-bao.py`). Chỉ cho cụm máy phát triển: script dừng nếu `notification-service` không ở
+`GDDD_ENV=dev`. Hai bước theo `services-go/notification/README.md`, giữ luật hai người (QT-TP2):
+1. `notification-service -seed-templates -seed-drafted-by <GL 02>` (container dùng một lần cùng ảnh): bản nháp v1
+   của các mẫu khởi tạo, người soạn là cán bộ dev seed GL 02 (DỮ LIỆU GIẢ LẬP);
+2. cán bộ dev seed GL 04 (`unit_leader`, có `template.publish`, khác người soạn) phát hành từng bản nháp do GL 02
+   soạn qua `POST /api/v1/admin/templates/{code}/drafts/{draft_id}/publish` của gateway quản trị; service ghi
+   nhật ký kiểm toán như mọi lần phát hành. Như `smoke-v2`, GL 04 được gắn tạm với tài khoản Keycloak tạm rồi trả
+   lại `external_id` giữ chỗ và xoá tài khoản.
+Staging, prod không dùng bước này: lãnh đạo đọc và phát hành từng mẫu trên màn A-15. Chạy lại không đổi gì.
 Đường CDC đầy đủ (Debezium, dbt) chạy bằng lớp phủ `infra/etl/docker-compose.etl.yml`, xem `infra/etl/README.md`.
 
 Kiểm khói: mọi dịch vụ healthy; `/readyz` của service có điểm này; lấy token cán bộ thật (tài khoản tạm

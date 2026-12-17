@@ -4,3 +4,5 @@ finance:
   revenueAccount: "999800000002"
   # CẦN CHỐT: T3.2-ORDER-EXPIRY — giá trị chạy dev theo infra/compose.
   onlineOrderLifetime: "1.00:00:00"
+  # Tên GIẢ LẬP của bản triển khai mẫu.
+  treasuryName: "Kho bạc Nhà nước Tỉnh Mẫu (giả lập)"

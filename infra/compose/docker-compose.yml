@@ -588,6 +588,9 @@ services:
       Finance__HoldingAccount: "${TREASURY_HOLDING_ACCOUNT:-999800000001}"
       Finance__RevenueAccount: "${TREASURY_REVENUE_ACCOUNT:-999800000002}"
       Finance__OnlineOrderLifetime: "${TRANSACTION_ONLINE_ORDER_LIFETIME:-1.00:00:00}"
+      # T4.25 (theo T4.26, V4 lần 1 L4): tên Kho bạc thụ hưởng, không viết cứng trong mã. Thiếu thì POST /payment-orders,
+      # POST /cases/{id}/escrow trả 503. Giá trị GIẢ LẬP. CẦN CHỐT: CC-15 — tên Kho bạc thật của bản triển khai.
+      Finance__TreasuryName: "${TRANSACTION_TREASURY_NAME:-Kho bạc Nhà nước (giả lập)}"
       # T4.15 (hợp đồng T4.C2, docs/04 QT-F28, docs/05 mục 5.4): return_url của POST /payment-orders/{id}/transactions
       # chỉ nhận các tiền tố này — cổng web công dân và ứng dụng điện thoại. Đề xuất của tài liệu, CẦN CHỐT: CC-229
       # (Cổng thanh toán có nhận địa chỉ quay về không phải https:// không).
@@ -806,6 +809,13 @@ services:
       GDDD_AUTH_OFFICER_AUDIENCE: gddd-admin-api
       GDDD_AUTH_OFFICER_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
       GDDD_AUTH_OFFICER_SUBJECT_CLAIM: sub
+      # Giá trị riêng của bản triển khai trong mẫu thông báo (task T4.29, M-22): bản can-tho, môi trường dev. Dùng chung
+      # biến với khối web &web_locality (cùng giá trị hiển thị); thiếu thì mẫu hiện câu trung tính.
+      # CẦN CHỐT: CC-111 — tổng đài chưa xác nhận, để trống.
+      GDDD_LOCALITY_NAME: "${LOCALITY_NAME-TP. Cần Thơ}"
+      GDDD_LOCALITY_SHORT_NAME: "${LOCALITY_SHORT_NAME-Cần Thơ}"
+      GDDD_REGISTRY_OFFICE_NAME: "${REGISTRY_OFFICE_NAME-Văn phòng Đăng ký đất đai TP. Cần Thơ}"
+      GDDD_SUPPORT_HOTLINE: "${SUPPORT_HOTLINE-}"
     healthcheck:
       <<: *hc
       test: ["CMD", "/notification-service", "-healthcheck"]
@@ -929,7 +939,12 @@ services:
       # CẦN CHỐT: T2.5-PRESIGN-HOST — địa chỉ trình duyệt dùng để tải tệp kết xuất (presigned URL).
       Storage__PublicEndpoint: http://localhost:${MINIO_HOST_PORT:-15400}
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Reporting=\"$$SVC_REPORTING_PG_CONNECTION\" ClickHouse__User=\"$$CLICKHOUSE_USER\" ClickHouse__Password=\"$$CLICKHOUSE_PASSWORD\" Storage__AccessKey=\"$$MINIO_ROOT_USER\" Storage__SecretKey=\"$$MINIO_ROOT_PASSWORD\"; exec dotnet Gddd.Reporting.Api.dll"]
-    healthcheck: *dotnet_hc
+    # T4.25 (V4 lần 1 L1): healthcheck gọi /readyz (PostgreSQL, ClickHouse database reporting, bucket kết xuất; cả ba
+    # trong cụm, không phụ thuộc service khác) để "up --wait" báo lỗi khi thiếu reporting-init, không chỉ /healthz.
+    healthcheck:
+      <<: *hc
+      start_period: 30s
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
 
   # ---------------------------------------------------------------------------------------------
   # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của web/ (docs/02 dòng 960, đề xuất của tài liệu),

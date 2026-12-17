@@ -77,3 +77,10 @@ env:
   GDDD_AUTH_OFFICER_AUDIENCE: gddd-admin-api
   GDDD_AUTH_OFFICER_JWKS_URL: "{{ .Values.global.keycloak.internalUrl }}/realms/officers/protocol/openid-connect/certs"
   GDDD_AUTH_OFFICER_SUBJECT_CLAIM: sub
+  # Giá trị riêng của bản triển khai trong mẫu thông báo (task T4.29, M-22; services-go/notification/README.md): lấy từ
+  # global.locality của deployments/<bản>/values.yaml như chart web. Rỗng sau tpl thì gddd-lib bỏ biến, mẫu hiện câu
+  # trung tính. Tổng đài: CẦN CHỐT CC-111.
+  GDDD_LOCALITY_NAME: '{{ dig "locality" "name" "" .Values.global }}'
+  GDDD_LOCALITY_SHORT_NAME: '{{ dig "locality" "shortName" "" .Values.global }}'
+  GDDD_REGISTRY_OFFICE_NAME: '{{ dig "locality" "registryOfficeName" "" .Values.global }}'
+  GDDD_SUPPORT_HOTLINE: '{{ dig "locality" "supportHotline" "" .Values.global }}'

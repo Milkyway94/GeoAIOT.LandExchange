@@ -4,3 +4,6 @@ finance:
   revenueAccount: ""
   # CẦN CHỐT: T3.2-ORDER-EXPIRY.
   onlineOrderLifetime: ""
+  # CẦN CHỐT: CC-15 — tên Kho bạc thụ hưởng của địa phương triển khai. Để trống: đơn nộp, đặt cọc trả 503
+  # (như hai số tài khoản ở trên).
+  treasuryName: ""
