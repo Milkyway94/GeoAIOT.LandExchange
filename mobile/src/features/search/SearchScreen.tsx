@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: TOUCH_MIN + 4,
   },
-  input: { flex: 1, fontSize: 16, fontFamily: FONT_FAMILY[400], paddingVertical: 10 },
+  input: { flex: 1, fontSize: 16, fontFamily: FONT_FAMILY[400], paddingVertical: 10, minHeight: TOUCH_MIN },
   strip: { paddingHorizontal: SPACE.s16, paddingBottom: SPACE.s8 },
   mapBtn: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderRadius: RADIUS.card, paddingHorizontal: 12, minHeight: TOUCH_MIN },
 });

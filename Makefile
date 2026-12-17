@@ -5,7 +5,7 @@ SHELL := /bin/bash
 COMPOSE_FILE := infra/compose/docker-compose.yml
 # Nội suy biến trong docker-compose.yml: .env.example rồi .env (nếu có) đè. Cổng máy chủ có mặc định trong
 # docker-compose.yml; bí mật của service Go hồ sơ v2 chỉ có qua đây (T2.12).
-ENV_FILE := --env-file .env.example $(if $(wildcard .env),--env-file .env,)
+ENV_FILE := --env-file .env.example $(if $(wildcard .env),--env-file .env,) $(if $(wildcard .env.dev),--env-file .env.dev,)
 # Đổi tên dự án Compose (ví dụ chạy song song nhiều worktree): make up COMPOSE_PROJECT=ten-khac.
 COMPOSE_PROJECT ?= landexchange-dev
 COMPOSE := docker compose -p $(COMPOSE_PROJECT) -f $(COMPOSE_FILE) $(ENV_FILE)
