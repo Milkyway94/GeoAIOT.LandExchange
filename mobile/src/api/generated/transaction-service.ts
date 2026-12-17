@@ -746,6 +746,13 @@ export interface paths {
          *     chính thức ở bước 3. Khi không tra cứu được nguồn (ví dụ Toà án nhân dân
          *     chưa liên thông) thì trả manual_check, không trả pass.
          *
+         *     QT-PC1 (task T4.C4, đề xuất của tài liệu, từ báo cáo V4 lần 1 L5): chỉ nhận khi hồ sơ
+         *     ở draft hoặc awaiting_supplement (công dân còn chỉnh hồ sơ); trạng thái khác trả 422
+         *     CASE_INVALID_TRANSITION, không ghi dòng nào. CẦN CHỐT: T4.26-PRECHECK-STATES (CC-237).
+         *     QT-PC2: khi hồ sơ đã có kết luận chính thức của bước 3 (is_preliminary = false) thì mọi
+         *     chỗ hiển thị và dữ liệu gửi tổ chức công chứng dùng kết luận chính thức, không dùng bản
+         *     tự kiểm dù bản tự kiểm ghi sau (docs/04 QT-PC2).
+         *
          */
         post: {
             parameters: {
@@ -770,6 +777,7 @@ export interface paths {
                     };
                 };
                 404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
                 502: components["responses"]["IntegrationUnavailable"];
             };
         };
@@ -1044,7 +1052,7 @@ export interface paths {
                          * Format: uri
                          * @description Địa chỉ Cổng thanh toán chuyển trình duyệt về sau khi nộp (docs/04 QT-F28, task T4.C2, đề xuất).
                          *     Phải bắt đầu bằng một tiền tố trong cấu hình Payment:AllowedReturnUrlPrefixes của
-                         *     transaction-service (cổng web: <origin cổng công dân>/ho-so/; ứng dụng: sangddcantho://ho-so/,
+                         *     transaction-service (cổng web: <origin cổng công dân>/ho-so/; ứng dụng: <lược đồ ứng dụng>://ho-so/,
                          *     CẦN CHỐT CC-229); không khớp: 400 VALIDATION_FAILED, issue not_allowed. Vắng thì dùng địa chỉ
                          *     mặc định của cổng web. Tham số trên địa chỉ này không bao giờ là căn cứ đã thu tiền.
                          *
@@ -1752,7 +1760,7 @@ export interface paths {
         put?: never;
         /**
          * Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị
-         * @description Ngưỡng mặc định 10 tỷ đồng, cấu hình trong two_level_approval_vnd.
+         * @description Ngưỡng là cấu hình two_level_approval_vnd (system_setting) của bản triển khai.
          *     Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): action_code
          *     case.leader_approve, hoặc case.leader_reject khi decision = reject; không
          *     hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502 INTEGRATION_UNAVAILABLE.
@@ -5883,7 +5891,7 @@ export interface components {
             status?: components["schemas"]["PaymentOrderStatus"];
             /** @description Nội dung chuyển khoản phải ghi đúng để đối soát tự khớp mã hồ sơ */
             transfer_memo?: string | null;
-            /** @example Kho bạc Nhà nước TP Cần Thơ */
+            /** @example Kho bạc Nhà nước (dữ liệu giả lập) */
             beneficiary_name?: string;
             beneficiary_account?: string;
             gateway_redirect_url?: string | null;
@@ -6513,7 +6521,7 @@ export interface components {
              *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
              *     (task T2.C1). Trường vẫn luôn có mặt.
              *
-             * @example Phường Tân An
+             * @example Phường Giả Lập Một (dữ liệu giả lập)
              */
             name: string | null;
             /** @enum {string} */
@@ -6528,7 +6536,7 @@ export interface components {
              *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
              *     suy tên. CẦN CHỐT: CC-99.
              *
-             * @example Hậu Giang cũ
+             * @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
              */
             legacy_province_name?: string | null;
         };

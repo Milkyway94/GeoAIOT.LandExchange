@@ -6,8 +6,12 @@
 // Truy cập nguyên văn process.env.EXPO_PUBLIC_* để Expo nhúng giá trị lúc build. Giá trị chưa đặt thì hiển thị trung tính
 // như web: bỏ phần tên địa phương, ẩn tổng đài và địa chỉ, không tự suy tên.
 
-/** Lược đồ mặc định khi chưa đặt EXPO_PUBLIC_APP_SCHEME. CẦN CHỐT: CC-228 (đề xuất đang áp của docs/04 QT-VR7). */
-export const DEFAULT_APP_SCHEME = "sangddcantho";
+/**
+ * Lược đồ mặc định khi chưa đặt EXPO_PUBLIC_APP_SCHEME: tên trung tính, không mang tên địa phương (docs/10 mục 10.8.5).
+ * Chỉ dùng cho chạy thử và kiểm thử; mỗi bản triển khai đặt lược đồ riêng trong env/<bản>.env.
+ * CẦN CHỐT: CC-228 (lược đồ riêng hay App Link/Universal Link, docs/04 QT-VR7).
+ */
+export const DEFAULT_APP_SCHEME = "sangdd";
 
 /** Tên chung của cơ quan chủ quản theo mô hình sau sắp xếp; tên đầy đủ ghép thêm tên địa phương. */
 const OPERATOR_BASE = "Sở Nông nghiệp và Môi trường";

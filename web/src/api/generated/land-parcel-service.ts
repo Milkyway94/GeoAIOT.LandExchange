@@ -706,12 +706,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Danh mục 103 phường, xã đang hiệu lực
+         * Danh mục phường, xã đang hiệu lực
          * @description Danh mục phường, xã cho cổng quản trị (docs/04 mục 3.15, G-ADMIN-UNITS của báo cáo V2 lần 5).
          *     Cổng quản trị đi qua cụm gateway quản trị nên dùng đường này, không dùng /admin-units công
          *     khai (cụm quản trị không chuyển đường công khai, trả 404). Chỉ cấp ward, commune, đang hiệu lực
          *     (status active, valid_to null); không có cấp huyện. Có phân trang theo quy ước chung: page_size
-         *     tối đa 100 nên 103 đơn vị cần hai trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
+         *     tối đa 100 nên danh mục trên 100 đơn vị cần nhiều trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
          *     công khai (code, name, level, legacy_province_code) cộng trường quản trị; khai ở task T3.C0,
          *     đề xuất của tài liệu, khớp dữ liệu service đang trả (trước đó khai object không lược đồ).
          *
@@ -1447,7 +1447,7 @@ export interface paths {
          * @description Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
          *     docs/07-man-hinh.md mục 2 cho bộ lọc tra cứu. Đường dẫn công khai, không thuộc
          *     nhóm /admin/** của cổng quản trị. Nguồn: bảng admin_unit, chỉ cấp ward, commune
-         *     (không có cấp huyện). Không phân trang: danh mục có 103 đơn vị đang hiệu lực.
+         *     (không có cấp huyện). Không phân trang: trả toàn bộ đơn vị cấp xã đang hiệu lực của bản triển khai.
          *     legacy_province_code cho phép nhóm phường xã theo địa bàn trước sắp xếp.
          *
          */
@@ -1792,7 +1792,7 @@ export interface components {
         GeocodeResult: {
             /** @enum {string} */
             kind: "admin_unit" | "parcel" | "address";
-            /** @example Phường Tân An */
+            /** @example Phường Giả Lập Một (dữ liệu giả lập) */
             label: string;
             admin_unit?: components["schemas"]["AdminUnitRef"] | null;
             /** @description Chỉ có khi kind = parcel */
@@ -1993,7 +1993,7 @@ export interface components {
              *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
              *     (task T2.C1). Trường vẫn luôn có mặt.
              *
-             * @example Phường Tân An
+             * @example Phường Giả Lập Một (dữ liệu giả lập)
              */
             name: string | null;
             /** @enum {string} */
@@ -2008,7 +2008,7 @@ export interface components {
              *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
              *     suy tên. CẦN CHỐT: CC-99.
              *
-             * @example Hậu Giang cũ
+             * @example Tỉnh Giả Lập A (cũ, dữ liệu giả lập)
              */
             legacy_province_name?: string | null;
         };

@@ -41,7 +41,7 @@ Mẫu bộ biến: `env/can-tho.env`, `env/trien-khai-mau.env` (DỮ LIỆU GI�
 | `EXPO_PUBLIC_SUPPORT_HOTLINE` | chưa đặt (không hiển thị) | Chân trang, nút gọi ở màn phản ánh, hướng dẫn (`tel:` lấy phần số đầu chuỗi) |
 | `EXPO_PUBLIC_SUPPORT_ADDRESS` | chưa đặt (không hiển thị) | Chân trang, nơi tiếp công dân |
 | `EXPO_PUBLIC_LEGACY_PROVINCES` | rỗng | Địa bàn cấp tỉnh trước 01/7/2025, dạng `mã:tên,mã:tên`; mục chỉ có mã thì tên "Mã <mã>" (màn hiện tại lấy tên địa bàn cũ từ API) |
-| `EXPO_PUBLIC_APP_SCHEME` | `sangddcantho` | Lược đồ liên kết sâu, `app.config.ts` "scheme" (CẦN CHỐT: CC-228) |
+| `EXPO_PUBLIC_APP_SCHEME` | `sangdd` (trung tính, chỉ để chạy thử) | Lược đồ liên kết sâu, `app.config.ts` "scheme"; mỗi bản triển khai phải đặt riêng: `env/can-tho.env` là `sangddcantho`, `env/trien-khai-mau.env` là `sangddmau` (CẦN CHỐT: CC-228) |
 | `EXPO_PUBLIC_MAP_INITIAL_VIEW` | chưa đặt (toàn quốc) | Khung nhìn bản đồ ban đầu, `kinh độ,vĩ độ,mức thu phóng` |
 | `EXPO_PUBLIC_MAP_INITIAL_BOUNDS` | suy từ `MAP_INITIAL_VIEW`; không có cả hai thì toàn quốc | Khung tải danh sách ban đầu, `tây,nam,đông,bắc` |
 | `APP_SLUG`, `APP_BUNDLE_ID` | `san-gddd`, `vn.gov.sangddd` | Chỉ lúc build: slug Expo, định danh gói iOS/Android (CẦN CHỐT: CC-231) |

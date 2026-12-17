@@ -4,8 +4,10 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 // Trình nạp cấu hình Expo không đọc được tệp TS khác, nên hai giá trị dưới đây lặp lại src/lib/locality.ts
-// (DEFAULT_APP_SCHEME, parseScheme); tests/locality.test.ts kiểm hai bên khớp. CẦN CHỐT: CC-228.
-export const DEFAULT_APP_SCHEME = "sangddcantho";
+// (DEFAULT_APP_SCHEME, parseScheme); tests/locality.test.tsx kiểm hai bên khớp. CẦN CHỐT: CC-228.
+// Mặc định trung tính, không mang tên địa phương (docs/10 mục 10.8.5); lược đồ thật của mỗi bản triển khai đặt qua
+// EXPO_PUBLIC_APP_SCHEME trong env/<bản>.env.
+export const DEFAULT_APP_SCHEME = "sangdd";
 const SCHEME_RE = /^[a-z][a-z0-9+.-]*$/;
 
 export function parseScheme(value: string | undefined): string {

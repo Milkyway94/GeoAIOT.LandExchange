@@ -15,11 +15,11 @@ describe("safeReturnRoute", () => {
 
 describe("parseCallback", () => {
   test("đọc code và state từ địa chỉ quay về", () => {
-    expect(parseCallback("sangddcantho://dang-nhap/xu-ly?code=abc&state=xyz")).toEqual({ code: "abc", state: "xyz" });
+    expect(parseCallback("sangdd://dang-nhap/xu-ly?code=abc&state=xyz")).toEqual({ code: "abc", state: "xyz" });
   });
   test("thiếu state thì null", () => {
-    expect(parseCallback("sangddcantho://dang-nhap/xu-ly?code=abc")).toBeNull();
-    expect(parseCallback("sangddcantho://dang-nhap/xu-ly")).toBeNull();
+    expect(parseCallback("sangdd://dang-nhap/xu-ly?code=abc")).toBeNull();
+    expect(parseCallback("sangdd://dang-nhap/xu-ly")).toBeNull();
   });
 });
 

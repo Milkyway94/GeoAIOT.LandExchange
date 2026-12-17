@@ -9,7 +9,7 @@ import { isMockFeesNotice, isMockGatewayDown } from "./scenario";
 import { PAYMENT_RETURN_PREFIX } from "@/lib/deepLink";
 import { WEB_PORTAL_URL } from "@/lib/env";
 
-/** Payment:AllowedReturnUrlPrefixes giả lập (docs/04 QT-F28): cổng web <origin>/ho-so/ và ứng dụng sangddcantho://ho-so/. */
+/** Payment:AllowedReturnUrlPrefixes giả lập (docs/04 QT-F28): cổng web <origin>/ho-so/ và ứng dụng <lược đồ ứng dụng>://ho-so/. */
 const ALLOWED_RETURN_PREFIXES: readonly string[] = [`${WEB_PORTAL_URL}/ho-so/`, PAYMENT_RETURN_PREFIX];
 
 export function isAllowedReturnUrl(url: string): boolean {
