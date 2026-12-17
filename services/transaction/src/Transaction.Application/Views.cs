@@ -270,6 +270,10 @@ public static class Views
             ["signature_status"] = d.SignatureStatus,
             ["review_status"] = d.ReviewStatus,
             ["review_note"] = d.ReviewNote,
+            // QT-RT11 (G-04 V4 lần 2): destroyed_at luôn có mặt (null khi chưa tiêu huỷ); tệp đã tiêu huỷ không có
+            // đường tải. transaction-service không giữ khoá lưu và không xin URL cho giấy tờ hồ sơ nên download_url null.
+            ["download_url"] = null,
+            ["destroyed_at"] = Json.Time(d.DestroyedAt),
             ["uploaded_at"] = Json.Time(d.UploadedAt),
             ["version"] = d.Version,
         };
