@@ -1,11 +1,36 @@
 /* Trang chủ C-01 — kích thước lấy từ Main.dc.html, chuẩn hoá về thang khoảng cách 8.4. */
 
 .h-search {
+  position: relative;
+  overflow: hidden;
   padding: 52px var(--sp-12) 44px;
   background: var(--bg);
 }
 
+/* Nền ảnh + lớp phủ theo Main.dc.html: ảnh phủ 0.22, chuyển sắc --pril → --bg phủ 0.55; nội dung nổi lên trên. */
+.h-search__bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  opacity: 0.22;
+  pointer-events: none;
+  user-select: none;
+}
+
+.h-search__veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--pril) 0%, var(--bg) 100%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
 .h-search__inner {
+  position: relative;
+  z-index: 1;
   max-width: 780px;
 }
 

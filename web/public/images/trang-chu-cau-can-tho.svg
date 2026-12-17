@@ -1,0 +1,256 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="620" viewBox="0 0 1600 620" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="title desc">
+  <title id="title">Cầu Cần Thơ bắc qua sông Hậu</title>
+  <desc id="desc">Hình minh hoạ nền trang chủ: cầu dây văng hai trụ tháp bắc qua sông Hậu, hai bờ sông có cây xanh và thuyền nhỏ.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9e0e7"/>
+      <stop offset="0.58" stop-color="#e4eff2"/>
+      <stop offset="1" stop-color="#f2f7f8"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#93bfcb"/>
+      <stop offset="0.38" stop-color="#b3d3db"/>
+      <stop offset="1" stop-color="#dcebee"/>
+    </linearGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#113a49"/>
+      <stop offset="0.5" stop-color="#1c586c"/>
+      <stop offset="1" stop-color="#0e3341"/>
+    </linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b5264"/>
+      <stop offset="1" stop-color="#0e2f3b"/>
+    </linearGradient>
+    <linearGradient id="bank" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a7365"/>
+      <stop offset="1" stop-color="#214b43"/>
+    </linearGradient>
+    <linearGradient id="bank-far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d9187"/>
+      <stop offset="1" stop-color="#3a6d63"/>
+    </linearGradient>
+    <radialGradient id="sun-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f8ebd0" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#f5e3bf" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#f5e3bf" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun-disc" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff8e8"/>
+      <stop offset="1" stop-color="#f3dcae"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Bầu trời -->
+  <rect width="1600" height="352" fill="url(#sky)"/>
+  <circle cx="1238" cy="142" r="190" fill="url(#sun-glow)"/>
+  <circle cx="1238" cy="142" r="54" fill="url(#sun-disc)" opacity="0.9"/>
+
+  <!-- Mây mỏng -->
+  <g fill="#ffffff" opacity="0.55">
+    <ellipse cx="300" cy="92" rx="150" ry="18"/>
+    <ellipse cx="390" cy="80" rx="90" ry="14"/>
+    <ellipse cx="980" cy="70" rx="130" ry="14"/>
+    <ellipse cx="1450" cy="112" rx="120" ry="13"/>
+  </g>
+
+  <!-- Đàn chim xa -->
+  <g fill="none" stroke="#4d7683" stroke-width="2" stroke-linecap="round" opacity="0.55">
+    <path d="M820 108 q10 -9 20 0 q10 -9 20 0"/>
+    <path d="M874 92 q8 -7 16 0 q8 -7 16 0"/>
+    <path d="M760 84 q7 -6 14 0 q7 -6 14 0"/>
+  </g>
+
+  <!-- Đường chân trời và đô thị xa -->
+  <g fill="#a9c7cf" opacity="0.85">
+    <rect x="60" y="306" width="38" height="44"/>
+    <rect x="106" y="288" width="26" height="62"/>
+    <rect x="140" y="314" width="56" height="36"/>
+    <rect x="204" y="296" width="24" height="54"/>
+    <rect x="236" y="320" width="70" height="30"/>
+    <rect x="664" y="312" width="30" height="38"/>
+    <rect x="700" y="294" width="22" height="56"/>
+    <rect x="728" y="316" width="48" height="34"/>
+    <rect x="860" y="306" width="28" height="44"/>
+    <rect x="894" y="322" width="64" height="28"/>
+    <rect x="1310" y="302" width="26" height="48"/>
+    <rect x="1342" y="318" width="60" height="32"/>
+    <rect x="1414" y="292" width="24" height="58"/>
+    <rect x="1446" y="312" width="54" height="38"/>
+    <rect x="1510" y="302" width="34" height="48"/>
+  </g>
+  <g fill="#8fb3bd" opacity="0.7">
+    <path d="M260 342 q18 -22 36 0 z"/>
+    <path d="M612 342 q14 -18 28 0 z"/>
+    <path d="M1004 342 q18 -20 36 0 z"/>
+    <path d="M1548 342 q16 -20 32 0 z"/>
+  </g>
+
+  <!-- Sông Hậu -->
+  <rect x="0" y="340" width="1600" height="280" fill="url(#water)"/>
+  <rect x="0" y="340" width="1600" height="3" fill="#7fa9b6" opacity="0.65"/>
+
+  <!-- Bóng cầu trên mặt nước -->
+  <g fill="#123d4d" opacity="0.12">
+    <rect x="418" y="352" width="14" height="72"/>
+    <rect x="446" y="352" width="14" height="72"/>
+    <rect x="1158" y="352" width="14" height="72"/>
+    <rect x="1186" y="352" width="14" height="72"/>
+    <rect x="0" y="352" width="1600" height="8"/>
+  </g>
+
+  <!-- Mặt cầu -->
+  <g>
+    <rect x="0" y="322" width="1600" height="4" fill="#6c97a4" opacity="0.6"/>
+    <rect x="0" y="326" width="1600" height="10" fill="url(#deck)"/>
+    <rect x="0" y="336" width="1600" height="3" fill="#0a2630"/>
+  </g>
+
+  <!-- Trụ tháp cầu dây văng -->
+  <g fill="url(#tower)">
+    <!-- Tháp trái -->
+    <polygon points="418,118 428,118 438,326 424,326"/>
+    <polygon points="446,118 456,118 462,326 448,326"/>
+    <rect x="414" y="146" width="46" height="8"/>
+    <rect x="416" y="218" width="44" height="8"/>
+    <polygon points="424,118 450,118 446,128 428,128"/>
+    <!-- Tháp phải -->
+    <polygon points="1158,118 1168,118 1178,326 1164,326"/>
+    <polygon points="1186,118 1196,118 1202,326 1188,326"/>
+    <rect x="1154" y="146" width="46" height="8"/>
+    <rect x="1156" y="218" width="44" height="8"/>
+    <polygon points="1164,118 1190,118 1186,128 1168,128"/>
+  </g>
+  <g fill="#0b2c38" opacity="0.35">
+    <rect x="414" y="154" width="46" height="2"/>
+    <rect x="416" y="226" width="44" height="2"/>
+    <rect x="1154" y="154" width="46" height="2"/>
+    <rect x="1156" y="226" width="44" height="2"/>
+  </g>
+
+  <!-- Dây văng tháp trái -->
+  <g stroke="#153f4e" stroke-width="1.6" opacity="0.62">
+    <line x1="437" y1="130" x2="388" y2="326"/>
+    <line x1="437" y1="130" x2="350" y2="326"/>
+    <line x1="437" y1="130" x2="312" y2="326"/>
+    <line x1="437" y1="130" x2="274" y2="326"/>
+    <line x1="437" y1="130" x2="236" y2="326"/>
+    <line x1="437" y1="130" x2="198" y2="326"/>
+    <line x1="437" y1="130" x2="160" y2="326"/>
+    <line x1="437" y1="130" x2="486" y2="326"/>
+    <line x1="437" y1="130" x2="524" y2="326"/>
+    <line x1="437" y1="130" x2="562" y2="326"/>
+    <line x1="437" y1="130" x2="600" y2="326"/>
+    <line x1="437" y1="130" x2="638" y2="326"/>
+    <line x1="437" y1="130" x2="676" y2="326"/>
+    <line x1="437" y1="130" x2="714" y2="326"/>
+  </g>
+  <!-- Dây văng tháp phải -->
+  <g stroke="#153f4e" stroke-width="1.6" opacity="0.62">
+    <line x1="1177" y1="130" x2="1128" y2="326"/>
+    <line x1="1177" y1="130" x2="1090" y2="326"/>
+    <line x1="1177" y1="130" x2="1052" y2="326"/>
+    <line x1="1177" y1="130" x2="1014" y2="326"/>
+    <line x1="1177" y1="130" x2="976" y2="326"/>
+    <line x1="1177" y1="130" x2="938" y2="326"/>
+    <line x1="1177" y1="130" x2="900" y2="326"/>
+    <line x1="1177" y1="130" x2="1226" y2="326"/>
+    <line x1="1177" y1="130" x2="1264" y2="326"/>
+    <line x1="1177" y1="130" x2="1302" y2="326"/>
+    <line x1="1177" y1="130" x2="1340" y2="326"/>
+    <line x1="1177" y1="130" x2="1378" y2="326"/>
+    <line x1="1177" y1="130" x2="1416" y2="326"/>
+    <line x1="1177" y1="130" x2="1454" y2="326"/>
+  </g>
+  <!-- Đèn trên đỉnh tháp -->
+  <g fill="#b58a42">
+    <circle cx="437" cy="116" r="3.2"/>
+    <circle cx="1177" cy="116" r="3.2"/>
+  </g>
+
+  <!-- Gợn sóng -->
+  <g fill="none" stroke="#f6fbfc" stroke-width="2" opacity="0.45" stroke-linecap="round">
+    <path d="M120 386 q34 -8 68 0 t68 0"/>
+    <path d="M540 404 q28 -7 56 0 t56 0"/>
+    <path d="M900 388 q32 -8 64 0 t64 0"/>
+    <path d="M1290 412 q30 -7 60 0 t60 0"/>
+    <path d="M330 462 q36 -9 72 0 t72 0"/>
+    <path d="M720 478 q30 -7 60 0 t60 0"/>
+    <path d="M1180 492 q34 -8 68 0 t68 0"/>
+    <path d="M520 532 q38 -9 76 0 t76 0"/>
+    <path d="M980 548 q32 -7 64 0 t64 0"/>
+  </g>
+  <g fill="none" stroke="#5c8a98" stroke-width="1.6" opacity="0.35" stroke-linecap="round">
+    <path d="M200 426 q30 -6 60 0 t60 0"/>
+    <path d="M780 432 q26 -6 52 0 t52 0"/>
+    <path d="M1380 452 q28 -6 56 0 t56 0"/>
+    <path d="M420 502 q30 -6 60 0 t60 0"/>
+    <path d="M1120 522 q28 -6 56 0 t56 0"/>
+  </g>
+
+  <!-- Thuyền nhỏ trên sông -->
+  <g transform="translate(1010 462)">
+    <ellipse cx="4" cy="24" rx="74" ry="6" fill="#224b57" opacity="0.18"/>
+    <path d="M-64 14 Q0 38 66 14 L56 2 L-54 2 Z" fill="#1b4553"/>
+    <rect x="-22" y="-14" width="40" height="16" rx="2" fill="#2a6578"/>
+    <rect x="-12" y="-22" width="18" height="8" fill="#3a778c"/>
+    <path d="M44 -4 L72 -26 L72 -2 Z" fill="#d9c191" opacity="0.85"/>
+    <path d="M-74 18 q16 6 32 0" fill="none" stroke="#f6fbfc" stroke-width="2" opacity="0.6"/>
+    <path d="M58 20 q18 6 36 0" fill="none" stroke="#f6fbfc" stroke-width="2" opacity="0.55"/>
+  </g>
+
+  <!-- Bờ trái: cây xanh và dừa nước -->
+  <path d="M0 620 L0 470 Q150 484 300 520 Q450 556 610 620 Z" fill="url(#bank)"/>
+  <path d="M0 620 L0 498 Q160 512 330 556 Q430 584 520 620 Z" fill="#1d443d" opacity="0.55"/>
+  <g fill="#1d4a41">
+    <circle cx="90" cy="466" r="34"/>
+    <circle cx="132" cy="478" r="28"/>
+    <circle cx="52" cy="486" r="30"/>
+    <circle cx="216" cy="506" r="30"/>
+    <circle cx="258" cy="516" r="24"/>
+    <circle cx="342" cy="538" r="24"/>
+  </g>
+  <g fill="#2f6459" opacity="0.8">
+    <circle cx="74" cy="458" r="20"/>
+    <circle cx="120" cy="468" r="16"/>
+    <circle cx="206" cy="496" r="17"/>
+  </g>
+  <!-- Dừa nước bờ trái -->
+  <g fill="none" stroke="#173f38" stroke-linecap="round">
+    <path d="M394 566 Q388 526 380 494" stroke-width="5"/>
+    <path d="M380 494 Q352 478 332 486" stroke-width="3"/>
+    <path d="M380 494 Q362 466 340 462" stroke-width="3"/>
+    <path d="M380 494 Q388 462 410 452" stroke-width="3"/>
+    <path d="M380 494 Q410 478 432 486" stroke-width="3"/>
+    <path d="M380 494 Q384 472 372 456" stroke-width="3"/>
+    <path d="M476 590 Q470 550 462 522" stroke-width="5"/>
+    <path d="M462 522 Q436 508 416 516" stroke-width="3"/>
+    <path d="M462 522 Q446 496 424 492" stroke-width="3"/>
+    <path d="M462 522 Q470 492 490 482" stroke-width="3"/>
+    <path d="M462 522 Q492 508 514 516" stroke-width="3"/>
+  </g>
+
+  <!-- Bờ phải: cây xanh -->
+  <path d="M1600 620 L1600 496 Q1470 508 1330 540 Q1190 576 1080 620 Z" fill="url(#bank-far)"/>
+  <path d="M1600 620 L1600 522 Q1490 536 1370 566 Q1280 590 1210 620 Z" fill="#255248" opacity="0.6"/>
+  <g fill="#245348">
+    <circle cx="1528" cy="488" r="30"/>
+    <circle cx="1486" cy="500" r="24"/>
+    <circle cx="1566" cy="504" r="28"/>
+    <circle cx="1420" cy="522" r="24"/>
+    <circle cx="1374" cy="534" r="22"/>
+  </g>
+  <g fill="#346b60" opacity="0.8">
+    <circle cx="1514" cy="480" r="16"/>
+    <circle cx="1408" cy="514" r="14"/>
+  </g>
+
+  <!-- Cỏ ven bờ -->
+  <g stroke="#1b453d" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.75">
+    <path d="M40 620 q6 -34 18 -50"/>
+    <path d="M62 620 q-2 -28 10 -44"/>
+    <path d="M700 620 q8 -30 22 -44"/>
+    <path d="M1180 620 q10 -30 24 -42"/>
+    <path d="M1580 620 q-8 -30 -20 -42"/>
+    <path d="M1090 620 q-6 -26 -18 -40"/>
+  </g>
+</svg>

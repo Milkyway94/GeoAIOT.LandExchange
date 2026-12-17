@@ -28,6 +28,18 @@ export function HomeSearch() {
 
   return (
     <section className="h-search" aria-labelledby="h-search-title">
+      {/* Nền minh hoạ Cầu Cần Thơ và lớp phủ chuyển sắc — Main.dc.html (ảnh gốc trong artboard không kèm trong gói
+          thiết kế, xem design/README.md; thay tệp SVG này bằng ảnh chính thức khi có). */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- tệp SVG tĩnh nội bộ, không cần bộ tối ưu ảnh */}
+      <img
+        className="h-search__bg"
+        src="/images/trang-chu-cau-can-tho.svg"
+        alt=""
+        aria-hidden="true"
+        width={1600}
+        height={620}
+      />
+      <div className="h-search__veil" aria-hidden="true" />
       <div className="h-search__inner">
         <h1 id="h-search-title" className="c-page-title">
           Tra cứu thông tin đất đai

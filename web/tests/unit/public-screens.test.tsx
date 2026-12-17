@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CasesPage } from "@/features/cases/CasesPage";
+import { HomeSearch } from "@/features/home/HomeSearch";
 import { HomeCoverage, HomeStats } from "@/features/home/HomeCoverage";
 import { GuidePage } from "@/features/public/guide/GuidePage";
 import { LandPricePage } from "@/features/public/land-price/LandPricePage";
@@ -50,6 +51,18 @@ describe("C-01 số liệu trang chủ từ /digitization-coverage", () => {
     expect(await screen.findByText("Sóc Trăng (cũ)")).toBeInTheDocument();
     expect(container.querySelectorAll(".pb")).toHaveLength(0);
     expect(screen.getByText(/Tỷ lệ chưa có số liệu/)).toBeInTheDocument();
+  });
+});
+
+describe("C-01 nền ảnh khu tra cứu trang chủ", () => {
+  it("có ảnh nền minh hoạ và lớp phủ chuyển sắc; ảnh trang trí bị bỏ qua bởi trình đọc màn hình", () => {
+    const { container } = renderWithClient(<HomeSearch />);
+    const img = container.querySelector<HTMLImageElement>(".h-search__bg");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("src")).toBe("/images/trang-chu-cau-can-tho.svg");
+    expect(img?.getAttribute("alt")).toBe("");
+    expect(img?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector(".h-search__veil")).not.toBeNull();
   });
 });
 
