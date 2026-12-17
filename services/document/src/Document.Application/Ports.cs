@@ -156,6 +156,12 @@ public interface IDocumentStore
     /// <summary>Loại giấy tờ theo mã; null khi không có.</summary>
     Task<DocumentType?> FindDocumentTypeAsync(string code, CancellationToken cancellationToken);
 
+    /// <summary>Loại giấy tờ theo mã, có theo dõi thay đổi để sửa (QT-RT6b); null khi không có.</summary>
+    Task<DocumentType?> FindDocumentTypeForUpdateAsync(string code, CancellationToken cancellationToken);
+
+    /// <summary>Mã dòng danh mục thời hạn lưu trữ có trong retention_policy không (QT-RT6b).</summary>
+    Task<bool> RetentionPolicyExistsAsync(string code, CancellationToken cancellationToken);
+
     /// <summary>Danh mục loại giấy tờ theo sort_order.</summary>
     Task<PageResult<DocumentType>> ListDocumentTypesAsync(PageRequest page, CancellationToken cancellationToken);
 

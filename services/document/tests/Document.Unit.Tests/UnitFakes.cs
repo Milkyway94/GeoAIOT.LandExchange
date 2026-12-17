@@ -86,8 +86,16 @@ internal sealed class FakeStore : IDocumentStore
 
     public Guid? VisibleToCitizen { get; set; }
 
+    public HashSet<string> RetentionPolicies { get; } = new(StringComparer.Ordinal);
+
     public Task<DocumentType?> FindDocumentTypeAsync(string code, CancellationToken cancellationToken) =>
         Task.FromResult(Types.FirstOrDefault(t => t.Code == code));
+
+    public Task<DocumentType?> FindDocumentTypeForUpdateAsync(string code, CancellationToken cancellationToken) =>
+        Task.FromResult(Types.FirstOrDefault(t => t.Code == code));
+
+    public Task<bool> RetentionPolicyExistsAsync(string code, CancellationToken cancellationToken) =>
+        Task.FromResult(RetentionPolicies.Contains(code));
 
     public Task<PageResult<DocumentType>> ListDocumentTypesAsync(PageRequest page, CancellationToken cancellationToken) =>
         Task.FromResult(new PageResult<DocumentType>(Types, Types.Count));
