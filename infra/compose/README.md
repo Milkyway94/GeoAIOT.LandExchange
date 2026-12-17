@@ -179,6 +179,9 @@ registry bằng `docker compose -f infra/compose/docker-compose.yml --env-file .
 `docker login registry.fourier.group` (hoặc `make up`/`make up-v2` để dựng ảnh trước). Ảnh `reporting-dbt` của
 lớp phủ `infra/etl/docker-compose.etl.yml` cũng theo quy ước này.
 
+Triển khai một lệnh: `./deploy_dev.sh` ở gốc kho — hỏi tên dự án Compose, thẻ ảnh `dev<tag>`, đăng nhập
+`registry.fourier.group`, kéo ảnh, bật/tắt lớp ETL, kiểm khói; đọc `.env.dev` (gitignore) đè `.env.example`.
+
 Hồ sơ Compose `v2` (`make up` không dựng nhóm này). Service build từ Dockerfile của chính nó (ngữ cảnh
 gốc kho), không lộ cổng máy chủ: gọi qua `gateway-public`, `gateway-admin` (tên dịch vụ trùng node
 upstream trong `infra/gateway/apisix`). Cấu hình theo `appsettings.json` của từng service; giá trị bí mật

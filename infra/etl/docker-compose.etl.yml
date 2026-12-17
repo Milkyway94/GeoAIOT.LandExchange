@@ -11,6 +11,9 @@ x-etl-env: &etl_env
       required: true
     - path: ../../.env
       required: false
+    # Tệp môi trường phát triển chuẩn (.env.dev, gitignore — không commit). Có tệp thì đè lên trên.
+    - path: ../../.env.dev
+      required: false
 
 services:
   # Mở đăng nhập cho gddd_cdc (db/common/migrations/V003__cdc.sql tạo NOLOGIN), một lần rồi thoát.
