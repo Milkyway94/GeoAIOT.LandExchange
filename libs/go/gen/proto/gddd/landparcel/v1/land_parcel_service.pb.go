@@ -1693,7 +1693,7 @@ type AdminUnit struct {
 	PreviousCode *string `protobuf:"bytes,9,opt,name=previous_code,json=previousCode,proto3,oneof" json:"previous_code,omitempty"`
 	// admin_unit.legal_basis.
 	LegalBasis *string `protobuf:"bytes,10,opt,name=legal_basis,json=legalBasis,proto3,oneof" json:"legal_basis,omitempty"`
-	// admin_unit.legacy_province_code: mã tỉnh cũ (Cần Thơ, Hậu Giang, Sóc Trăng) trước hợp nhất.
+	// admin_unit.legacy_province_code: mã địa bàn cấp tỉnh trước sắp xếp đơn vị hành chính 01/7/2025.
 	LegacyProvinceCode *string `protobuf:"bytes,11,opt,name=legacy_province_code,json=legacyProvinceCode,proto3,oneof" json:"legacy_province_code,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
