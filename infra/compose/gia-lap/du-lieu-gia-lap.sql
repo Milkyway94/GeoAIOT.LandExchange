@@ -78,6 +78,18 @@ VALUES
    ST_Multi(ST_MakeEnvelope(105.78, 10.02, 105.80, 10.04, 4326)))
 ON CONFLICT (code) DO NOTHING;
 
+-- Task T4.36 (V4 lần 2 G-06): vài dòng ánh xạ địa chỉ GIẢ LẬP cho màn A-13. Đơn vị cũ GL00000 tách vào hai
+-- đơn vị hiện hành GL00001 và GL00002 nên is_ambiguous = true (cán bộ phải chọn theo tờ bản đồ, không gán tự
+-- động; docs/03 mục 3.2, docs/07 A-13). Mọi giá trị đều giả lập, không phải bản đồ chuyển đổi thật.
+INSERT INTO land_parcel.admin_unit_mapping
+  (id, old_unit_code, new_unit_code, is_ambiguous, resolution_hint, effective_date, legal_basis)
+VALUES
+  ('00000000-0000-4000-8000-0000000a1001', 'GL00000', 'GL00001', true,
+   'Theo số tờ bản đồ (giả lập)', '2025-07-01', 'Dữ liệu giả lập'),
+  ('00000000-0000-4000-8000-0000000a1002', 'GL00000', 'GL00002', true,
+   'Theo số tờ bản đồ (giả lập)', '2025-07-01', 'Dữ liệu giả lập')
+ON CONFLICT (old_unit_code, new_unit_code) DO NOTHING;
+
 -- Bốn thửa đất giả lập trong Phường Giả Lập Một. Thời hạn sử dụng của thửa 3 là giá trị giả lập.
 INSERT INTO shared.land_parcel
   (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text, land_type_code,

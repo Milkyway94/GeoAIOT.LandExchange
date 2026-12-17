@@ -40,7 +40,8 @@ V2_SERVICES := identity-service land-parcel-service transaction-service pricing-
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
-	up-v2 up-web down-v2 smoke-v2 web-smoke mocks-fmt-check check gateway-route-check seed-templates-dev
+	up-v2 up-web down-v2 smoke-v2 web-smoke mocks-fmt-check check gateway-route-check seed-templates-dev \
+	workflows-check
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -52,7 +53,8 @@ help:
 	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
 	@echo "make mocks-fmt-check  gofmt -l mọi giả lập infra/mocks (rỗng mới đạt)"
-	@echo "make check            mocks-fmt-check, config, gen-events-check, gateway-route-check"
+	@echo "make workflows-check  kiểm tĩnh YAML và cấu trúc job của .github/workflows"
+	@echo "make check            mocks-fmt-check, config, workflows-check, gen-events-check, gateway-route-check"
 	@echo "make gateway-route-check  kiểm tĩnh tuyến hai cụm APISIX so với docs/04 bảng 1.9 và contracts/openapi"
 	@echo "make seed-templates-dev  CHỈ cụm dev: soạn (GL 02) rồi phát hành (GL 04, qua API) mẫu thông báo khởi tạo"
 	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID, Kho bạc, CA, Cổng thanh toán, Thuế, công chứng"
@@ -145,8 +147,17 @@ mocks-fmt-check:
 	else out=$$(docker run --rm -v "$(CURDIR)/infra/mocks:/src:ro" -w /src $(GO_IMAGE) gofmt -l .); fi; \
 	if [ -n "$$out" ]; then echo "gofmt lệch:"; echo "$$out"; exit 1; fi; echo "gofmt infra/mocks: sạch"
 
-# Kiểm tĩnh không cần cụm: định dạng mã giả lập, docker-compose.yml, cấu hình sự kiện khớp hợp đồng.
-check: mocks-fmt-check config gen-events-check gateway-route-check
+# Kiểm tĩnh không cần cụm: định dạng mã giả lập, docker-compose.yml, workflow, cấu hình sự kiện khớp hợp đồng.
+check: mocks-fmt-check config workflows-check gen-events-check gateway-route-check
+
+# T4.36: kiểm tĩnh mọi workflow .github/workflows (YAML và cấu trúc job). Cần PyYAML; máy thiếu thì chạy Docker.
+workflows-check:
+	@if python3 -c 'import yaml' 2>/dev/null; then \
+	  python3 -I infra/ci/kiem-tra-workflow.py; \
+	else \
+	  docker run --rm -e HOME=/tmp -v "$(CURDIR):/repo:ro" -w /repo $(PY_IMAGE) \
+	    sh -c 'pip install -q pyyaml >/dev/null && python3 -I infra/ci/kiem-tra-workflow.py'; \
+	fi
 
 # T4.25 (V4 lần 1 L2): tuyến hai cụm APISIX so với docs/04 bảng 1.9 và contracts/openapi, không cần cụm chạy.
 gateway-route-check:

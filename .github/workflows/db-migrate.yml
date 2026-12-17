@@ -1,0 +1,118 @@
+# Dựng và đẩy ảnh gddd/db-migrate (task T4.19, T4.36; infra/db-migrate/Dockerfile, docs/02 mục 6.4).
+# Chưa có quy ước đăng ký ảnh cho service nào trong .github/workflows, nên đây là đề xuất của task T4.36:
+# dùng GHCR làm kho ảnh CI với tên ghcr.io/<chủ sở hữu>/gddd/db-migrate; phần <registry>/gddd/db-migrate
+# trùng image.repository của chart infra/helm/charts/db-migrate (chốt registry triển khai ở CẦN CHỐT:
+# T4.8-REGISTRY, khi đó chỉ đổi tiền tố registry). Không nhúng bí mật: đăng nhập GHCR bằng GITHUB_TOKEN,
+# mật khẩu CSDL của công cụ di chuyển chỉ truyền bằng biến môi trường lúc chạy.
+# Pull request và workflow_dispatch: chỉ dựng ảnh và kiểm nhanh. Đẩy nhánh main, nhánh moc-* hoặc tag v*:
+# đẩy thêm thẻ trùng tên nhánh/tag kèm thẻ sha-<12 ký tự đầu>.
+name: db-migrate
+
+on:
+  pull_request:
+    paths:
+      - "infra/db-migrate/**"
+      - "db/**"
+      - "infra/geo-tile/sql/**"
+      - "infra/compose/gia-lap/**"
+      - "infra/compose/scripts/pg-scram.pl"
+      - ".github/workflows/db-migrate.yml"
+  push:
+    branches: [main, "moc-*"]
+    tags: ["v*"]
+    paths:
+      - "infra/db-migrate/**"
+      - "db/**"
+      - "infra/geo-tile/sql/**"
+      - "infra/compose/gia-lap/**"
+      - "infra/compose/scripts/pg-scram.pl"
+      - ".github/workflows/db-migrate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Dựng ảnh gddd/db-migrate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dựng ảnh
+        run: docker build -f infra/db-migrate/Dockerfile -t gddd/db-migrate:ci .
+      - name: Kiểm nhanh ảnh (không cần CSDL)
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /bin/bash gddd/db-migrate:ci -c '
+            set -e
+            test "$(id -u)" = 65532
+            test -r /opt/gddd/db/thu-tu-nap.txt
+            test -x /opt/gddd/bin/gddd-migrate.sh
+            test -r /opt/gddd/seed/du-lieu-gia-lap.sql
+            test -r /opt/gddd/bin/pg-scram.pl
+            test -d /opt/gddd/geo-tile/sql
+            bash -n /opt/gddd/bin/gddd-migrate.sh
+            hash=$(SVC_IDENTITY_PG_PASSWORD=gia-lap-kiem-thu perl /opt/gddd/bin/pg-scram.pl SVC_IDENTITY_PG_PASSWORD)
+            [[ "$hash" =~ ^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$ ]]
+            psql --version
+            echo "Kiểm nhanh ảnh gddd/db-migrate: ĐẠT"
+          '
+      - name: Đặt tên ảnh và thẻ
+        id: ten
+        env:
+          OWNER: ${{ github.repository_owner }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${OWNER,,}/gddd/db-migrate"
+          tags=("$image:sha-${GITHUB_SHA::12}")
+          push=false
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            push=true
+            if [[ "$REF_TYPE" == "tag" ]]; then
+              if [[ "$REF_NAME" != v* ]]; then
+                echo "::error::Chỉ đẩy ảnh cho tag v*, nhận $REF_NAME"
+                exit 1
+              fi
+              tags+=("$image:${REF_NAME}")
+            elif [[ "$REF_NAME" == "main" ]]; then
+              tags+=("$image:main")
+            elif [[ "$REF_NAME" == moc-* ]]; then
+              tags+=("$image:${REF_NAME}")
+            else
+              echo "::error::Nhánh $REF_NAME không thuộc quy ước đẩy ảnh (main, moc-*, tag v*)"
+              exit 1
+            fi
+          fi
+          {
+            echo "image=$image"
+            echo "tags=$(IFS=,; echo "${tags[*]}")"
+            echo "push=$push"
+          } >> "$GITHUB_OUTPUT"
+          echo "Ảnh $image; thẻ ${tags[*]}; đẩy=$push"
+      - name: Đăng nhập GHCR và đẩy ảnh
+        if: steps.ten.outputs.push == 'true'
+        env:
+          IMAGE_TAGS: ${{ steps.ten.outputs.tags }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          IFS=',' read -ra tags <<< "$IMAGE_TAGS"
+          for tag in "${tags[@]}"; do
+            docker tag gddd/db-migrate:ci "$tag"
+            docker push "$tag"
+          done
