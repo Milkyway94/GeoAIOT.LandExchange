@@ -10,10 +10,12 @@ Ngày bàn giao: 17/12/2026. Người bàn giao: phiên điều phối Claude Co
 | Nhánh | Trạng thái |
 |---|---|
 | `main` (`d1f3ecb`, đã đẩy) | Mốc 0–3 xong, Mốc 3 nghiệm thu ĐẠT (`reports/V3-lan-3.md`) |
-| `moc-4` (`f01273e`, **chỉ có ở máy này, chưa đẩy**) | Mốc 4 + nhánh sổ cái Besu (ĐẠT, `reports/VB.md`). V4 lần 1 **KHÔNG ĐẠT** (`reports/V4.md`); đã sửa L1–L5, **chưa chạy V4 lần 2** |
-| `m4/T4.31` (`037d3b9`, worktree `.claude/worktrees/agent-acb3c8e3905706c10`) | **Dở dang, chưa kiểm, chưa hợp nhất** — xem mục 3 |
-| `m4/T4.33` (worktree `.claude/worktrees/agent-a85b9baf3f2b8ac1f`) | Chưa làm gì (= `f01273e`) |
+| `moc-4` (`3d1a431`, **chỉ có ở máy này, chưa đẩy**) | Mốc 4 + nhánh sổ cái Besu (ĐẠT, `reports/VB.md`). V4 lần 1 **KHÔNG ĐẠT** (`reports/V4.md`); đã sửa L1–L5 (T4.25–T4.33 đã hợp nhất), **đang chạy V4 lần 2** (verifier `ad04e64b187eed082`, nhánh `v4/lan-2`) |
 | `moc-2`, `moc-3` (đã đẩy), `nhanh-besu` (local) | Đã hợp nhất, không cần đụng |
+
+**Mobile:** đã xong các task Mốc 4 (T4.6, T4.18, T4.28, T4.30, T4.32, T4.33). Theo quyết định người dùng
+17/12/2026: **tạm gác mobile, làm sau cùng** — không làm thêm/không kiểm lại mobile cho đến khi các phần khác
+xong.
 
 Cách làm: mỗi task một nhánh `m4/<mã>` tách từ `moc-4`, `git merge --no-ff` vào `moc-4`; cuối mốc chạy
 nghiệm thu theo `docs/11` mục 11.6; ĐẠT mới hợp nhất `moc-4` → `main` và đẩy. `contracts/`, `db/`, `specs/`,
@@ -49,26 +51,18 @@ Ghi nhận khác đã xử lý: mẫu thông báo tự nạp khi dựng cụm (T
 
 ## 3. Việc còn lại, theo thứ tự
 
-1. **Hoàn tất T4.31** (transaction-service, nhánh `m4/T4.31`, commit WIP `037d3b9` chưa kiểm):
-   - dùng cột `seq` (db/transaction V014, docs/03 mục 2.8) thay mọi chỗ chọn dòng "mới nhất" theo thời điểm
-     cho `case_state_history`, `system_setting_history`, `case_assignment`, `complaint_response`; khoá dòng cha
-     trước khi ghi lịch sử;
-   - `Settings.TwoLevelApprovalVnd` không viết cứng 10 tỷ (lấy cấu hình `two_level_approval_vnd`);
-   - bỏ `sangddcantho://ho-so/` và `Finance:TreasuryName` giả lập khỏi `appsettings.json` (chart bỏ biến rỗng nên
-     giá trị trong ảnh lọt vào prod); thiếu `Finance:TreasuryName` thì cảnh báo khởi động + 503 như hiện tại.
-   - Nghiệm thu: `dotnet build` 0 warning, `dotnet format --verify-no-changes`, unit + integration một lần.
-2. **T4.33** (mobile): `npx jest --clearCache && npm test` lần đầu hỏng 5–14/79 (nghi Babel lần đầu vượt
-   `testTimeout` 5 s), chạy lại thì 79/79. Sửa (vd. `testTimeout` hợp lý cho test màn hình) rồi chạy một lần sau
-   `--clearCache` để xác nhận; không nới assert. Việc nhỏ, có thể gộp vào V4 lần 2.
-3. **Chạy V4 lần 2** trên `moc-4` theo `docs/11` mục 11.6 và `docs/13` mục 13.10 (xem tiêu chí đầy đủ đã dùng ở
-   `reports/V4.md`): build + test toàn bộ (6 .NET, 3 Go + libs + 10 mock, web, mobile, helm, ETL, db-migrate),
-   hợp đồng sạch (kiểm thử ràng buộc kỳ vọng **219** ERROR), cụm `make up-v2` + `make smoke-v2` (110 mục, 0 lỗi
-   ở lần T4.25 chạy), luồng 7 bước, chức năng Mốc 4 qua API thật, bản triển khai thứ hai (`trien-khai-mau`),
-   màn hình so artboard, luật cứng 1–12. Ghi `reports/V4-lan-2.md`.
-4. Nếu V4 lần 2 ĐẠT: `git checkout main && git merge --no-ff moc-4`, đẩy `main` và `moc-4`.
-5. Treo (không chặn V4, nên làm sau): CI dựng/đẩy ảnh `gddd/db-migrate`; CR tầng dữ liệu staging/prod trong
+1. **Đang chạy: V4 lần 2** trên `moc-4` theo `docs/11` mục 11.6 và `docs/13` mục 13.10 (tiêu chí đầy đủ ở
+   `reports/V4.md`): build + test toàn bộ (6 .NET, 3 Go + libs + 10 mock, web, helm, ETL, db-migrate), hợp đồng
+   sạch (kiểm thử ràng buộc kỳ vọng **219** ERROR), cụm `v4b` + smoke + luồng 7 bước, chức năng Mốc 4 qua API
+   thật, bản triển khai thứ hai (`trien-khai-mau`), màn hình web so artboard, luật cứng 1–12. Ghi
+   `reports/V4-lan-2.md`. (Mobile bỏ qua trong lượt này theo quyết định tạm gác mobile.)
+2. Nếu V4 lần 2 ĐẠT: `git checkout main && git merge --no-ff moc-4`, đẩy `main` và `moc-4`.
+3. Treo (không chặn V4, nên làm sau): CI dựng/đẩy ảnh `gddd/db-migrate`; CR tầng dữ liệu staging/prod trong
    `infra/helm`; endpoint công khai danh sách chi nhánh (CC-132); data-quality và kết xuất chi tiết còn 503
-   (CC-234, CC-180); các `[CẦN CHỐT]` trong `docs/12` (234 mục, mới nhất CC-237).
+   (CC-234, CC-180); các `[CẦN CHỐT]` trong `docs/12` (234 mục, mới nhất CC-237); mobile (tạm gác, làm sau cùng).
+
+Đã xong và hợp nhất `moc-4` (T4.25–T4.33): L1–L5 sửa xong; T4.31 dùng cột `seq` và bỏ ngưỡng 10 tỷ/tên Kho bạc
+viết cứng trong mã; T4.33 đặt `testTimeout` 20 s cho jest mobile, lần chạy lạnh đạt 79/79.
 
 ## 4. Lệnh kiểm nhanh
 
