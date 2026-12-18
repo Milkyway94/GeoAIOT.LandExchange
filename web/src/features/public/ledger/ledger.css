@@ -77,6 +77,11 @@
   overflow: hidden;
 }
 
+/* Khung cuộn bảng là điểm tựa định vị cho tiêu đề cột dính (tránh tràn ngang toàn trang). */
+.lg-panel .table-wrap {
+  position: relative;
+}
+
 .lg-panel__head {
   display: flex;
   align-items: center;
@@ -92,8 +97,10 @@
   color: var(--tx3);
 }
 
-.lg-table {
-  min-width: 780px;
+@media (min-width: 768px) {
+  .lg-table {
+    min-width: 780px;
+  }
 }
 
 .lg-row {
@@ -288,6 +295,12 @@
   .lg-search__row {
     flex-direction: column;
   }
+  /* Cột dọc: ô nhập không co theo flex-basis 0, cao tối thiểu 44px để chạm. */
+  .lg-search__row .field__control {
+    flex: 0 0 auto;
+    width: 100%;
+    height: 44px;
+  }
   .lg-search__row .btn {
     width: 100%;
   }
@@ -302,5 +315,128 @@
   }
   .lg-actions .btn {
     flex: 1;
+  }
+
+  /* C-23 §6.2: bảng nhiều cột trên điện thoại chuyển thành danh sách thẻ, không cuộn ngang. */
+  .lg-panel .table-wrap {
+    overflow-x: visible;
+  }
+  .lg-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  /* Giữ tiêu đề cột cho trình đọc màn hình nhưng ẩn khỏi bố cục thẻ. */
+  .lg-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .lg-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  }
+  .lg-table tr.lg-row {
+    display: block;
+    border: 1px solid var(--bd);
+    border-radius: var(--r-8);
+    background: var(--bg);
+    padding: var(--sp-2) var(--sp-3);
+  }
+  .lg-table td {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--sp-2);
+    height: auto;
+    min-height: 0;
+    padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--bd2);
+    font-size: var(--fs-13);
+    text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .lg-table td:last-child {
+    border-bottom: 0;
+  }
+  .lg-table td::before {
+    content: attr(data-label);
+    color: var(--tx2);
+    font-size: var(--fs-12);
+    font-weight: 600;
+  }
+  .lg-table td.num {
+    text-align: left;
+  }
+  .lg-table .lg-hash {
+    min-width: 0;
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+  .lg-table .lg-hash .mono {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Vùng chạm tối thiểu 44×44px (docs/07 mục 6.2, docs/08 mục 8.8). */
+  .lg-page .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .lg-page .link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 var(--sp-2);
+  }
+  .lg-page .lg-copy {
+    width: 44px;
+    height: 44px;
+  }
+  .lg-page .lg-drawer__close {
+    width: 44px;
+    height: 44px;
+  }
+  .lg-page .lg-ext-link {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .lg-page .pager {
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+  }
+  .lg-page .pager__btn {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  /* Cùng trang C-23: các vùng chạm của khung công dân cũng đạt 44px trên điện thoại. */
+  .c-shell:has(.lg-page) .skip-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .c-shell:has(.lg-page) .c-brand {
+    min-height: 44px;
+  }
+  .c-shell:has(.lg-page) .tg {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .c-shell:has(.lg-page) .c-footer__link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

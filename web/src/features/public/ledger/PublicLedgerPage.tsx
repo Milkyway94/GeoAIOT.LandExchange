@@ -442,7 +442,7 @@ export function PublicLedgerPage() {
                         const txUrl = explorerTxUrl(explorerBase, row.tx_hash);
                         return (
                           <tr key={row.tx_hash} className="tr lg-row" onClick={() => setSelected(row)}>
-                            <td className="tn">
+                            <td className="tn" data-label="Khối">
                               <button
                                 type="button"
                                 className="link-btn tn"
@@ -455,8 +455,10 @@ export function PublicLedgerPage() {
                                 #{formatInt(row.block_number)}
                               </button>
                             </td>
-                            <td className="tn">{formatDateTime(row.confirmed_at)}</td>
-                            <td>
+                            <td className="tn" data-label="Thời gian">
+                              {formatDateTime(row.confirmed_at)}
+                            </td>
+                            <td data-label="Mã giao dịch">
                               <span className="lg-hash">
                                 <span className="mono" title={row.tx_hash}>
                                   {shortHash(row.tx_hash)}
@@ -464,7 +466,7 @@ export function PublicLedgerPage() {
                                 <CopyButton value={row.tx_hash} label="mã giao dịch" />
                               </span>
                             </td>
-                            <td>
+                            <td data-label="Gốc Merkle">
                               <span className="lg-hash">
                                 <span className="mono" title={row.merkle_root}>
                                   {shortHash(row.merkle_root)}
@@ -472,9 +474,11 @@ export function PublicLedgerPage() {
                                 <CopyButton value={row.merkle_root} label="gốc Merkle" />
                               </span>
                             </td>
-                            <td className="num tn">{formatInt(row.event_count)}</td>
+                            <td className="num tn" data-label="Số bản ghi">
+                              {formatInt(row.event_count)}
+                            </td>
                             {explorerHome ? (
-                              <td>
+                              <td data-label="Blockscout">
                                 {txUrl ? (
                                   <a
                                     className="lg-ext-link"

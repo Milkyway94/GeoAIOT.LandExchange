@@ -458,6 +458,22 @@ describe("C-23 Sổ cái minh bạch", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("mỗi ô bảng mang nhãn cột để bố cục thẻ điện thoại giữ đủ trường", async () => {
+    vi.stubEnv("EXPLORER_BASE_URL", "https://explorer.exchange.geoaiot.vn/");
+    server.use(http.get("*/api/v1/ledger/anchors", () => HttpResponse.json({ data: [ANCHOR], meta: PAGE_META })));
+    renderWithClient(<PublicLedgerPage />);
+    await screen.findByText("#42");
+    const cells = Array.from(document.querySelectorAll("table.lg-table tbody td"));
+    expect(cells.map((cell) => cell.getAttribute("data-label"))).toEqual([
+      "Khối",
+      "Thời gian",
+      "Mã giao dịch",
+      "Gốc Merkle",
+      "Số bản ghi",
+      "Blockscout",
+    ]);
+  });
+
   it("tóm tắt lấy từ toàn sổ cái khi ở trang 2 hoặc khi đang lọc", async () => {
     const OLDER = {
       ...ANCHOR,
