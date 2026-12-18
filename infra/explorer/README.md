@@ -23,13 +23,16 @@ handler/market; tắt các fetcher cần trace/debug vì validator1 chỉ mở `
 
 Thư mục triển khai: `/home/dev/geoiot.exchange/sandat-deploy-dev/infra/explorer/`.
 
-1. Chép `docker-compose.yml`, `.env.example` vào thư mục trên; tạo `.env` (mode `600`,
-   không commit) từ `.env.example` và thay giá trị thật:
+1. Chép `docker-compose.yml`, `.env.example`, `README.md`, `nginx-explorer.conf` vào thư mục
+   trên; tạo `.env` (mode `600`, không commit) từ `.env.example` và **điền bí mật trước khi
+   chạy `docker compose config`/`up`** — compose dùng `:?` nên thiếu hai biến bí mật sẽ dừng:
    ```bash
    cd /home/dev/geoiot.exchange/sandat-deploy-dev/infra/explorer
    cp .env.example .env && chmod 600 .env
-   # EXPLORER_DB_PASSWORD=$(openssl rand -hex 24)
-   # BLOCKSCOUT_SECRET_KEY_BASE=$(openssl rand -hex 32)
+   sed -i "s/^EXPLORER_DB_PASSWORD=.*/EXPLORER_DB_PASSWORD=$(openssl rand -hex 24)/" .env
+   sed -i "s/^BLOCKSCOUT_SECRET_KEY_BASE=.*/BLOCKSCOUT_SECRET_KEY_BASE=$(openssl rand -hex 32)/" .env
+   # Kiểm không còn giá trị rỗng/trùng trước khi chạy; không in giá trị bí mật ra log.
+   docker compose -p gddd-explorer config --quiet
    ```
 2. Bảo đảm mạng `gddd-besu-net` đang tồn tại (dự án Besu `gddd-besu` đang chạy) và ảnh
    đã có trên máy chủ (hoặc `docker compose pull`).
@@ -43,7 +46,6 @@ Thư mục triển khai: `/home/dev/geoiot.exchange/sandat-deploy-dev/infra/expl
    ```bash
    curl -s -H 'Host: explorer.exchange.geoaiot.vn' http://127.0.0.1:28600/ | head
    curl -s http://127.0.0.1:28601/api/v2/blocks | head -c 500
-   curl -s http://127.0.0.1:28601/api/v2/block-number
    ```
    Kiểm đường tra cứu: `/tx/<tx_hash>`, `/block/<số_khối>`, `/address/0xf7f775426a1cE08d10c40401ca39a4E0ff7f3701`
    (hợp đồng `AnchorRegistry`), xem giao dịch `anchor(...)` trạng thái success.
@@ -60,22 +62,32 @@ trong `docker-compose.yml`; không mở thêm method cho validator1.
 
 ## Nginx host và TLS khi DNS sẵn sàng
 
-Cấu hình mẫu: `nginx-explorer.conf` trong thư mục này (`/` → frontend, `/api`,
-`/api-docs`, `/graphql`, `/socket` → backend; không proxy RPC Besu).
+Cấu hình mẫu: `infra/explorer/nginx-explorer.conf` (trên máy chủ là `nginx-explorer.conf`
+cùng thư mục triển khai): `/` → frontend, `/api`, `/api-docs`, `/graphql`, `/socket` → backend;
+không proxy RPC Besu. Các header chung (`Host`, `X-Real-IP`, `X-Forwarded-*`, `Connection ""`)
+đặt ở cấp `server` để kế thừa xuống mọi location; riêng `/socket` khai lại đủ bộ kèm
+`Upgrade`/`Connection` cho WebSocket.
 
 Trạng thái mặc định: DNS `explorer.exchange.geoaiot.vn` **chưa trỏ về máy chủ demo**
 (không nằm trong chứng thư `exchange.geoaiot.vn`), nên chưa thêm server block vào nginx host
-và chưa bật HTTPS. Khi DNS `A/AAAA` của `explorer.exchange.geoaiot.vn` đã trỏ về máy chủ:
+và chưa bật HTTPS. Khi DNS `A/AAAA` của `explorer.exchange.geoaiot.vn` đã trỏ về máy chủ
+(chạy với `set -e`; dừng ngay nếu sao lưu lỗi hoặc tệp nguồn không tồn tại):
 
 ```bash
-# Sao lưu cấu hình nginx đang phục vụ sàn trước khi sửa; không đụng tệp khác.
-cp /etc/nginx/conf.d/exchange.geoaiot.vn.conf \
+set -e
+ls -l /etc/nginx/conf.d/exchange.geoaiot.vn.conf   # phải tồn tại mới sao lưu
+cp -p /etc/nginx/conf.d/exchange.geoaiot.vn.conf \
    /etc/nginx/conf.d/exchange.geoaiot.vn.conf.bak-explorer-$(date +%Y%m%d%H%M%S)
-cp nginx-explorer.conf /etc/nginx/conf.d/explorer.exchange.geoaiot.vn.conf
-nginx -t && systemctl reload nginx
+ls -l /etc/nginx/conf.d/exchange.geoaiot.vn.conf.bak-explorer-* | tail -1
+cp -p nginx-explorer.conf /etc/nginx/conf.d/explorer.exchange.geoaiot.vn.conf
+nginx -t
+systemctl reload nginx
 certbot --nginx -d explorer.exchange.geoaiot.vn
 curl -I https://explorer.exchange.geoaiot.vn/
 ```
+
+Certbot chỉ thêm TLS/redirect, không thêm HSTS; nếu muốn bật HSTS sau khi HTTPS ổn định thì
+thêm thủ công theo ghi chú trong `nginx-explorer.conf`.
 
 Nếu cần tên miền khác: đổi `EXPLORER_DOMAIN` trong `.env` (và `server_name` trong nginx),
 khởi động lại `frontend` để sinh lại cấu hình client (`NEXT_PUBLIC_APP_HOST`/`API_HOST`),
@@ -108,7 +120,10 @@ rồi chạy certbot theo tên miền đó. Giao diện sàn liên kết sang ex
 - Ảnh Blockscout ghim tag cố định; nâng cấp phải nâng cặp backend/frontend tương thích và
   kiểm lại log không gọi method không được hỗ trợ trên Besu testnet.
 - Không commit `.env`, khoá, volume hay dữ liệu sinh trên máy chủ.
-- Lệnh kiểm cấu hình tại gốc kho:
+- Lệnh kiểm cấu hình tại gốc kho (cần đặt hai biến bí mật như `.env` vì compose fail-closed;
+  trên máy chủ đã có `.env` thì chạy `docker compose -p gddd-explorer config --quiet`):
   ```bash
+  EXPLORER_DB_PASSWORD="$(openssl rand -hex 24)" \
+  BLOCKSCOUT_SECRET_KEY_BASE="$(openssl rand -hex 32)" \
   docker compose -f infra/explorer/docker-compose.yml config --quiet
   ```

@@ -30,7 +30,7 @@ services:
     environment:
       POSTGRES_DB: ${EXPLORER_DB_NAME:-blockscout}
       POSTGRES_USER: ${EXPLORER_DB_USER:-blockscout}
-      POSTGRES_PASSWORD: ${EXPLORER_DB_PASSWORD:-doi_mat_khau_mau_tren_may_chu}
+      POSTGRES_PASSWORD: ${EXPLORER_DB_PASSWORD:?dat EXPLORER_DB_PASSWORD trong .env}
     volumes:
       - explorer-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -71,8 +71,8 @@ services:
       PORT: "4000"
       BLOCKSCOUT_HOST: ${EXPLORER_DOMAIN:-explorer.exchange.geoaiot.vn}
       BLOCKSCOUT_PROTOCOL: https
-      SECRET_KEY_BASE: ${BLOCKSCOUT_SECRET_KEY_BASE:-doi_secret_key_base_mau_tren_may_chu_64_ky_tu_toi_thieu_phai_thay}
-      DATABASE_URL: postgresql://${EXPLORER_DB_USER:-blockscout}:${EXPLORER_DB_PASSWORD:-doi_mat_khau_mau_tren_may_chu}@db:5432/${EXPLORER_DB_NAME:-blockscout}
+      SECRET_KEY_BASE: ${BLOCKSCOUT_SECRET_KEY_BASE:?dat BLOCKSCOUT_SECRET_KEY_BASE trong .env}
+      DATABASE_URL: postgresql://${EXPLORER_DB_USER:-blockscout}:${EXPLORER_DB_PASSWORD:?dat EXPLORER_DB_PASSWORD trong .env}@db:5432/${EXPLORER_DB_NAME:-blockscout}
       ECTO_USE_SSL: "false"
       POOL_SIZE: "10"
       POOL_SIZE_API: "10"
@@ -120,13 +120,13 @@ services:
       INDEXER_DISABLE_INTERNAL_TRANSACTIONS_FETCHER: "true"
       INDEXER_DISABLE_PENDING_TRANSACTIONS_FETCHER: "true"
       INDEXER_DISABLE_BLOCK_REWARD_FETCHER: "true"
-      INDEXER_DISABLE_ADDRESS_COIN_BALANCE_FETCHER: "false"
       INDEXER_DISABLE_REPLACED_TRANSACTION_FETCHER: "true"
       # Besu mặc định chỉ giữ trạng thái lịch sử 512 khối (bonsai-historical-block-limit).
       # eth_getCode tại khối deploy 13 trả null nên fetcher ContractCode lặp lỗi; giới hạn
       # dải khối cho fetcher cần trạng thái lịch sử bắt đầu từ khối 14 (khối 13 vẫn được
       # index bình thường), mã hợp đồng lấy theo nhu cầu ở trạng thái "latest".
-      TRACE_BLOCK_RANGES: "14..latest"
+      # Đặt TRACE_BLOCK_RANGES trong .env nếu cần đổi khi dùng node lưu trữ lịch sử.
+      TRACE_BLOCK_RANGES: ${TRACE_BLOCK_RANGES:-14..latest}
       INDEXER_DISABLE_CATALOGED_TOKEN_UPDATER_FETCHER: "true"
       INDEXER_DISABLE_TOKEN_INSTANCE_REALTIME_FETCHER: "true"
       INDEXER_DISABLE_TOKEN_INSTANCE_RETRY_FETCHER: "true"
