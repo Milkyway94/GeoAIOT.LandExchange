@@ -52,6 +52,10 @@ công khai.
 - Kiểm token (realm `citizens` ở cụm công khai, `officers` ở cụm quản trị) bằng `openid-connect`
   `bearer_only` + JWKS; thiếu hoặc hỏng token trả `401 AUTH_REQUIRED`. Không kiểm mã quyền, không
   kiểm phạm vi (`QT-GW1`). Realm dựng ở T2.1.
+- Sổ cái minh bạch công khai (M23/T3, `docs/04` mục 3.13b, màn C-23): cụm công khai có tuyến
+  `public-ledger` cho `/api/v1/ledger/*`, chỉ `GET`/`OPTIONS`, không token, tới `blockchain-service`.
+  Nhóm đếm riêng `public-ledger`, `GATEWAY_RL_PUBLIC_LEDGER_PER_MIN` = 60 mỗi phút mỗi IP; băm IP làm khoá.
+  `/api/v1/admin/ledger/**` không có trên cụm công khai (chỉ khớp `/api/v1/ledger/*`).
 - Giới hạn tần suất `limit-count` trong Redis, số từ `.env.example` (`GATEWAY_RL_*`, theo `docs/04`
   mục 1.7); vượt trả `429 RATE_LIMITED` kèm `Retry-After`, `X-RateLimit-Limit`,
   `X-RateLimit-Remaining`. Khoá đếm là băm IP có muối (`GATEWAY_IP_HASH_SALT`).

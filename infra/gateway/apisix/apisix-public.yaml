@@ -243,6 +243,28 @@ routes:
         redis_password: "${{REDIS_PASSWORD}}"
 
   # ---------------------------------------------------------------------------------------------
+  # Sổ cái minh bạch công khai (M23/T3, task T3, docs/04 mục 3.13b, màn C-23): chỉ GET, không cần
+  # token, tới blockchain-service. Không khớp /api/v1/admin/** (chỉ /api/v1/ledger/*).
+  # Nhóm đếm riêng public-ledger: mặc định 60 yêu cầu mỗi phút cho mỗi IP (GATEWAY_RL_PUBLIC_LEDGER_PER_MIN).
+  # ---------------------------------------------------------------------------------------------
+  - id: public-ledger
+    uri: /api/v1/ledger/*
+    methods: [GET, OPTIONS]
+    upstream_id: blockchain-service
+    plugins:
+      limit-count:
+        count: "${{GATEWAY_RL_PUBLIC_LEDGER_PER_MIN}}"
+        time_window: 60
+        group: public-ledger
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  # ---------------------------------------------------------------------------------------------
   # Đường dẫn công khai khác: docs/04 mục 1.7 không nêu mức riêng. Đề xuất dùng chung bộ đếm
   # GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN. CẦN CHỐT: T1.9-RL-ANONYMOUS-OTHER.
   # ---------------------------------------------------------------------------------------------
