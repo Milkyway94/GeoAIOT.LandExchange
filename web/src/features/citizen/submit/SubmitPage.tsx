@@ -11,6 +11,7 @@ import type { components } from "@/api/generated/transaction-service";
 import { MockNote } from "@/components/MockNote";
 import { ButtonLink, EmptyState } from "@/design";
 import { formatPricePerM2 } from "@/lib/format";
+import { lastMonths } from "@/lib/period";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { draftHref } from "../submit-types/typeView";
 import { SubmitPrice } from "./SubmitPrice";
@@ -39,10 +40,19 @@ function Stepper({ step }: { step: SubmitStep }) {
   );
 }
 
+const AREA_PRICE_MONTHS = 6;
+
 function AreaPrices({ adminUnitCode }: { adminUnitCode: string | undefined }) {
+  // Hợp đồng /market-prices yêu cầu period_from, period_to tường minh (cùng kỳ 6 tháng như C-12).
+  const [period] = useState(() => lastMonths(AREA_PRICE_MONTHS, new Date()));
   const q = useQuery({
-    queryKey: ["market-prices", adminUnitCode],
-    queryFn: () => unwrap(api.reporting.GET("/market-prices", { params: { query: { admin_unit_code: adminUnitCode } } })),
+    queryKey: ["market-prices", adminUnitCode, period],
+    queryFn: () =>
+      unwrap(
+        api.reporting.GET("/market-prices", {
+          params: { query: { admin_unit_code: adminUnitCode, period_from: period.from, period_to: period.to } },
+        }),
+      ),
     enabled: Boolean(adminUnitCode),
   });
   if (!adminUnitCode) return <p className="cc-sub">Chọn thửa đất để xem giá khu vực.</p>;

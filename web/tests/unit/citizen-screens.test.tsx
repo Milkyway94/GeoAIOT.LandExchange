@@ -9,7 +9,10 @@ import { OnboardingPage } from "@/features/citizen/onboarding/OnboardingPage";
 import { MyParcelsPage } from "@/features/citizen/parcels/MyParcelsPage";
 import { SubmitPage } from "@/features/citizen/submit/SubmitPage";
 import { VerifyCodePage } from "@/features/citizen/verify/VerifyCodePage";
-import { MISMATCH_CODE, VALID_CODE } from "@/mocks/fixtures-citizen";
+import { MISMATCH_CODE, VALID_CODE, MOCK_PARCELS, mockCaseDetail } from "@/mocks/fixtures-citizen";
+import { MOCK_CASES } from "@/mocks/fixtures-public";
+import { server } from "@/mocks/node";
+import { http, HttpResponse } from "msw";
 import { resetCitizenDrafts } from "@/mocks/handlers-citizen";
 import { setMockScenarioFromSearch } from "@/mocks/scenario";
 
@@ -138,5 +141,31 @@ describe("các màn còn lại", () => {
     expect(await screen.findByText("Chuyển nhượng")).toBeInTheDocument();
     expect(screen.getByText("Tặng cho")).toBeInTheDocument();
     expect(screen.queryByText("Thế chấp")).toBeNull();
+  });
+  it("C-09 giá khu vực tham khảo gửi period_from/period_to tới /market-prices", async () => {
+    const urls: string[] = [];
+    const listener = ({ request }: { request: Request }) => {
+      if (new URL(request.url).pathname.endsWith("/market-prices")) urls.push(request.url);
+    };
+    server.events.on("request:start", listener);
+    const parcel = MOCK_PARCELS[0];
+    const base = mockCaseDetail(MOCK_CASES[0]!, parcel);
+    server.use(
+      http.get("*/api/v1/cases/:id", ({ params }) =>
+        HttpResponse.json({ data: { ...base, id: String(params.id), state: "draft", case_type: "transfer", parcel_code: parcel?.parcel_code } }),
+      ),
+    );
+    nav.search = "ho_so=test-draft&buoc=2";
+    try {
+      renderWithClient(<SubmitPage />);
+      expect(await screen.findByText("Giá khu vực tham khảo")).toBeInTheDocument();
+      await vi.waitFor(() => expect(urls.length).toBeGreaterThan(0));
+      const u = new URL(urls[0]!);
+      expect(u.searchParams.get("admin_unit_code")).toBe(parcel?.admin_unit?.code);
+      expect(u.searchParams.get("period_from")).toMatch(/^\d{4}-\d{2}-01$/);
+      expect(u.searchParams.get("period_to")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    } finally {
+      server.events.removeListener("request:start", listener);
+    }
   });
 });
