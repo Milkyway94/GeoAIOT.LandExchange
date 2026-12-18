@@ -440,8 +440,11 @@ describe("C-23 Sổ cái minh bạch", () => {
       "https://explorer.exchange.geoaiot.vn",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Xem chi tiết lô khối 42/ }));
+    const trigger = screen.getByRole("button", { name: /Xem chi tiết lô khối 42/ });
+    trigger.focus();
+    fireEvent.click(trigger);
     const dialog = await screen.findByRole("dialog", { name: /Chi tiết lô/ });
+    expect(document.activeElement).toBe(dialog);
     expect(within(dialog).getByText(TX_HASH)).toBeInTheDocument();
     expect(within(dialog).getByText(MERKLE_ROOT)).toBeInTheDocument();
     expect(within(dialog).getByText("92612")).toBeInTheDocument();
@@ -450,6 +453,56 @@ describe("C-23 Sổ cái minh bạch", () => {
     expect(link).toHaveAttribute("href", `https://explorer.exchange.geoaiot.vn/tx/${TX_HASH}`);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link.getAttribute("rel")).toContain("noopener noreferrer");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Đóng chi tiết" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("tóm tắt lấy từ toàn sổ cái khi ở trang 2 hoặc khi đang lọc", async () => {
+    const OLDER = {
+      ...ANCHOR,
+      block_number: 22,
+      tx_hash: `0x${"99".repeat(32)}`,
+      merkle_root: `0x${"88".repeat(32)}`,
+      event_count: 2,
+      confirmed_at: "2026-12-17T08:00:00Z",
+    };
+    const OLDER_META = { page: 2, page_size: 20, total_items: 25, total_pages: 2 };
+    server.use(
+      http.get("*/api/v1/ledger/anchors", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const page = Number(params.get("page") ?? "1");
+        const block = params.get("block_number");
+        if (block !== null) {
+          const filtered = block === "22" ? [OLDER] : [];
+          return HttpResponse.json({ data: filtered, meta: { page: 1, page_size: 20, total_items: filtered.length, total_pages: filtered.length > 0 ? 1 : 0 } });
+        }
+        if (page === 2) return HttpResponse.json({ data: [OLDER], meta: OLDER_META });
+        return HttpResponse.json({
+          data: [ANCHOR],
+          meta: { page: 1, page_size: 20, total_items: 25, total_pages: 2 },
+        });
+      }),
+    );
+    renderWithClient(<PublicLedgerPage />);
+    expect(await screen.findByText("#42")).toBeInTheDocument();
+    const stat = (name: string) => within(screen.getByRole("group", { name }));
+    expect(stat("Số lô đã ghi").getByText("25")).toBeInTheDocument();
+    expect(stat("Lô gần nhất").getByText("42")).toBeInTheDocument();
+    expect(stat("Thời điểm cập nhật").getByText("18/12/2026 15:00")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(await screen.findByText("#22")).toBeInTheDocument();
+    expect(stat("Số lô đã ghi").getByText("25")).toBeInTheDocument();
+    expect(stat("Lô gần nhất").getByText("42")).toBeInTheDocument();
+    expect(stat("Thời điểm cập nhật").getByText("18/12/2026 15:00")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Mã giao dịch hoặc số khối"), { target: { value: "22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm" }));
+    expect(await screen.findByText("Hiển thị 1 / 1 lô")).toBeInTheDocument();
+    expect(stat("Số lô đã ghi").getByText("25")).toBeInTheDocument();
+    expect(stat("Lô gần nhất").getByText("42")).toBeInTheDocument();
+    expect(stat("Thời điểm cập nhật").getByText("18/12/2026 15:00")).toBeInTheDocument();
   });
 
   it("tìm theo số khối/tx hash gửi đúng query; rác báo lỗi không gọi API", async () => {

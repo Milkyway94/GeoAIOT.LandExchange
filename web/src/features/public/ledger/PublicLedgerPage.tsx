@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, RefreshCw, Search, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/blockchain-service";
@@ -17,11 +17,47 @@ import "./ledger.css";
 type PublicLedgerAnchor = components["schemas"]["PublicLedgerAnchor"];
 
 const PAGE_SIZE = 20;
+const SUMMARY_STALE_MS = 60_000;
 const QUERY_ERROR = 'Nhập số khối là số nguyên không âm hoặc mã giao dịch gồm "0x" và 64 chữ số hex.';
+
+function fetchAnchors(applied: LedgerQuery | null, page: number) {
+  return unwrap(
+    api.blockchain.GET("/ledger/anchors", {
+      params: {
+        query: {
+          page,
+          page_size: PAGE_SIZE,
+          ...(applied?.blockNumber !== undefined ? { block_number: applied.blockNumber } : {}),
+          ...(applied?.txHash ? { tx_hash: applied.txHash } : {}),
+        },
+      },
+    }),
+  );
+}
 
 interface CopyButtonProps {
   value: string;
   label: string;
+}
+
+/** Chọn văn bản hiển thị cạnh nút để người dùng tự sao chép khi clipboard bị chặn. */
+function selectVisibleText(host: HTMLElement, fallbackValue: string): HTMLTextAreaElement | null {
+  const textEl = host.parentElement?.querySelector<HTMLElement>(".mono");
+  if (textEl) {
+    const range = document.createRange();
+    range.selectNodeContents(textEl);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    return null;
+  }
+  const area = document.createElement("textarea");
+  area.value = fallbackValue;
+  area.setAttribute("readonly", "");
+  area.className = "sr-only";
+  document.body.appendChild(area);
+  area.select();
+  return area;
 }
 
 /** Nút sao chép mã: clipboard API, lỗi hoặc bị chặn thì chọn văn bản để người dùng tự sao chép. */
@@ -34,7 +70,7 @@ function CopyButton({ value, label }: CopyButtonProps) {
     return () => window.clearTimeout(id);
   }, [copied]);
 
-  async function handleCopy(): Promise<void> {
+  async function handleCopy(host: HTMLElement): Promise<void> {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(value);
@@ -44,19 +80,15 @@ function CopyButton({ value, label }: CopyButtonProps) {
     } catch {
       // Trình duyệt chặn clipboard: chuyển sang chọn văn bản.
     }
-    const area = document.createElement("textarea");
-    area.value = value;
-    area.setAttribute("readonly", "");
-    area.className = "sr-only";
-    document.body.appendChild(area);
-    area.select();
+    const area = selectVisibleText(host, value);
     try {
-      document.execCommand?.("copy");
-      setCopied(true);
+      if (document.execCommand?.("copy")) {
+        setCopied(true);
+        area?.remove();
+      }
     } catch {
-      // Người dùng có thể bôi đen văn bản đang được chọn.
+      // Không sao chép tự động được; văn bản đang được bôi đen để người dùng tự sao chép.
     }
-    area.remove();
   }
 
   return (
@@ -65,7 +97,7 @@ function CopyButton({ value, label }: CopyButtonProps) {
       className="lg-copy"
       onClick={(e) => {
         e.stopPropagation();
-        void handleCopy();
+        void handleCopy(e.currentTarget);
       }}
       aria-label={`Sao chép ${label}`}
       title={copied ? "Đã sao chép" : `Sao chép ${label}`}
@@ -86,9 +118,38 @@ interface DetailDrawerProps {
 
 /** Chi tiết một lô: đúng bộ bảy trường công khai, giờ Việt Nam, liên kết Blockscout và nút sao chép. */
 function DetailDrawer({ anchor, explorerBase, onClose }: DetailDrawerProps) {
+  const drawerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawerRef.current?.focus();
+    return () => {
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [anchor]);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !drawerRef.current) return;
+      const focusable = Array.from(
+        drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === drawerRef.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -98,6 +159,8 @@ function DetailDrawer({ anchor, explorerBase, onClose }: DetailDrawerProps) {
   return (
     <div className="lg-backdrop" role="presentation" onClick={onClose}>
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         className="lg-drawer"
         role="dialog"
         aria-modal="true"
@@ -190,25 +253,22 @@ export function PublicLedgerPage() {
 
   const query = useQuery({
     queryKey: ["public-ledger", applied, page],
-    queryFn: () =>
-      unwrap(
-        api.blockchain.GET("/ledger/anchors", {
-          params: {
-            query: {
-              page,
-              page_size: PAGE_SIZE,
-              ...(applied?.blockNumber !== undefined ? { block_number: applied.blockNumber } : {}),
-              ...(applied?.txHash ? { tx_hash: applied.txHash } : {}),
-            },
-          },
-        }),
-      ),
+    queryFn: () => fetchAnchors(applied, page),
     placeholderData: keepPreviousData,
   });
+  // Tóm tắt luôn là toàn sổ cái (không lọc, trang 1): ban đầu dùng chung cache với danh sách trang 1
+  // nên không thêm yêu cầu; khi đang lọc hoặc ở trang sau thì đọc cache toàn sổ cái, tải lại nếu đã cũ.
+  const summaryEnabled = applied !== null || page !== 1;
+  const summaryQuery = useQuery({
+    queryKey: ["public-ledger", null, 1],
+    queryFn: () => fetchAnchors(null, 1),
+    enabled: summaryEnabled,
+    staleTime: SUMMARY_STALE_MS,
+  });
 
-  const rows = query.data?.data ?? [];
   const meta = query.data?.meta;
-  const latest = rows[0];
+  const summary = summaryQuery.data ?? (summaryEnabled ? undefined : query.data);
+  const summaryLatest = summary?.data?.[0];
   const activeLabel =
     applied?.blockNumber !== undefined
       ? `số khối ${formatInt(applied.blockNumber)}`
@@ -247,6 +307,11 @@ export function PublicLedgerPage() {
     setPage(next);
   }
 
+  function refresh(): void {
+    void query.refetch();
+    if (summaryEnabled) void summaryQuery.refetch();
+  }
+
   return (
     <div className="p-narrow lg-page">
       <header className="p-head lg-head">
@@ -262,8 +327,8 @@ export function PublicLedgerPage() {
           <Button
             variant="secondary"
             icon={<RefreshCw size={15} aria-hidden="true" />}
-            onClick={() => void query.refetch()}
-            disabled={query.isFetching}
+            onClick={refresh}
+            disabled={query.isFetching || summaryQuery.isFetching}
           >
             Làm mới
           </Button>
@@ -276,18 +341,20 @@ export function PublicLedgerPage() {
         </div>
       </header>
 
-      <section className="lg-stats" aria-label="Tổng hợp sổ cái">
-        <div className="cd lg-stat">
+      <section className="lg-stats" aria-label="Tổng hợp toàn sổ cái">
+        <div className="cd lg-stat" role="group" aria-label="Số lô đã ghi">
           <span className="lb">Số lô đã ghi</span>
-          <strong className="lg-stat__value tn">{meta ? formatInt(meta.total_items) : "—"}</strong>
+          <strong className="lg-stat__value tn">{summary?.meta ? formatInt(summary.meta.total_items) : "—"}</strong>
         </div>
-        <div className="cd lg-stat">
+        <div className="cd lg-stat" role="group" aria-label="Lô gần nhất">
           <span className="lb">Lô gần nhất</span>
-          <strong className="lg-stat__value tn">{latest ? formatInt(latest.block_number) : "—"}</strong>
+          <strong className="lg-stat__value tn">{summaryLatest ? formatInt(summaryLatest.block_number) : "—"}</strong>
         </div>
-        <div className="cd lg-stat">
+        <div className="cd lg-stat" role="group" aria-label="Thời điểm cập nhật">
           <span className="lb">Thời điểm cập nhật</span>
-          <strong className="lg-stat__value tn">{latest ? formatDateTime(latest.confirmed_at) : "—"}</strong>
+          <strong className="lg-stat__value tn">
+            {summaryLatest ? formatDateTime(summaryLatest.confirmed_at) : "—"}
+          </strong>
         </div>
       </section>
 
