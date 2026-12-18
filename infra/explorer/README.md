@@ -70,7 +70,11 @@ không proxy RPC Besu. Các header chung (`Host`, `X-Real-IP`, `X-Forwarded-*`, 
 
 Trạng thái mặc định: DNS `explorer.exchange.geoaiot.vn` **chưa trỏ về máy chủ demo**
 (không nằm trong chứng thư `exchange.geoaiot.vn`), nên chưa thêm server block vào nginx host
-và chưa bật HTTPS. Khi DNS `A/AAAA` của `explorer.exchange.geoaiot.vn` đã trỏ về máy chủ
+và chưa bật HTTPS. Ngày 18/12/2026 (sau cutover Pha 2b trên Besu) `getent hosts
+explorer.exchange.geoaiot.vn` vẫn rỗng; `EXPLORER_BASE_URL` trong `.env.dev` trên máy chủ để
+trống nên giao diện `/so-cai` ẩn link/nút Blockscout; 3 trang giao dịch mốc mới và API
+`/api/v2/transactions/<tx_hash>` đã được kiểm nội bộ bằng `Host: explorer.exchange.geoaiot.vn`
+tới `127.0.0.1:28600`/`28601`. Khi DNS `A/AAAA` của `explorer.exchange.geoaiot.vn` đã trỏ về máy chủ
 (chạy với `set -e`; dừng ngay nếu sao lưu lỗi hoặc tệp nguồn không tồn tại):
 
 ```bash
@@ -91,8 +95,11 @@ thêm thủ công theo ghi chú trong `nginx-explorer.conf`.
 
 Nếu cần tên miền khác: đổi `EXPLORER_DOMAIN` trong `.env` (và `server_name` trong nginx),
 khởi động lại `frontend` để sinh lại cấu hình client (`NEXT_PUBLIC_APP_HOST`/`API_HOST`),
-rồi chạy certbot theo tên miền đó. Giao diện sàn liên kết sang explorer qua
-`NEXT_PUBLIC_EXPLORER_BASE_URL` (cấu hình phía web).
+rồi chạy certbot theo tên miền đó. Giao diện sàn liên kết sang explorer qua biến môi trường
+lúc chạy `EXPLORER_BASE_URL` của `citizen-web` (đọc trong `web/src/lib/runtimeConfig.ts`,
+không dùng tiền tố `NEXT_PUBLIC_`). Khi DNS/TLS xong: đặt
+`EXPLORER_BASE_URL=https://explorer.exchange.geoaiot.vn` trong `.env.dev`, tạo lại `citizen-web`
+rồi khởi động lại `gateway-public`/`gateway-admin`; không sửa cấu hình `exchange.geoaiot.vn`.
 
 ## Ghi chú vận hành đã kiểm trên máy chủ demo
 

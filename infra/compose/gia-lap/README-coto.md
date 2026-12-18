@@ -92,10 +92,22 @@ sử dụng thật của các thửa đất trên.
   chuỗi bí mật TOTP như Keycloak trả trong trường `totpSecret` (cùng cách tính với hàm `totp`
   trong `infra/keycloak/tests/kiem-thu-realm.py`). **Không commit, không in tệp này**; automation
   (Task 8) đọc tệp trên máy chủ để sinh mã TOTP 6 số/30 giây.
+- Tài khoản lãnh đạo đơn vị phê duyệt là `dang.thi.lan` (`unit_leader`) hiện có, mật khẩu demo
+  `CanBo@2026`. Trong cutover Pha 2a → Pha 2b ngày 18/12/2026, credential OTP cũ của tài khoản này
+  (không rõ bí mật) đã được xoá qua API quản trị Keycloak và đăng ký TOTP mới qua luồng đăng nhập
+  trình duyệt; bí mật TOTP mới chỉ nằm ở tệp **chỉ trên máy chủ** mode `600` `root:root`
+  `/home/dev/geoiot.exchange/sandat-deploy-dev/.demo-officer-totp` (mẫu tên tệp đã có trong
+  `.gitignore`). **Không commit, không in tệp này**; cùng cách tính mã với hàm `totp` trong
+  `infra/keycloak/tests/kiem-thu-realm.py`. Realm `officers` đặt `otpPolicyCodeReusable=false`: sau
+  khi dùng một mã để đăng nhập, chờ sang cửa sổ 30 giây kế tiếp trước khi đăng nhập lại bằng cùng tệp
+  bí mật. Đổi/khôi phục TOTP cho `dang.thi.lan`: xoá credential `otp` cũ qua API quản trị Keycloak,
+  đặt `requiredActions` có `CONFIGURE_TOTP`, rồi đăng nhập bằng mật khẩu demo để đăng ký TOTP mới và
+  lưu bí mật vào tệp trên.
 - Lưu ý mạng thử Besu: chỉ đổi lớp sổ cái qua API/màn A-12 (đề nghị bằng `quantri.hethong`, duyệt
   bằng `dang.thi.lan`) rồi mới cập nhật `.env.dev` và khởi động lại `blockchain-service`; không
   sửa thẳng bảng cấu hình để né điều kiện cutover, không có cờ/biến nào tắt việc ghi mốc. Khoá
-  validator và khoá ký chỉ nằm trên máy chủ, không vào kho mã.
+  validator và khoá ký chỉ nằm trên máy chủ, không vào kho mã. Biên bản cutover và kết quả kiểm ở
+  `infra/besu/README.md` mục “Biên bản cutover Pha 2a → Pha 2b”.
 - Đổi vai trò/khôi phục: xoá người dùng Keycloak `quantri.hethong` rồi chạy lại script (và xoá
   tệp bí mật TOTP cũ trên máy chủ nếu muốn đăng ký TOTP mới).
 

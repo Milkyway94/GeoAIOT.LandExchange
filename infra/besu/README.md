@@ -210,9 +210,10 @@ hay bất kỳ đâu khác. Compose `infra/compose/docker-compose.yml` đọc c�
      `besu` secondary) và `cross_check_status = matched`.
    - Pha 2b (cutover): sau khi đổi `ledger_primary_network = besu`, `ledger_secondary_network = none`
      được duyệt, đặt hai biến tương ứng rồi khởi động lại; lớp 1 tự thành `archive` và vẫn ghi.
-   - Không đổi `GDDD_BESU_CONTRACT_ADDRESS` trên môi trường đã có lô; đường lùi là đưa hai biến về
-     `local_hash_chain`/`none`. Mất đồng thuận thì lô nằm chờ, nghiệp vụ vẫn chạy (mục "Khôi phục"
-     trong `docs/runbooks/khoa-ghi-moc.md`).
+   - Không đổi `GDDD_BESU_CONTRACT_ADDRESS` trên môi trường đã có lô; đường lùi theo
+     `docs/runbooks/cutover-besu.md` mục 6 là `local_hash_chain` primary + `besu` secondary
+     (Besu vẫn ghi), không quay về `local_hash_chain`/`none`. Mất đồng thuận thì lô nằm chờ,
+     nghiệp vụ vẫn chạy (mục "Khôi phục" trong `docs/runbooks/khoa-ghi-moc.md`).
 
 ## Giới hạn
 
@@ -222,3 +223,91 @@ hay bất kỳ đâu khác. Compose `infra/compose/docker-compose.yml` đọc c�
 - Khoá sinh trên cùng một máy bởi một người: trái với mô hình mỗi cơ quan giữ khoá của mình. Chỉ dùng cho mạng thử.
 - Chưa bật account permissioning; hợp đồng T5.1 tự kiểm quyền ghi (`initialWriter`).
 - Chưa có TLS cho RPC; ở môi trường thật RPC ghi mốc đi qua kênh riêng có TLS giữa sàn và validator 1.
+
+## Biên bản cutover Pha 2a → Pha 2b (máy chủ demo, 18/12/2026)
+
+Đã thực hiện trên máy chủ demo `/home/dev/geoiot.exchange/sandat-deploy-dev` (project `landexchange-dev`):
+dựng lại ảnh `blockchain-service`, `citizen-web`, `admin-web` từ nhánh `m23/so-cai-besu`, đồng bộ
+`infra/gateway/apisix/{apisix-public,config}.yaml`, thêm `GATEWAY_RL_PUBLIC_LEDGER_PER_MIN=60` vào
+`.env.dev` (sao lưu `.env.dev.bak-task8-20261218130903` và các tệp gateway `*.bak-task8-20261218130903`),
+rồi tạo lại `citizen-web`/`admin-web`/`gateway-public`/`gateway-admin`/`blockchain-service`.
+
+Hai tài khoản demo dùng cho phê duyệt (mật khẩu demo ghi trong
+`infra/compose/gia-lap/README-coto.md`): `quantri.hethong` (`system_admin`) đề xuất, `dang.thi.lan`
+(`unit_leader`) phê duyệt. Bí mật TOTP chỉ nằm trên máy chủ, mode `600` `root:root`:
+`.demo-system-admin-totp` và `.demo-officer-totp` (mẫu tên tệp đã có trong `.gitignore`; không bao giờ
+commit/in). Trong lần cutover này credential OTP cũ của `dang.thi.lan` không rõ bí mật đã được xoá qua
+API quản trị Keycloak và đăng ký TOTP mới qua luồng đăng nhập trình duyệt; tệp bí mật mới ở
+`/home/dev/geoiot.exchange/sandat-deploy-dev/.demo-officer-totp`.
+
+### Quyết định cấu hình qua API (không sửa thẳng CSDL)
+
+| Bước | Khoá | Giá trị | Đề xuất (`quantri.hethong`) | Phê duyệt (`dang.thi.lan`) | Thời điểm duyệt (UTC) |
+|---|---|---|---|---|---|
+| Pha 2a | `ledger_secondary_network` | `besu` | `01a28951-fa6d-7f7e-ae23-bedc2e13b64a` | cùng đề nghị | `2026-12-18T13:23:01.80388Z` |
+| Pha 2b bước 1 | `ledger_secondary_network` | `none` | `01a28955-0d07-7540-b9cd-bc1a1a6c28bf` | cùng đề nghị | `2026-12-18T13:26:22.793482Z` |
+| Pha 2b bước 2 | `ledger_primary_network` | `besu` | `01a28956-07be-7f8d-a8e4-e2d4000955ca` | cùng đề nghị | `2026-12-18T13:27:26.939914Z` |
+
+- `.env.dev` (chỉ trên máy chủ): Pha 2a `GDDD_LEDGER_PRIMARY_NETWORK=local_hash_chain`,
+  `GDDD_LEDGER_SECONDARY_NETWORK=besu`; Pha 2b cuối `GDDD_LEDGER_PRIMARY_NETWORK=besu`,
+  `GDDD_LEDGER_SECONDARY_NETWORK=none`; các `GDDD_BESU_*` giữ nguyên (chain ID `92612`, hợp đồng
+  `0xf7f775426a1cE08d10c40401ca39a4E0ff7f3701`, block deploy `13`).
+- `ledger_primary_network = besu` chỉ được đề xuất sau khi lô của `ledger_secondary_network = none`
+  vào lô và hết `pending_count` (`QT-S2a`); không sửa `blockchain_anchor`/`audit_log`.
+
+### Kết quả ghi mốc thật trên Besu
+
+- Pha 2a: nhóm `fe9290e8-69be-4b9f-8061-5ae7fc4b007e` (lô 1 bản ghi `setting_change`), lớp 1
+  `local_hash_chain` `primary` đã xác nhận lúc `13:24:19Z`; Besu `secondary` đã xác nhận khối `1390`,
+  `tx_hash=0x46a717f42f651b0a7e45fcd44c78617047b7e5790eb6eb5314a15214c973111d`, `chain_id=92612`,
+  `cross_check_status=matched`.
+- Pha 2b trước cutover: nhóm `1ce51466-9607-4e91-a2b2-8dc8b33d2b85` (bản ghi của việc duyệt
+  `ledger_secondary_network=none`, do bản cũ cấu hình Pha 2a tạo), Besu `secondary` khối `1426`,
+  `tx_hash=0x34f7756e88e13a5aeff4d04336c5c7cfb814bffec58599ec826eeebcec22b88f`, `matched`.
+- Pha 2b sau cutover: nhóm `018d21b2-3ad6-4526-9110-bd1a28a934a6` (bản ghi duyệt
+  `ledger_primary_network=besu`), Besu `primary` khối `1442`,
+  `tx_hash=0x67576bc7cd9252835660dca85fbb3c45dd16332cab6e33eb38d477d5dc256862`, `chain_id=92612`,
+  `merkle_root=0xf72a5cfb86b247ffdcd0677f18a5fdcb106d440c5c2d0e6a015ea1c17b846ccf`,
+  xác nhận `13:28:38.688623Z`; `local_hash_chain` `archive` vẫn ghi và xác nhận cùng thời điểm.
+  Mã xác minh gắn cho lô primary Besu đã xác nhận lúc `13:28:40.379323Z`.
+- Mốc cutover: `t_bat_dau=2026-12-18T13:27:33.328431839Z` (container mới bắt đầu; log đầu tiên
+  `13:27:33.354Z`), `t_cutover` lấy cùng mốc chuyển container (bản cũ dừng trước `13:27:33Z`; không có
+  lô nào tạo trong khoảng `13:27:19Z`–`13:28:37Z`).
+- Câu kiểm runbook mục 3 và 5 (`psql` chỉ đọc): (a) `0` lô Besu chưa xác nhận, (b) `0` lô lệch,
+  (c) `matched=2` (Pha 2a có `1`), (d) `0` lô thiếu trên Besu, (e) `0` lô lớp 1 chưa xác nhận,
+  (f) `chain_id 92612` cho `3` lô Besu, (g) `0` lô sai primary, (h) `0` lô sai vai sau cutover,
+  (i) `0` lô cũ bị đổi vai, (j) `1` mã gắn lô primary Besu sau cutover.
+- `GET /api/v1/admin/ledger/status` cuối: `phase_label=Phase 2b`, `primary_network=besu`,
+  `secondary_network=null`, `local_hash_chain role=archive status=healthy`, `besu role=primary
+  status=healthy validators_online=4 pending_count=0`.
+
+### Kiểm công khai, giao diện và DNS
+
+- `GET https://exchange.geoaiot.vn/api/v1/ledger/anchors` trả `3` lô, đúng 7 trường công khai
+  (`network, block_number, tx_hash, merkle_root, event_count, chain_id, confirmed_at`) và `meta` phân
+  trang; chi tiết theo `tx_hash` trả đúng 7 trường. `GET /api/v1/admin/anchors` trên gateway công
+  khai: `404`; qua tên miền công khai vào cổng quản trị: `401 AUTH_REQUIRED` chưa đăng nhập.
+- Blockscout nội bộ: 3 trang `/tx/<tx_hash>` trả HTTP `200`, API `/api/v2/transactions/<tx_hash>`
+  `status=ok` đúng khối `1390/1426/1442`, `to` là hợp đồng `AnchorRegistry`; trang địa chỉ hợp đồng
+  có giao dịch deploy và 3 lần gọi `anchor`.
+- Playwright thật trên `https://exchange.geoaiot.vn/so-cai`: 3 dòng lô; tìm theo số khối `1442` và
+  theo `tx_hash` mới đều còn 1 dòng; drawer đủ 7 trường, nút sao chép `tx_hash` đưa đúng 66 ký tự vào
+  clipboard; không lộ `anchor_group_id`/`record_hash`/tên cán bộ; link/nút Blockscout ẩn vì
+  `EXPLORER_BASE_URL` đang để trống; `/tra-cuu-ma-xac-minh` và chân trang có link `/so-cai`; không có
+  lỗi console/HTTP ngoài `401 GET /dang-nhap/phien` (kiểm phiên chưa đăng nhập).
+- DNS `explorer.exchange.geoaiot.vn` vẫn chưa trỏ về máy chủ lúc cutover (`getent hosts` rỗng), nên
+  chưa thêm server block nginx / chưa bật TLS và `.env.dev` để `EXPLORER_BASE_URL=` trống. Khi DNS
+  trỏ về máy chủ: làm theo `infra/explorer/README.md`, đặt `EXPLORER_BASE_URL=https://explorer.exchange.geoaiot.vn`
+  trong `.env.dev`, tạo lại `citizen-web` và khởi động lại hai gateway; không đổi `exchange.geoaiot.vn`.
+- Bảo mật/tài nguyên: `ss -ltnp` chỉ có RPC Besu `127.0.0.1:28545`, Blockscout `127.0.0.1:28600`
+  và `127.0.0.1:28601`, hai gateway `127.0.0.1:15485/15486`; không mở cổng công khai mới. Mọi container
+  Besu/explorer/`landexchange-dev` liên quan đều `healthy`; RAM máy chủ dùng khoảng 10,8/23,9 GB.
+  `git status` không có khoá/bí mật; các tệp TOTP chỉ nằm trên máy chủ mode `600`.
+
+### Quay lui (tóm tắt)
+
+Theo `docs/runbooks/cutover-besu.md` mục 6: mở biên bản nêu lý do, kiểm lớp đích và `pending_count=0`,
+đề xuất/phê duyệt `ledger_primary_network=local_hash_chain` trước (khi secondary đang `none`), rồi
+`ledger_secondary_network=besu` (không đặt trùng primary), sau đó đặt `GDDD_LEDGER_PRIMARY_NETWORK=local_hash_chain`,
+`GDDD_LEDGER_SECONDARY_NETWORK=besu` trong `.env.dev` và tạo lại `blockchain-service`. Không quay về
+`local_hash_chain`/`none`, không sửa/xoá dòng `blockchain_anchor`/`audit_log`.

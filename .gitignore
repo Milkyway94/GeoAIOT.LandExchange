@@ -17,3 +17,7 @@ infra/compose/secrets/
 # Bí mật TOTP của tài khoản quản trị hệ thống demo (chỉ tạo trên máy chủ, mode 600, không bao giờ commit)
 .demo-system-admin-totp
 .demo-system-admin-totp.*
+
+# Bí mật TOTP của tài khoản lãnh đạo đơn vị demo (chỉ tạo trên máy chủ, mode 600, không bao giờ commit)
+.demo-officer-totp
+.demo-officer-totp.*
