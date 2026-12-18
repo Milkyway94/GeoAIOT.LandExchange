@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/design";
 import { localityText } from "@/lib/locality";
+import { HomeMap } from "./HomeMap";
 
 type SearchMode = "address" | "parcel" | "case";
 
@@ -71,25 +72,8 @@ export function HomeSearch() {
           Ví dụ: nhập <b>số tờ</b> và <b>số thửa</b>, hoặc mở <a href="/ban-do">bản đồ đất đai</a> để chọn trực tiếp trên bản đồ.
         </p>
       </div>
-      <div className="h-search__scene" aria-hidden="true">
-        {/* Bản đồ minh hoạ thửa đất Cô Tô sinh từ docs/geo_coto/CoTo_BanDo_data.js (phong cách trang GIS). */}
-        {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nội bộ, không cần bộ tối ưu ảnh */}
-        <img
-          className="h-search__bg"
-          src="/images/trang-chu-ban-do-co-to.png"
-          alt=""
-          width={1800}
-          height={1300}
-        />
-        <div className="h-search__chip h-search__chip--top">
-          <span className="h-search__chip-dot" />
-          Bản đồ thửa đất {t.locality || "Cô Tô"}
-        </div>
-        <div className="h-search__chip h-search__chip--bottom">
-          <b>Tờ &amp; thửa</b>
-          <span>Tra cứu theo số tờ, số thửa hoặc chọn trên bản đồ</span>
-          <a href="/ban-do">Mở bản đồ đất đai →</a>
-        </div>
+      <div className="h-search__scene">
+        <HomeMap />
       </div>
     </section>
   );

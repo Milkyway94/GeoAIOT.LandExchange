@@ -54,14 +54,16 @@ describe("C-01 số liệu trang chủ từ /digitization-coverage", () => {
   });
 });
 
-describe("C-01 nền bản đồ khu tra cứu trang chủ", () => {
-  it("có ảnh bản đồ thửa đất Cô Tô và khung nền trang trí bị bỏ qua bởi trình đọc màn hình", () => {
+describe("C-01 bản đồ tương tác khu tra cứu trang chủ", () => {
+  it("có vùng bản đồ thửa đất Cô Tô kèm ảnh tĩnh dự phòng và lời nhắc bấm vào thửa", async () => {
     const { container } = renderWithClient(<HomeSearch />);
-    const img = container.querySelector<HTMLImageElement>(".h-search__bg");
-    expect(img).not.toBeNull();
+    const region = container.querySelector(".h-home-map");
+    expect(region).not.toBeNull();
+    expect(region?.getAttribute("role")).toBe("region");
+    const img = container.querySelector<HTMLImageElement>(".h-home-map__poster");
     expect(img?.getAttribute("src")).toBe("/images/trang-chu-ban-do-co-to.png");
     expect(img?.getAttribute("alt")).toBe("");
-    expect(container.querySelector(".h-search__scene")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector(".h-home-map__info")).not.toBeNull();
   });
 });
 

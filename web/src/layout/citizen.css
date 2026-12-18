@@ -36,70 +36,87 @@
   flex: 1;
 }
 
-/* ── Đầu trang ── */
+/* ── Đầu trang dùng chung mọi trang (phong cách trang GIS Cô Tô — CoTo-GIS.html) ──
+   Cùng một đầu trang trên toàn cổng công dân: nền trắng, mực #05354a, cam #f45213,
+   đường kẻ #dee4e4; không phụ thuộc tông màu nội dung từng trang. */
 .c-header {
   position: sticky;
   top: 0;
   z-index: 100;
-  height: var(--h-header);
+  height: 80px;
   display: flex;
   align-items: center;
-  gap: 28px;
-  padding: 0 var(--sp-12);
-  background: var(--sf);
-  box-shadow: var(--sh2);
+  gap: clamp(24px, 3.2vw, 56px);
+  padding: 0 3%;
+  background: #ffffff;
+  border-bottom: 1px solid #dee4e4;
+  box-shadow: none;
 }
 
 .c-brand {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: 12px;
   flex-shrink: 0;
 }
 
 .c-brand__text {
   display: flex;
   flex-direction: column;
-  line-height: 1.25;
+  line-height: 1.12;
+}
+
+.c-brand__kicker {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  color: #05354a;
+  line-height: 1.2;
 }
 
 .c-brand__name {
-  font-size: var(--fs-15);
-  font-weight: 600;
-  color: var(--tx);
-  letter-spacing: -0.02em;
+  font-size: 23px;
+  font-weight: 800;
+  color: #05354a;
+  letter-spacing: -0.9px;
+  line-height: 1.12;
 }
 
 .c-brand__city {
-  font-size: var(--fs-12);
-  font-weight: 500;
-  color: var(--tx3);
-  letter-spacing: 0.03em;
+  display: none;
 }
 
 .c-nav {
   display: flex;
-  gap: var(--sp-1);
-  margin-left: auto;
+  gap: clamp(8px, 2.4vw, 38px);
+  margin-left: 0;
 }
 
 .c-nav__link {
-  padding: var(--sp-2) 14px;
-  border-radius: var(--r-6);
-  font-size: var(--fs-13);
-  font-weight: 500;
-  color: var(--tx2);
-  transition: color var(--dur-base), background var(--dur-base);
+  display: inline-flex;
+  align-items: center;
+  height: 78px;
+  padding: 0 2px;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: #122428;
+  transition: color var(--dur-base), border-color var(--dur-base);
 }
 
 .c-nav__link:hover {
-  color: var(--pri);
+  color: #f45213;
 }
 
 .c-nav__link--on {
-  color: var(--pri);
+  color: #f45213;
   font-weight: 600;
-  background: var(--pril);
+  background: none;
+  border-bottom-color: #f45213;
 }
 
 .c-header__actions {
@@ -107,6 +124,22 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  margin-left: auto;
+}
+
+.c-header__actions .btn {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 9px;
+  background: #05354a;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.c-header__actions .btn:hover:not(:disabled) {
+  background: #0b4159;
+  box-shadow: none;
 }
 
 /* ── Nội dung trang ── */
@@ -343,12 +376,14 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .c-brand__name {
-    font-size: var(--fs-14);
-    font-weight: 700;
+  .c-brand__kicker {
+    font-size: 9px;
+    letter-spacing: 1.8px;
   }
-  .c-brand__city {
-    font-size: var(--fs-13);
+  .c-brand__name {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.6px;
   }
   .c-nav,
   .c-header__actions .btn {
@@ -397,12 +432,3 @@
   }
 }
 
-.c-brand__kicker {
-  display: none;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: var(--tx2);
-  line-height: 1.2;
-}

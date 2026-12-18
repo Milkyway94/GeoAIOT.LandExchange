@@ -651,82 +651,6 @@ body[data-theme="light"]:has(.h-home) {
   background: #ffffff;
 }
 
-/* ── Đầu trang ── */
-body[data-theme="light"]:has(.h-home) .c-header {
-  height: 80px;
-  padding: 0 3%;
-  gap: clamp(24px, 3.2vw, 56px);
-  background: #ffffff;
-  border-bottom: 1px solid #dee4e4;
-}
-
-body[data-theme="light"]:has(.h-home) .c-brand {
-  gap: 12px;
-}
-
-body[data-theme="light"]:has(.h-home) .c-brand__kicker {
-  display: block;
-  color: #05354a;
-  font-size: 10px;
-  letter-spacing: 2.4px;
-}
-
-body[data-theme="light"]:has(.h-home) .c-brand__name {
-  font-size: 23px;
-  font-weight: 800;
-  letter-spacing: -0.9px;
-  line-height: 1.12;
-  color: #05354a;
-}
-
-body[data-theme="light"]:has(.h-home) .c-nav {
-  margin-left: 0;
-  gap: clamp(8px, 2.4vw, 38px);
-}
-
-body[data-theme="light"]:has(.h-home) .c-nav__link {
-  display: inline-flex;
-  align-items: center;
-  height: 78px;
-  padding: 0 2px;
-  border-radius: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  color: #122428;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-body[data-theme="light"]:has(.h-home) .c-nav__link:hover {
-  color: #f45213;
-}
-
-body[data-theme="light"]:has(.h-home) .c-nav__link--on {
-  color: #f45213;
-  background: none;
-  border-bottom-color: #f45213;
-}
-
-body[data-theme="light"]:has(.h-home) .c-header__actions {
-  margin-left: auto;
-  gap: 10px;
-}
-
-body[data-theme="light"]:has(.h-home) .c-header__actions .btn {
-  height: 42px;
-  padding: 0 18px;
-  border-radius: 9px;
-  background: #05354a;
-  color: #ffffff;
-  font-weight: 700;
-  box-shadow: none;
-}
-
-body[data-theme="light"]:has(.h-home) .c-header__actions .btn:hover {
-  background: #0b4159;
-  box-shadow: none;
-}
-
 /* ── Khu tra cứu + bản đồ (hero) ── */
 .h-home .h-search {
   display: grid;
@@ -1337,13 +1261,6 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
 
 /* ── Điện thoại / máy tính bảng ── */
 @media (max-width: 1023px) {
-  body[data-theme="light"]:has(.h-home) .c-header {
-    height: 64px;
-    padding: 0 14px;
-  }
-  body[data-theme="light"]:has(.h-home) .c-brand__name {
-    font-size: 18px;
-  }
   .h-home .h-search {
     grid-template-columns: 390px 1fr;
     min-height: 560px;
@@ -1375,7 +1292,7 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
     width: 100%;
   }
   .h-home .h-search__scene {
-    min-height: 270px;
+    min-height: 390px;
     border-left: 0;
     border-top: 1px solid #dee4e4;
   }
@@ -1404,5 +1321,303 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
   .h-home .h-why__item,
   .h-home .h-cov__item {
     padding: 18px 16px;
+  }
+}
+
+/* ── Bản đồ tương tác trên trang chủ (phong cách CoTo-GIS.html) ── */
+.h-home-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #cbe8ed;
+}
+
+.h-home-map__poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 56% 46%;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+
+.h-home-map__poster.is-hidden {
+  opacity: 0;
+}
+
+.h-home-map .h-home-map__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.h-home-map .maplibregl-ctrl-top-right {
+  top: 14px;
+  right: 14px;
+}
+
+.h-home-map .maplibregl-ctrl-group {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(5, 34, 42, 0.18);
+}
+
+.h-home-map .maplibregl-ctrl-group button {
+  width: 38px;
+  height: 38px;
+}
+
+.h-home-map__top {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.h-home-map__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(5, 34, 42, 0.16);
+  color: #05354a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.h-home-map__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f45213;
+}
+
+.h-home-map__home {
+  position: absolute;
+  top: 136px;
+  right: 14px;
+  z-index: 3;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(5, 34, 42, 0.18);
+  color: #05354a;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.h-home-map__home:hover {
+  color: #f45213;
+}
+
+.h-home-map__fallback {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 2;
+  max-width: 320px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(5, 34, 42, 0.16);
+  color: #54656a;
+  font-size: 13px;
+}
+
+.h-home-map__fallback a {
+  color: #f45213;
+  font-weight: 700;
+}
+
+.h-home-map__info {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 3;
+  width: min(340px, calc(100% - 32px));
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 6px 22px rgba(5, 34, 42, 0.22);
+  color: #05354a;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.h-home-map__note {
+  margin: 0;
+  color: #54656a;
+  font-size: 13px;
+}
+
+.h-home-map__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #f4f7f6;
+  color: #05354a;
+  cursor: pointer;
+}
+
+.h-home-map__close:hover {
+  background: #fff1ea;
+  color: #f45213;
+}
+
+.h-home-map__eyebrow {
+  margin-bottom: 2px;
+  padding-right: 28px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: #f45213;
+}
+
+.h-home-map__title {
+  margin: 0 0 9px;
+  padding-right: 24px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  color: #05354a;
+}
+
+.h-home-map__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.h-home-map__tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 64px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  color: #122428;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.h-home-map__area {
+  font-size: 15px;
+  font-weight: 700;
+  color: #05354a;
+}
+
+.h-home-map__facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 0 0 10px;
+}
+
+.h-home-map__facts dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #63757b;
+}
+
+.h-home-map__facts dd {
+  margin: 0;
+  font-size: 13px;
+  color: #05354a;
+}
+
+.h-home-map__wide {
+  grid-column: 1 / -1;
+}
+
+.h-home-map__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.h-home-map__btn {
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #f45213;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.h-home-map__btn:hover {
+  background: #d8440d;
+}
+
+.h-home-map__link {
+  color: #f45213;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.h-home-map__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 780px) {
+  .h-home-map__info {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+  .h-home-map__title {
+    margin-bottom: 6px;
+    font-size: 16px;
+  }
+  .h-home-map__row {
+    margin-bottom: 6px;
+  }
+  .h-home-map__facts {
+    gap: 3px 10px;
+    margin-bottom: 7px;
+  }
+  .h-home-map__actions {
+    gap: 8px;
+  }
+  .h-home-map__top {
+    top: 10px;
+    left: 10px;
+  }
+  .h-home-map .maplibregl-ctrl-top-right {
+    top: 8px;
+    right: 8px;
+  }
+  .h-home-map__home {
+    top: 102px;
+    right: 8px;
   }
 }
