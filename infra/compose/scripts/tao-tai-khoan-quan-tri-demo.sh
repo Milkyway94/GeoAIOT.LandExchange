@@ -5,8 +5,8 @@
 # - Tạo người dùng realm Keycloak `officers` với id cố định 00000000-0000-4000-8000-0000000c0002,
 #   mật khẩu demo (mặc định QuanTri@2026, ghi trong gia-lap/README-coto.md), vai trò realm system_admin.
 # - Đăng ký TOTP qua luồng trình duyệt (realm cán bộ bắt buộc 2FA) và lưu bí mật TOTP vào tệp chỉ
-#   trên máy chủ (mặc định <gốc triển khai>/.demo-system-admin-totp, mode 600) cho automation Task 8.
-#   KHÔNG in, KHÔNG commit bí mật này.
+#   trên máy chủ (mặc định <gốc triển khai>/.demo-system-admin-totp, mode 600, mẫu tên tệp có trong
+#   .gitignore) cho automation Task 8. KHÔNG in, KHÔNG commit bí mật này.
 # - Cập nhật identity.officer.external_id = id Keycloak (claim sub của token, AC-063).
 #
 # Chạy lại an toàn: không tạo trùng, không đổi mật khẩu đang dùng, không đổi TOTP đã có.
@@ -65,6 +65,7 @@ import re
 import secrets
 import struct
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -266,9 +267,12 @@ class Admin:
 
     def _login(self):
         started = time.monotonic()
-        st, _, body = self.b.request("POST", KC_URL + "/realms/master/protocol/openid-connect/token", {
-            "grant_type": "password", "client_id": "admin-cli",
-            "username": ADMIN_USER, "password": ADMIN_PASSWORD})
+        try:
+            st, _, body = self.b.request("POST", KC_URL + "/realms/master/protocol/openid-connect/token", {
+                "grant_type": "password", "client_id": "admin-cli",
+                "username": ADMIN_USER, "password": ADMIN_PASSWORD})
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            fail("không kết nối được Keycloak ở %s: %s" % (KC_URL, e))
         if st != 200:
             fail("không lấy được token quản trị Keycloak ở %s (HTTP %s)" % (KC_URL, st))
         data = json.loads(body)
@@ -285,7 +289,10 @@ class Admin:
             if payload is not None:
                 data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 hdrs["Content-Type"] = "application/json"
-            st, headers, body = self.b.request(method, KC_URL + "/admin/realms" + path, data, hdrs)
+            try:
+                st, headers, body = self.b.request(method, KC_URL + "/admin/realms" + path, data, hdrs)
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                fail("không gọi được API quản trị Keycloak %s %s: %s" % (method, path, e))
             if st == 401 and attempt == 0:
                 self._login()
                 continue
@@ -383,17 +390,26 @@ def ensure_role(admin, uid):
 
 
 def write_secret(path, secret):
-    directory = os.path.dirname(path) or "."
+    """Ghi bí mật nguyên tử: mkstemp mode 600 cùng thư mục rồi os.replace; không để lại tệp dở."""
+    directory = os.path.dirname(os.path.abspath(path)) or "."
     if not os.path.isdir(directory):
         os.makedirs(directory, exist_ok=True)
-    tmp = path + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd, tmp = tempfile.mkstemp(prefix=".demo-system-admin-totp.", suffix=".tmp", dir=directory)
     try:
-        os.write(fd, (secret + "\n").encode("ascii"))
-    finally:
-        os.close(fd)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+        try:
+            os.write(fd, (secret + "\n").encode("ascii"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    os.chmod(path, 0o600)
 
 
 def read_existing_secret():
@@ -450,10 +466,11 @@ def enroll_totp(uid):
         fail("sub của token (%s) khác id người dùng Keycloak (%s)" % (sub, uid))
     note("Đã đăng ký TOTP và đăng nhập thử thành công (token có sub khớp tài khoản).")
     write_secret(TOTP_FILE, raw)
-    if os.path.isdir(os.path.join(ROOT, ".git")) and \
+    # .git có thể là tệp (git worktree) chứ không chỉ thư mục (checkout thường).
+    if os.path.exists(os.path.join(ROOT, ".git")) and \
             os.path.abspath(TOTP_FILE).startswith(os.path.abspath(ROOT) + os.sep):
-        note("CẢNH BÁO: tệp bí mật TOTP nằm trong thư mục git %s; đây là tệp chỉ dành cho máy chủ, KHÔNG commit."
-             % ROOT)
+        note("CẢNH BÁO: tệp bí mật TOTP nằm trong thư mục git %s (đã có mẫu trong .gitignore); "
+             "đây là tệp chỉ dành cho máy chủ, KHÔNG commit." % ROOT)
     note("Đã lưu bí mật TOTP vào tệp chỉ trên máy chủ: %s (mode 600). KHÔNG in/commit bí mật." % TOTP_FILE)
 
 

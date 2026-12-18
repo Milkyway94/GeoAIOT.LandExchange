@@ -85,8 +85,9 @@ sử dụng thật của các thửa đất trên.
   có. Realm cán bộ bắt buộc 2FA (`CONFIGURE_TOTP` là required action mặc định), nên lần đăng nhập
   đầu tiên bằng tay sẽ buộc cấu hình ứng dụng TOTP; script làm bước này qua luồng đăng nhập trình
   duyệt.
-- Bí mật TOTP của `quantri.hethong` chỉ được lưu ở tệp **chỉ trên máy chủ**, ngoài kho mã,
-  mode `600`: mặc định `<gốc triển khai>/.demo-system-admin-totp` (trên máy chủ demo là
+- Bí mật TOTP của `quantri.hethong` chỉ được lưu ở tệp **chỉ trên máy chủ** (mẫu tên tệp đã có
+  trong `.gitignore` của kho để không bao giờ bị commit), mode `600`: mặc định
+  `<gốc triển khai>/.demo-system-admin-totp` (trên máy chủ demo là
   `/home/dev/geoiot.exchange/sandat-deploy-dev/.demo-system-admin-totp`), nội dung một dòng là
   chuỗi bí mật TOTP như Keycloak trả trong trường `totpSecret` (cùng cách tính với hàm `totp`
   trong `infra/keycloak/tests/kiem-thu-realm.py`). **Không commit, không in tệp này**; automation

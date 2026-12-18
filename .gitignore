@@ -13,3 +13,7 @@ infra/compose/gia-lap/coto-ttc.sql
 
 # Bản sao khoá ký ghi mốc Besu cho container (mode 400, uid 65532); chỉ tạo trên máy chủ, không commit
 infra/compose/secrets/
+
+# Bí mật TOTP của tài khoản quản trị hệ thống demo (chỉ tạo trên máy chủ, mode 600, không bao giờ commit)
+.demo-system-admin-totp
+.demo-system-admin-totp.*
