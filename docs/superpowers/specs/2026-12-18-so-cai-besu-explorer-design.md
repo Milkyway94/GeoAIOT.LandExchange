@@ -115,7 +115,7 @@ Ngoài ra cần sửa đặc tả đang cấm công khai `tx_hash`/số khối �
 - Trang công khai trong `(public)` (header/footer công dân hiện tại), responsive, phong cách Cô Tô; lối vào từ `/tra-cuu-ma-xac-minh` (liên kết trong phần giải thích) và footer; không thêm mục ngang header.
 - Nội dung:
   - Tiêu đề “Sổ cái minh bạch”, đoạn giải thích ngắn: chỉ gồm mã giao dịch, gốc Merkle, số khối, thời gian của các lô đã ghi trên mạng Besu thử nghiệm; không chứa nội dung hồ sơ hay thông tin cá nhân; đây là bằng chứng kỹ thuật, không phải giá trị pháp lý của giao dịch.
-  - Thẻ tổng hợp: số lô đã ghi, lô gần nhất (số khối), thời điểm cập nhật; nút làm mới; nếu cấu hình `NEXT_PUBLIC_EXPLORER_BASE_URL` thì nút “Mở Blockscout”.
+  - Thẻ tổng hợp: số lô đã ghi, lô gần nhất (số khối), thời điểm cập nhật; nút làm mới; nếu cấu hình lúc chạy `EXPLORER_BASE_URL` (qua `runtimeConfig.explorerBaseUrl`, không dùng tiền tố `NEXT_PUBLIC_`) thì nút “Mở Blockscout”.
   - Ô tìm kiếm theo mã giao dịch hoặc số khối (client gọi API với `tx_hash`/`block_number`); bảng phân trang giống phong cách “Sổ cái Blockchain” của LandChain nhưng dùng nhãn tiếng Việt và dữ liệu thật: `Khối`, `Thời gian`, `Mã giao dịch` (rút gọn + nút sao chép), `Gốc Merkle` (rút gọn + sao chép), `Số bản ghi`, nút `Xem trên Blockscout` (mở tab mới, có `rel="noopener noreferrer"`; ẩn nếu chưa cấu hình).
   - Bấm một dòng mở drawer/chi tiết: đầy đủ `tx_hash`, `block_number`, `merkle_root`, `event_count`, `confirmed_at` (giờ Việt Nam), `chain_id`, liên kết Blockscout, nút sao chép.
   - Trạng thái rỗng/đang tải/lỗi rõ ràng, không bịa số; khi lỗi có nút thử lại. Không hiển thị bất kỳ liên kết nội bộ hồ sơ nào.
@@ -131,7 +131,7 @@ Ngoài ra cần sửa đặc tả đang cấm công khai `tx_hash`/số khối �
   - Không chạy stats/visualizer/sig-provider/nft handler trong bản tối giản; đặt `mem_limit` và log rotation.
 - Mạng: `default` riêng của explorer + network ngoài `gddd-besu-net` chỉ cho backend (và công cụ kiểm tra) để gọi validator1. Không xuất cổng RPC ra host; chỉ bind frontend/backend ra `127.0.0.1` (ví dụ `28600`, `28601`) cho nginx host proxy.
 - Host nginx:
-  - Thêm server block cho `explorer.exchange.geoaiot.vn` (tên cấu hình được; nếu người dùng xin domain khác thì đổi ở đây và biến `NEXT_PUBLIC_EXPLORER_BASE_URL`): `/` → frontend, `/api` (và `/socket` nếu cần) → backend; TLS bằng certbot khi DNS đã trỏ về máy chủ; bảo mật header cơ bản, không mở RPC.
+  - Thêm server block cho `explorer.exchange.geoaiot.vn` (tên cấu hình được; nếu người dùng xin domain khác thì đổi ở đây và biến lúc chạy `EXPLORER_BASE_URL`): `/` → frontend, `/api` (và `/socket` nếu cần) → backend; TLS bằng certbot khi DNS đã trỏ về máy chủ; bảo mật header cơ bản, không mở RPC.
   - Trước khi có DNS: dựng stack, kiểm nội bộ bằng `curl -H 'Host: explorer.exchange.geoaiot.vn' http://127.0.0.1:28600/` và API; thêm server block + certbot sau khi DNS sẵn sàng; ghi hướng dẫn vận hành vào README.
 - Kiểm thử thực tế: trang `/tx/<tx_hash>`, `/block/<block_number>`, trang địa chỉ contract `AnchorRegistry` hiển thị giao dịch `anchor(...)` và trạng thái success; nếu dễ thì xác minh mã nguồn contract qua Blockscout API (không bắt buộc chặn).
 - Không để Blockscout lộ dữ liệu nội bộ: chỉ RPC công khai của Besu (chỉ có anchor data; Besu không lưu hồ sơ/PII).

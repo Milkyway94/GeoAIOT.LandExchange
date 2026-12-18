@@ -277,7 +277,7 @@ Giới hạn tần suất **do API Gateway thực thi**, không do service; xem 
 | Yêu cầu ký từ xa (`POST /signing-requests`, `POST /admin/signing-requests`) | 10 yêu cầu mỗi phút cho mỗi người ký (đề xuất, task T2.C11; khoá đếm theo `T2.1-RL-KEY`) | Mỗi lần tạo là một lời mời ký đẩy xuống thiết bị người ký và một lượt gọi nhà cung cấp. |
 | Thăm dò yêu cầu ký (`GET /signing-requests/{id}`, `GET /admin/signing-requests/{id}`) | 60 yêu cầu mỗi phút cho mỗi người ký (đề xuất, task T2.C11) | Client thăm dò theo `poll_after_seconds` (đề xuất 2 giây) tới khi có trạng thái cuối. |
 | Tra cứu mã xác minh công khai (`GET /verification-codes/{code}`) | 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi IP | Endpoint công khai duy nhất đọc dữ liệu nhật ký; API sổ cái công khai chỉ đọc `blockchain_anchor` đã lọc (mục 3.13b). Chống dò quét: xem mục 3.16. |
-| Sổ cái công khai (`GET /ledger/anchors`, `GET /ledger/anchors/{tx_hash}`) | 120 yêu cầu mỗi phút cho mỗi IP | Tra cứu công khai của màn C-23; chỉ đọc lô Besu đã xác nhận với bộ trường công khai đã lọc (mục 3.13b). |
+| Sổ cái công khai (`GET /ledger/anchors`, `GET /ledger/anchors/{tx_hash}`) | 60 yêu cầu mỗi phút cho mỗi IP (nhóm `public-ledger`, biến `GATEWAY_RL_PUBLIC_LEDGER_PER_MIN`, đặt 60) | Tra cứu công khai của màn C-23; chỉ đọc lô Besu đã xác nhận với bộ trường công khai đã lọc (mục 3.13b). |
 | Tải tệp (`POST /cases/{id}/documents`) | 30 yêu cầu mỗi giờ cho mỗi công dân | |
 | Kết xuất (`POST /admin/exports`) | 10 yêu cầu mỗi giờ cho mỗi cán bộ | |
 | Mặc định cho mọi đường dẫn đã đăng nhập | 300 yêu cầu mỗi phút | |
@@ -2481,7 +2481,7 @@ Lược đồ đóng `PublicLedgerAnchor` gồm đúng bảy trường, tất c�
 
 **Cấm tuyệt đối** trong phản hồi của cả hai đường dẫn, dưới mọi tên và mọi mức lồng: `id`, `anchor_group_id`, `anchor_mode`, `anchor_role`, `record_hash`, người thực hiện, target hay mã hồ sơ, nội dung hồ sơ, PII. Cổng công dân được xem sổ cái công khai đã lọc (C-23) với bộ trường ở trên; vẫn cấm nội dung hồ sơ/PII/người thực hiện. Không có trường `merkle_proof`, `cross_check_*`, `last_error` hay thông tin nội bộ nào khác.
 
-Quy tắc lỗi: `400 VALIDATION_FAILED` cho tham số lạ, `page` hay `page_size` ngoài giới hạn, `block_number` âm, `tx_hash` sai định dạng; `404 NOT_FOUND` cho `tx_hash` đúng định dạng nhưng không có lô Besu đã xác nhận; `429 RATE_LIMITED` theo nhóm tra cứu công khai (mục 1.7). Hai đường dẫn nằm trên cụm gateway công khai, điều tuyến `/api/v1/ledger/*` tới `blockchain-service`, chỉ cho GET (mục 1.9).
+Quy tắc lỗi: `400 VALIDATION_FAILED` cho tham số lạ, `page` hay `page_size` ngoài giới hạn, `block_number` âm, `tx_hash` sai định dạng; `404 NOT_FOUND` cho `tx_hash` đúng định dạng nhưng không có lô Besu đã xác nhận; `429 RATE_LIMITED` theo nhóm `public-ledger` (60 yêu cầu mỗi phút cho mỗi IP, mục 1.7). Hai đường dẫn nằm trên cụm gateway công khai, điều tuyến `/api/v1/ledger/*` tới `blockchain-service`, chỉ cho GET (mục 1.9).
 
 ### 3.14 Tích hợp
 

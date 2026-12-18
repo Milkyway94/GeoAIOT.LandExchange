@@ -563,7 +563,7 @@ Bộ trường công khai là danh sách đóng đúng bảy trường (khớp l
 | `chain_id` | Chain ID của mạng Besu, dạng chuỗi. |
 | `confirmed_at` | Thời điểm lô được xác nhận, ISO 8601 kèm múi giờ. |
 
-**Vẫn cấm tuyệt đối** trên API và giao diện công khai, dưới mọi tên và mọi mức lồng: `id`, `anchor_group_id`, `anchor_mode`, `anchor_role`, `record_hash`, người thực hiện, target/mã hồ sơ, nội dung hồ sơ, PII; không trả lô `pending`, `submitted` hay `failed`. Không có liên kết nội bộ tới hồ sơ từ màn C-23. Giới hạn tần suất theo nhóm tra cứu công khai (docs/04 mục 1.7); chỉ GET và chỉ trên cụm gateway công khai.
+**Vẫn cấm tuyệt đối** trên API và giao diện công khai, dưới mọi tên và mọi mức lồng: `id`, `anchor_group_id`, `anchor_mode`, `anchor_role`, `record_hash`, người thực hiện, target/mã hồ sơ, nội dung hồ sơ, PII; không trả lô `pending`, `submitted` hay `failed`. Không có liên kết nội bộ tới hồ sơ từ màn C-23. Giới hạn tần suất 60 yêu cầu mỗi phút cho mỗi IP theo nhóm `public-ledger` (`GATEWAY_RL_PUBLIC_LEDGER_PER_MIN`, docs/04 mục 1.7); chỉ GET và chỉ trên cụm gateway công khai.
 
 ### Ghi mốc cái gì
 
