@@ -24,8 +24,14 @@ Ghi chú dữ liệu:
   ODT/ONT → TMD → SKC/nhóm công trình → LUA/LUC/LUK → CLN → NNP (xem `tao-coto-sql.py`).
   Bản gốc giữ `loaiDat` chỉ trong script; bản demo hiển thị loại đã quy đổi.
 - Chỉ nạp đúng thuộc tính của shapefile/GeoJSON: tờ, số thửa, loại đất, diện tích, `TTDangKy`
-  (giữ trong bảng tạm, không có cột đích), hình học. Không có chủ sử dụng, Giấy chứng nhận hay
-  giá đất. Hạn sử dụng `fixed_term` đặt mốc mẫu `2050-12-31`; `trade_status='tradable'` là giả định demo.
+  (giữ trong bảng tạm, không có cột đích), hình học; sau đó bản cập nhật TTC (nếu có tệp) bổ sung
+  chủ sử dụng, Giấy chứng nhận và địa chỉ/loại đất/diện tích pháp lý. Hạn sử dụng `fixed_term` đặt
+  mốc mẫu `2050-12-31`; `trade_status='tradable'` là giả định demo.
+- Bảng giá đất mẫu cho Cô Tô nằm ở `coto-gia-dat.sql` (nạp tự động sau `coto-du-lieu.sql`): 7 vùng
+  theo khu/thôn, 7 loại đất trong danh mục, 4 vị trí, hệ số K mẫu; kỳ ghi rõ "Bảng giá đất Đặc khu
+  Cô Tô (dữ liệu mẫu)". **Toàn bộ giá và hệ số K là số mẫu trình diễn, không phải bảng giá hay
+  hệ số chính thức** — thay bằng dữ liệu nguồn khi có. Vùng giá chưa có `geom` nên tra giá theo
+  thửa trả `PRICE_REFERENCE_UNAVAILABLE` (đúng hợp đồng, không đoán vị trí).
 - Đổi lại Cần Thơ: bỏ `DEMO_LOCALITY=coto` (và các biến địa phương) khỏi `.env.dev` rồi dựng
   lại volume PostgreSQL (`deploy_dev.sh` chọn xoá) — hai bộ seed không nạp chồng lên nhau.
 
