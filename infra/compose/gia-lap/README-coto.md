@@ -40,3 +40,12 @@ Ghi chú dữ liệu:
 - Ảnh nền trang chủ đổi sang `web/public/images/trang-chu-co-to.svg` (biển đảo, hải đăng).
 
 (Chú thích thêm: đặt `Gddd__LegacyProvinceNames__QN=Quảng Ninh` để báo cáo hiển thị tên thay vì mã `QN`.)
+
+## Cập nhật từ `docs/geo_coto/tổng hợp dữ liệu đã đẩy lên TTC.xlsx`
+
+`python3 infra/compose/gia-lap/tao-coto-ttc-sql.py` sinh `coto-ttc.sql` (gitignore, chứa tên/địa chỉ
+trong nguồn) từ sheet `Data_TongHop` (3.462 dòng; khớp 3.461 thửa theo `<tờ>-<thửa>`, 1 dòng
+`113-33` không có trên bản đồ). Script cập nhật địa chỉ, loại đất chính, diện tích pháp lý, thời hạn
+(ngày/năm/tháng/lâu dài), nguồn gốc, hình thức sử dụng, chủ sử dụng + vợ/chồng (chỉ bản che số giấy
+tờ) và Giấy chứng nhận (serial/số vào sổ, ngày cấp, loại GCN). Thời hạn dạng "50 năm/20 năm" không
+đủ mốc tính ngày nên giữ hạn mẫu cũ. `dev-seed` tự chạy `coto-ttc.sql` sau `coto-du-lieu.sql` nếu tệp có.

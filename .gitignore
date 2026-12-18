@@ -7,3 +7,6 @@ bin/
 obj/
 .claude/worktrees/
 !.env.example
+
+# Dữ liệu cập nhật TTC sinh từ xlsx (chứa tên/địa chỉ thật) — không commit
+infra/compose/gia-lap/coto-ttc.sql
