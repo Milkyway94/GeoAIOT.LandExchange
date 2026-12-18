@@ -30,6 +30,7 @@ const EMPTY: RuntimeConfig = {
   legacyProvinces: "",
   mapInitialView: "",
   mapInitialBounds: "",
+  explorerBaseUrl: "",
 };
 
 describe("readRuntimeConfig (T4.20)", () => {
@@ -40,6 +41,7 @@ describe("readRuntimeConfig (T4.20)", () => {
       OFFICER_OIDC_ISSUER: "https://qt.a.example.vn/realms/officers",
       OFFICER_OIDC_CLIENT_ID: "officer-portal",
       MAP_STYLE_URL: "",
+      EXPLORER_BASE_URL: " https://explorer.exchange.geoaiot.vn ",
     });
     expect(cfg).toEqual({
       ...EMPTY,
@@ -48,6 +50,7 @@ describe("readRuntimeConfig (T4.20)", () => {
       officerOidcIssuer: "https://qt.a.example.vn/realms/officers",
       officerOidcClientId: "officer-portal",
       mapStyleUrl: "",
+      explorerBaseUrl: "https://explorer.exchange.geoaiot.vn",
     });
   });
 

@@ -17,6 +17,7 @@ const GROUPS: readonly FooterGroup[] = [
       { href: "/ho-so/chon-hinh-thuc", label: "Đăng ký giao dịch" },
       { href: "/ban-do", label: "Bản đồ đất đai" },
       { href: "/tra-cuu-ma-xac-minh", label: "Tra cứu mã xác minh" },
+      { href: "/so-cai", label: "Sổ cái minh bạch" },
     ],
   },
   {

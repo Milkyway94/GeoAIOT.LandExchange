@@ -1,18 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CasesPage } from "@/features/cases/CasesPage";
+import { VerifyCodePage } from "@/features/citizen/verify/VerifyCodePage";
 import { HomeSearch } from "@/features/home/HomeSearch";
 import { HomeCoverage, HomeStats } from "@/features/home/HomeCoverage";
 import { GuidePage } from "@/features/public/guide/GuidePage";
 import { LandPricePage } from "@/features/public/land-price/LandPricePage";
 import { LegalPage } from "@/features/public/legal/LegalPage";
+import { PublicLedgerPage } from "@/features/public/ledger/PublicLedgerPage";
 import { ListingDetailPage } from "@/features/public/listing/ListingDetailPage";
 import { MapPage } from "@/features/public/map/MapPage";
 import { NewsDetailPage } from "@/features/public/news/NewsDetailPage";
 import { NewsPage } from "@/features/public/news/NewsPage";
 import { SearchPage } from "@/features/public/search/SearchPage";
+import { CitizenFooter } from "@/layout/CitizenFooter";
+import { resetRuntimeConfig } from "@/lib/runtimeConfig";
 import { http, HttpResponse } from "msw";
 import { mockListingDetail } from "@/mocks/fixtures-public";
 import { server } from "@/mocks/node";
@@ -45,6 +49,11 @@ vi.mock("next/navigation", () => ({
 beforeEach(() => {
   nav.search = "";
   nav.replace.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  resetRuntimeConfig();
 });
 
 function renderWithClient(ui: ReactElement) {
@@ -402,5 +411,126 @@ describe("/ho-so Hồ sơ của tôi", () => {
     renderWithClient(<CasesPage />);
     expect(await screen.findByText("Bạn chưa có hồ sơ nào")).toBeInTheDocument();
     expect(screen.getByText(/Giấy tờ nhân thân lấy từ VNeID/)).toBeInTheDocument();
+  });
+});
+
+describe("C-23 Sổ cái minh bạch", () => {
+  const TX_HASH = `0x${"ab".repeat(32)}`;
+  const MERKLE_ROOT = `0x${"cd".repeat(32)}`;
+  const ANCHOR = {
+    network: "besu",
+    block_number: 42,
+    tx_hash: TX_HASH,
+    merkle_root: MERKLE_ROOT,
+    event_count: 3,
+    chain_id: "92612",
+    confirmed_at: "2026-12-18T08:00:00Z",
+  } as const;
+  const PAGE_META = { page: 1, page_size: 20, total_items: 1, total_pages: 1 };
+
+  it("tải danh sách lô Besu và mở chi tiết có liên kết Blockscout", async () => {
+    vi.stubEnv("EXPLORER_BASE_URL", "https://explorer.exchange.geoaiot.vn/");
+    server.use(http.get("*/api/v1/ledger/anchors", () => HttpResponse.json({ data: [ANCHOR], meta: PAGE_META })));
+    renderWithClient(<PublicLedgerPage />);
+
+    expect(await screen.findByText("#42")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).getByText("3")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mở Blockscout" })).toHaveAttribute(
+      "href",
+      "https://explorer.exchange.geoaiot.vn",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Xem chi tiết lô khối 42/ }));
+    const dialog = await screen.findByRole("dialog", { name: /Chi tiết lô/ });
+    expect(within(dialog).getByText(TX_HASH)).toBeInTheDocument();
+    expect(within(dialog).getByText(MERKLE_ROOT)).toBeInTheDocument();
+    expect(within(dialog).getByText("92612")).toBeInTheDocument();
+    expect(within(dialog).getByText(/18\/12\/2026 15:00/)).toBeInTheDocument();
+    const link = within(dialog).getByRole("link", { name: "Mở trên Blockscout" });
+    expect(link).toHaveAttribute("href", `https://explorer.exchange.geoaiot.vn/tx/${TX_HASH}`);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link.getAttribute("rel")).toContain("noopener noreferrer");
+  });
+
+  it("tìm theo số khối/tx hash gửi đúng query; rác báo lỗi không gọi API", async () => {
+    const urls: URL[] = [];
+    server.use(
+      http.get("*/api/v1/ledger/anchors", ({ request }) => {
+        urls.push(new URL(request.url));
+        return HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_items: 0, total_pages: 0 } });
+      }),
+    );
+    renderWithClient(<PublicLedgerPage />);
+    await screen.findByText("Chưa có bản ghi nào");
+    expect(urls).toHaveLength(1);
+    urls.length = 0;
+
+    const input = screen.getByLabelText("Mã giao dịch hoặc số khối");
+    fireEvent.change(input, { target: { value: "42" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm" }));
+    await vi.waitFor(() => expect(urls).toHaveLength(1));
+    expect(urls[0]?.searchParams.get("block_number")).toBe("42");
+    expect(urls[0]?.searchParams.get("tx_hash")).toBeNull();
+    expect(urls[0]?.searchParams.get("page")).toBe("1");
+    expect(urls[0]?.searchParams.get("page_size")).toBe("20");
+
+    urls.length = 0;
+    fireEvent.change(input, { target: { value: TX_HASH } });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm" }));
+    await vi.waitFor(() => expect(urls).toHaveLength(1));
+    expect(urls[0]?.searchParams.get("tx_hash")).toBe(TX_HASH);
+    expect(urls[0]?.searchParams.get("block_number")).toBeNull();
+
+    urls.length = 0;
+    fireEvent.change(input, { target: { value: "khong-hop-le" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tìm" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Nhập số khối/);
+    await Promise.resolve();
+    expect(urls).toHaveLength(0);
+  });
+
+  it("rỗng hiển thị thông báo chưa có bản ghi, ẩn liên kết Blockscout khi chưa cấu hình", async () => {
+    vi.stubEnv("EXPLORER_BASE_URL", "");
+    server.use(
+      http.get("*/api/v1/ledger/anchors", () =>
+        HttpResponse.json({ data: [], meta: { page: 1, page_size: 20, total_items: 0, total_pages: 0 } }),
+      ),
+    );
+    renderWithClient(<PublicLedgerPage />);
+    expect(await screen.findByText("Chưa có bản ghi nào")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Blockscout/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Blockscout/ })).toBeNull();
+  });
+
+  it("lỗi máy chủ hiển thị thông báo và nút thử lại gọi lại API", async () => {
+    let calls = 0;
+    server.use(
+      http.get("*/api/v1/ledger/anchors", () => {
+        calls += 1;
+        return HttpResponse.json(
+          { error: { code: "INTERNAL_ERROR", message: "Máy chủ chưa trả về dữ liệu." } },
+          { status: 500 },
+        );
+      }),
+    );
+    renderWithClient(<PublicLedgerPage />);
+    expect(await screen.findByText(/Không tải được khối/)).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: "Thử lại" });
+    expect(calls).toBe(1);
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(calls).toBe(2));
+  });
+});
+
+describe("Lối vào Sổ cái minh bạch", () => {
+  it("C-21 có liên kết /so-cai", () => {
+    renderWithClient(<VerifyCodePage />);
+    const links = screen.getAllByRole("link", { name: /Sổ cái minh bạch/ });
+    expect(links.some((a) => a.getAttribute("href") === "/so-cai")).toBe(true);
+  });
+
+  it("chân trang công dân có liên kết /so-cai", () => {
+    render(<CitizenFooter />);
+    expect(screen.getByRole("link", { name: "Sổ cái minh bạch" })).toHaveAttribute("href", "/so-cai");
   });
 });

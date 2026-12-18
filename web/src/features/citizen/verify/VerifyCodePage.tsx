@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, Clock, Search, ShieldAlert } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { api } from "@/api/client";
@@ -128,7 +129,10 @@ export function VerifyCodePage() {
         <h1 className="c-page-title">Tra cứu mã xác minh</h1>
         <p className="p-lead">
           Nhập mã xác minh in trên văn bản do Sàn phát hành để kiểm tra bản ghi đó có được ghi mốc và còn nguyên vẹn hay
-          không. Không cần đăng nhập.
+          không. Không cần đăng nhập. Các lô ghi mốc công khai xem tại{" "}
+          <Link href="/so-cai" className="cc-link">
+            Sổ cái minh bạch →
+          </Link>
         </p>
       </header>
       <form className="cd vc-form" onSubmit={onSubmit} noValidate role="search" aria-label="Tra cứu mã xác minh">

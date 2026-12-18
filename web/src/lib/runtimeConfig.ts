@@ -36,6 +36,8 @@ export interface RuntimeConfig {
   mapInitialView: string;
   /** Khung tải danh sách trước khi bản đồ dựng xong "tây,nam,đông,bắc"; rỗng thì suy từ mapInitialView. */
   mapInitialBounds: string;
+  /** URL gốc Blockscout (mở tab mới từ màn C-23); rỗng thì ẩn mọi liên kết Blockscout. */
+  explorerBaseUrl: string;
 }
 
 /** Tên biến môi trường lúc chạy của từng khoá. */
@@ -52,6 +54,7 @@ export const RUNTIME_ENV_NAMES: Readonly<Record<keyof RuntimeConfig, string>> = 
   legacyProvinces: "LEGACY_PROVINCES",
   mapInitialView: "MAP_INITIAL_VIEW",
   mapInitialBounds: "MAP_INITIAL_BOUNDS",
+  explorerBaseUrl: "EXPLORER_BASE_URL",
 };
 
 type Env = Readonly<Record<string, string | undefined>>;

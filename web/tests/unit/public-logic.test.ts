@@ -8,6 +8,7 @@ import { planningVerdict } from "@/features/public/land-price/PlanningLookup";
 import { ALL_ZONES, barPercent, formatK, monthLabel, periodLabel, positionLabel, resolveSelection, zoneName } from "@/features/public/land-price/landPriceView";
 import { safeImageUrl } from "@/features/public/listing/ListingCard";
 import { anchorView, detailSteps, isListingInactive, legalSummary, listingHref, restrictionCheck, viewSource } from "@/features/public/listing/listingView";
+import { explorerTxUrl, parseLedgerQuery, shortHash } from "@/features/public/ledger/ledgerView";
 import { boundsAround, pinTone, samePoint, tileConfig, toBboxParam } from "@/features/public/map/mapConfig";
 import { categoryTabs } from "@/features/public/news/NewsPage";
 import { categoryView, parseArticle } from "@/features/public/news/newsView";
@@ -275,5 +276,46 @@ describe("bản đồ, giá đất, tin", () => {
     expect(safeImageUrl("//evil.example/x.png")).toBeNull();
     expect(safeImageUrl("/anh/1.jpg")).toBe("/anh/1.jpg");
     expect(safeImageUrl("https://kho.example/a.jpg")).toBe("https://kho.example/a.jpg");
+  });
+});
+
+describe("C-23 Sổ cái minh bạch — logic hiển thị", () => {
+  const TX = `0x${"ab".repeat(32)}`;
+  const ROOT = `0x${"cd".repeat(32)}`;
+
+  it("ghép URL Blockscout, bỏ dấu / cuối; base rỗng hoặc không hợp lệ thì null", () => {
+    expect(explorerTxUrl("https://explorer.exchange.geoaiot.vn", TX)).toBe(
+      `https://explorer.exchange.geoaiot.vn/tx/${TX}`,
+    );
+    expect(explorerTxUrl("https://explorer.exchange.geoaiot.vn///", TX)).toBe(
+      `https://explorer.exchange.geoaiot.vn/tx/${TX}`,
+    );
+    expect(explorerTxUrl("  https://explorer.exchange.geoaiot.vn/  ", TX)).toBe(
+      `https://explorer.exchange.geoaiot.vn/tx/${TX}`,
+    );
+    expect(explorerTxUrl("", TX)).toBeNull();
+    expect(explorerTxUrl("   ", TX)).toBeNull();
+    expect(explorerTxUrl(undefined, TX)).toBeNull();
+    expect(explorerTxUrl("javascript:alert(1)", TX)).toBeNull();
+  });
+
+  it("rút gọn mã băm còn 6 ký tự đầu, dấu lửng và 4 ký tự cuối", () => {
+    expect(shortHash(TX)).toBe("0xabab…abab");
+    expect(shortHash(ROOT)).toBe("0xcdcd…cdcd");
+    expect(shortHash("ngan")).toBe("ngan");
+  });
+
+  it("đọc ô tìm: số khối, mã giao dịch, rỗng; chuỗi rác không hợp lệ", () => {
+    expect(parseLedgerQuery("42")).toEqual({ blockNumber: 42 });
+    expect(parseLedgerQuery("0")).toEqual({ blockNumber: 0 });
+    expect(parseLedgerQuery(` ${TX} `)).toEqual({ txHash: TX });
+    const upper = `0x${"AB".repeat(32)}`;
+    expect(parseLedgerQuery(upper)).toEqual({ txHash: upper });
+    expect(parseLedgerQuery("")).toBeNull();
+    expect(parseLedgerQuery("   ")).toBeNull();
+    expect(parseLedgerQuery("-1")).toBeNull();
+    expect(parseLedgerQuery("1.5")).toBeNull();
+    expect(parseLedgerQuery("0x123")).toBeNull();
+    expect(parseLedgerQuery("khong-hop-le")).toBeNull();
   });
 });

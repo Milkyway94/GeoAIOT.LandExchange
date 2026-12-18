@@ -160,6 +160,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ledger/anchors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách lô đã xác nhận trên sổ cái Besu (công khai)
+         * @description API công khai của màn C-23 "Sổ cái minh bạch" (docs/04-api.md mục 3.13b).
+         *     Không cần đăng nhập, chỉ GET.
+         *
+         *     Chỉ đọc bảng blockchain_anchor và chỉ trả bản ghi network = 'besu' AND
+         *     status = 'confirmed'. Không bao giờ trả bản ghi pending, submitted hay
+         *     failed. Sắp xếp block_number giảm dần, rồi confirmed_at giảm dần. Không
+         *     gọi Besu đồng bộ trên mỗi yêu cầu.
+         *
+         *     Mỗi phần tử chỉ có bảy trường công khai của PublicLedgerAnchor; cấm
+         *     tuyệt đối id, anchor_group_id, anchor_mode, anchor_role, record_hash,
+         *     người thực hiện, target/mã hồ sơ, nội dung hồ sơ và PII. Vẫn cấm nội
+         *     dung hồ sơ, PII và người thực hiện ở mọi mức lồng.
+         *
+         *     Tham số lạ hoặc không hợp lệ (kể cả page_size lớn hơn 50) trả
+         *     400 VALIDATION_FAILED, không lặng lẽ bỏ qua.
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    /** @description Số phần tử mỗi trang, từ 1 đến 50. Mặc định 20. */
+                    page_size?: number;
+                    /** @description Lọc chính xác theo số khối Besu (số nguyên không âm). */
+                    block_number?: number;
+                    /** @description Lọc chính xác theo mã giao dịch Besu, hex có tiền tố 0x và đúng 64 chữ số hex. */
+                    tx_hash?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Danh sách lô đã xác nhận trên Besu, kèm phân trang */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PublicLedgerAnchor"][];
+                            meta: components["schemas"]["PublicLedgerPageMeta"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ledger/anchors/{tx_hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chi tiết một lô đã xác nhận trên sổ cái Besu (công khai)
+         * @description API công khai của màn C-23 "Sổ cái minh bạch" (docs/04-api.md mục 3.13b).
+         *     Không cần đăng nhập, chỉ GET. Chỉ trả bản ghi network = 'besu' AND
+         *     status = 'confirmed' với đúng bảy trường công khai của
+         *     PublicLedgerAnchor; cấm tuyệt đối id, anchor_group_id, anchor_mode,
+         *     anchor_role, record_hash, người thực hiện, target/mã hồ sơ, nội dung
+         *     hồ sơ và PII.
+         *
+         *     tx_hash sai định dạng trả 400 VALIDATION_FAILED. tx_hash đúng định dạng
+         *     nhưng không có lô Besu đã xác nhận tương ứng trả 404 NOT_FOUND; không
+         *     trả bản ghi pending, submitted hay failed.
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Mã giao dịch Besu, hex có tiền tố 0x và đúng 64 chữ số hex. */
+                    tx_hash: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chi tiết lô đã xác nhận trên Besu */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PublicLedgerAnchor"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/anchors": {
         parameters: {
             query?: never;
@@ -817,6 +941,44 @@ export interface components {
             outcome: "false_positive" | "handled" | "escalated";
             note: string;
         };
+        /** @description Một lô đã xác nhận trên mạng Besu (blockchain_anchor với network = 'besu'
+         *     AND status = 'confirmed'), trả công khai ở /api/v1/ledger/anchors và
+         *     /api/v1/ledger/anchors/{tx_hash} (docs/04-api.md mục 3.13b, màn C-23).
+         *     Lược đồ là danh sách đóng: đúng bảy trường bằng chứng kỹ thuật.
+         *
+         *     BỊ CẤM TUYỆT ĐỐI: id, anchor_group_id, anchor_mode, anchor_role,
+         *     record_hash, người thực hiện, target/mã hồ sơ, nội dung hồ sơ, PII và
+         *     mọi trường nội bộ khác. Không trả lô pending, submitted hay failed.
+         *      */
+        PublicLedgerAnchor: {
+            /**
+             * @description Luôn là besu, API công khai chỉ công bố lớp sổ cái Besu.
+             * @constant
+             */
+            network: "besu";
+            /** @description Số khối Besu chứa giao dịch ghi mốc (blockchain_anchor.block_number). */
+            block_number: number;
+            /** @description Mã giao dịch trên mạng Besu, hex có tiền tố 0x (blockchain_anchor.tx_hash). */
+            tx_hash: string;
+            /** @description Gốc Merkle của lô, hex chữ thường có tiền tố 0x và đúng 64 chữ số hex. */
+            merkle_root: string;
+            /** @description Số bản ghi trong lô (blockchain_anchor.event_count). */
+            event_count: number;
+            /** @description Chain ID của mạng Besu (blockchain_anchor.chain_id, dạng chuỗi). */
+            chain_id: string;
+            /**
+             * Format: date-time
+             * @description Thời điểm lô được xác nhận (blockchain_anchor.confirmed_at), ISO 8601 kèm múi giờ.
+             */
+            confirmed_at: string;
+        };
+        /** @description Phân trang theo trang của API sổ cái công khai. */
+        PublicLedgerPageMeta: {
+            page: number;
+            page_size: number;
+            total_items: number;
+            total_pages: number;
+        };
         /**
          * @description Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
          *     blockchain_anchor.network; ba giá trị lấy từ specs/schema.sql và
@@ -1005,6 +1167,15 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Chưa đăng nhập hoặc token hết hạn, không hợp lệ, sai realm, hay phiên đã bị thu hồi.
          *     Hai mã có thể trả: AUTH_REQUIRED, AUTH_TOKEN_INVALID. Theo D-08 mọi bước chưa hoàn tất
          *     của đăng nhập cán bộ (yếu tố thứ hai, đổi mật khẩu bắt buộc) diễn ra trên trang của
@@ -1020,15 +1191,6 @@ export interface components {
         };
         /** @description Vi phạm quy tắc nghiệp vụ */
         UnprocessableEntity: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
-        NotFound: {
             headers: {
                 [name: string]: unknown;
             };

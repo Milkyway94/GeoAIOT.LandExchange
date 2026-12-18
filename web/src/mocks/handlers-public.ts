@@ -19,6 +19,28 @@ type ListingSummary = Transaction["schemas"]["ListingSummary"];
 
 const VIEW_SOURCES: readonly string[] = ["search", "map", "direct", "saved"];
 
+/** Lô Besu đã xác nhận giả lập: đúng bảy trường công khai của C-23, không có trường nội bộ hay PII. */
+const MOCK_LEDGER_ANCHORS = [
+  {
+    network: "besu",
+    block_number: 42,
+    tx_hash: `0x${"ab".repeat(32)}`,
+    merkle_root: `0x${"cd".repeat(32)}`,
+    event_count: 3,
+    chain_id: "92612",
+    confirmed_at: "2026-12-18T08:00:00+07:00",
+  },
+  {
+    network: "besu",
+    block_number: 41,
+    tx_hash: `0x${"ef".repeat(32)}`,
+    merkle_root: `0x${"12".repeat(32)}`,
+    event_count: 1,
+    chain_id: "92612",
+    confirmed_at: "2026-12-18T07:55:00+07:00",
+  },
+] as const;
+
 function num(v: string | null): number | null {
   if (v === null || v === "") return null;
   const n = Number(v);
@@ -209,4 +231,31 @@ export const publicHandlers = [
 
   // Tile vector khi chưa có pg_tileserv (T1.9): trả tile rỗng, không vẽ gì.
   http.get(`${BASE}/tiles/*`, () => new HttpResponse(new ArrayBuffer(0), { headers: { "Content-Type": "application/vnd.mapbox-vector-tile" } })),
+
+  // blockchain-service: API công khai sổ cái Besu (C-23, docs/04 mục 3.13b).
+  // Chỉ trả lô đã xác nhận, đúng bảy trường công khai; không có id, mã hồ sơ hay PII.
+  http.get(`${BASE}/ledger/anchors`, async ({ request }) => {
+    const r = await scenarioResponse(false);
+    if (r) return r;
+    const params = new URL(request.url).searchParams;
+    const blockRaw = params.get("block_number");
+    const txHash = params.get("tx_hash");
+    const matching = isEmpty()
+      ? []
+      : MOCK_LEDGER_ANCHORS.filter(
+          (a) =>
+            (blockRaw === null || String(a.block_number) === blockRaw) &&
+            (txHash === null || a.tx_hash.toLowerCase() === txHash.toLowerCase()),
+        );
+    return json(paged(matching, params));
+  }),
+
+  http.get(`${BASE}/ledger/anchors/:tx_hash`, async ({ params }) => {
+    const r = await scenarioResponse(false);
+    if (r) return r;
+    const hash = String(params.tx_hash).toLowerCase();
+    if (!/^0x[0-9a-f]{64}$/.test(hash)) return envelope(400, "VALIDATION_FAILED", "Mã giao dịch sai định dạng.");
+    const found = isEmpty() ? undefined : MOCK_LEDGER_ANCHORS.find((a) => a.tx_hash === hash);
+    return found ? json({ data: found }) : envelope(404, "NOT_FOUND", "Không tìm thấy lô đã xác nhận.");
+  }),
 ];
