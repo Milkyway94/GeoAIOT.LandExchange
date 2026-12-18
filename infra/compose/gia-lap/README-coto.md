@@ -46,6 +46,20 @@ Ghi chú dữ liệu:
 - Ảnh nền trang chủ đổi sang `web/public/images/trang-chu-ban-do-co-to.png` (bản đồ thửa đất dựng từ
   `CoTo_BanDo_data.js` theo phong cách trang GIS Cô Tô — `CoTo-GIS.html`).
 
+## Tài khoản công dân đăng nhập bằng VNeID giả lập
+
+`coto-vneid-demo.sql` nạp chủ sử dụng mẫu cho 9 thửa đất Cô Tô chưa có chủ trong seed, khớp với ba
+công dân thêm trong `infra/mocks/vneid/data/citizens.json`. Trên trang đăng nhập VNeID giả lập chọn:
+
+| Công dân chọn trên trang VNeID | Sub | Số định danh giả | Thửa đất trong "Thửa đất của tôi" |
+|---|---|---|---|
+| Phạm Văn An | `vneid-ct-0001` | `999100000001` | Tờ 195: thửa 1, 10, 11 |
+| Hoàng Thị Bình | `vneid-ct-0002` | `999100000002` | Tờ 195: thửa 102, 103, 104 |
+| Vũ Quốc Cường | `vneid-ct-0003` | `999100000003` | Tờ 195: thửa 105, 106, 107 |
+
+Đây là nhân vật giả định phục vụ trình diễn (số `9991…`), không phải người thật và không phải chủ
+sử dụng thật của các thửa đất trên.
+
 (Chú thích thêm: đặt `Gddd__LegacyProvinceNames__QN=Quảng Ninh` để báo cáo hiển thị tên thay vì mã `QN`.)
 
 ## Cập nhật từ `docs/geo_coto/tổng hợp dữ liệu đã đẩy lên TTC.xlsx`

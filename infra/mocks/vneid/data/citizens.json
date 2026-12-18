@@ -1,5 +1,5 @@
 {
-  "_note": "Dữ liệu mẫu cho VNeID giả lập, không phải dữ liệu dân cư thật. Số định danh dạng 999xxxxxxxxx là số giả, trùng chủ sử dụng giả lập của infra/mocks/ilis để luồng thửa đất của tôi khớp được. Tên trường là ĐỀ XUẤT phía sàn: CẦN CHỐT T2.1-VNEID-CLAIMS (docs/05 mục 5.3).",
+  "_note": "Dữ liệu mẫu cho VNeID giả lập, không phải dữ liệu dân cư thật. Số định danh dạng 999xxxxxxxxx là số giả. Năm công dân đầu trùng chủ sử dụng giả lập của infra/mocks/ilis; ba công dân vneid-ct-0001..0003 là công dân mẫu Đặc khu Cô Tô, khớp chủ sử dụng mẫu nạp bởi infra/compose/gia-lap/coto-vneid-demo.sql. Tên trường là ĐỀ XUẤT phía sàn: CẦN CHỐT T2.1-VNEID-CLAIMS (docs/05 mục 5.3).",
   "citizens": [
     {
       "sub": "vneid-gl-0001",
@@ -47,6 +47,30 @@
       "birthdate": "2000-02-02",
       "permanent_address": "Ấp Nhơn Lộc, xã Phong Điền, TP Cần Thơ",
       "identity_level": "level_1"
+    },
+    {
+      "sub": "vneid-ct-0001",
+      "personal_id": "999100000001",
+      "full_name": "Phạm Văn An",
+      "birthdate": "1982-03-15",
+      "permanent_address": "Thôn Hải Tiến, Đặc khu Cô Tô, TP. Quảng Ninh",
+      "identity_level": "level_2"
+    },
+    {
+      "sub": "vneid-ct-0002",
+      "personal_id": "999100000002",
+      "full_name": "Hoàng Thị Bình",
+      "birthdate": "1987-07-22",
+      "permanent_address": "Thôn Đồng Tiến, Đặc khu Cô Tô, TP. Quảng Ninh",
+      "identity_level": "level_2"
+    },
+    {
+      "sub": "vneid-ct-0003",
+      "personal_id": "999100000003",
+      "full_name": "Vũ Quốc Cường",
+      "birthdate": "1979-11-08",
+      "permanent_address": "Khu 1, Đặc khu Cô Tô, TP. Quảng Ninh",
+      "identity_level": "level_2"
     }
   ]
 }

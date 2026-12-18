@@ -10,9 +10,11 @@ VNeID thật.**
 
 ## Dữ liệu
 
-`data/citizens.json`: **DỮ LIỆU GIẢ LẬP**, năm công dân, số định danh `999xxxxxxxxx` trùng chủ sử dụng
+`data/citizens.json`: **DỮ LIỆU GIẢ LẬP**, tám công dân, số định danh `999xxxxxxxxx` trùng chủ sử dụng
 giả lập của `infra/mocks/ilis`. Có một người đại diện tổ chức (`vneid-gl-0009`, Công ty Giả Lập M) và
-một người VNeID mức 1 (`vneid-gl-0011`) để kiểm `AUTH_IDENTITY_LEVEL_INSUFFICIENT`.
+một người VNeID mức 1 (`vneid-gl-0011`) để kiểm `AUTH_IDENTITY_LEVEL_INSUFFICIENT`. Ba công dân
+`vneid-ct-0001..0003` là công dân mẫu Đặc khu Cô Tô cho bản demo Cô Tô, đang đứng tên các thửa đất
+mẫu do `infra/compose/gia-lap/coto-vneid-demo.sql` nạp.
 
 ## Đường dẫn
 
