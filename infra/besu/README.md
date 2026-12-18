@@ -47,9 +47,11 @@ P2P (30303), metrics (9545) và RPC vận hành của boot node không mở ra m
 theo `BESU_RPC_HOST_ALLOWLIST`. Không mở `IBFT`/`ADMIN` ở RPC ghi mốc để bên gọi không bỏ phiếu thêm/bớt
 validator được.
 
-`blockchain-service` (T5.3) chạy trong cụm `infra/compose` gọi `http://host.docker.internal:28545` (thêm
-`extra_hosts: ["host.docker.internal:host-gateway"]`), hoặc gắn container vào mạng `gddd-besu-net` rồi gọi
-`http://gddd-besu-validator1:8545`. Chain ID, RPC, địa chỉ hợp đồng là cấu hình, không viết cứng.
+`blockchain-service` (T5.3) chạy trong cụm `infra/compose` và được gắn mạng ngoài `gddd-besu-net`
+(`networks.besu`, `external: true`, chỉ service này gắn), gọi RPC ghi mốc `http://gddd-besu-validator1:8545`
+và RPC vận hành `http://gddd-besu-boot:8545`. Không mở thêm cổng trên máy chủ; RPC ghi mốc vẫn chỉ ở
+`127.0.0.1:28545` cho công cụ trên máy. Chain ID, RPC, địa chỉ hợp đồng, khoá ký là cấu hình trong
+`.env.dev`, không viết cứng trong mã.
 
 ## Cách chạy
 
@@ -131,6 +133,86 @@ mục 10.6: `ethereum_blockchain_height` (chiều cao, độ lệch giữa node)
 10 phút (`increase(ethereum_blockchain_height[10m])`), số validator online (từ `ibft_getValidatorsByBlockNumber`
 và trạng thái node). Ngưỡng lệch khối là `CẦN CHỐT`. Quy tắc cảnh báo và Grafana thuộc cụm giám sát chung, chưa có
 trong task này.
+
+## Triển khai bản demo: deploy hợp đồng và nối `blockchain-service`
+
+Quy trình cho bản demo một máy chủ (`landexchange-dev` + `gddd-besu`), không phải sản xuất. Khoá
+chỉ sinh trên máy chủ bằng `make besu-keygen`; không chép `generated/`, `backups/`, `.env` vào repo
+hay bất kỳ đâu khác. Compose `infra/compose/docker-compose.yml` đọc các biến Besu từ `.env.dev`
+(giá trị thật, không commit) và `.env.example` (mẫu an toàn, mặc định `local_hash_chain`/`none`, các
+`GDDD_BESU_*` rỗng/0 để service vẫn khởi động khi chưa dựng Besu).
+
+1. **Đồng bộ và dựng mạng Besu trên máy chủ.** Chép `infra/besu/` (trừ `generated/`, `backups/`,
+   `.env`) lên máy chủ rồi chạy:
+   ```bash
+   make -C infra/besu keygen
+   make -C infra/besu up
+   make -C infra/besu health
+   ```
+   Kiểm RPC chỉ bind loopback và đúng chain ID mạng thử:
+   ```bash
+   ss -ltnp | grep 28545        # chỉ phải thấy 127.0.0.1:28545
+   curl -s -X POST -H 'Content-Type: application/json' \
+     --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' \
+     http://127.0.0.1:28545    # phải trả "result":"0x169c4" (92612)
+   ```
+2. **Deploy `AnchorRegistry`.** Build binary Linux amd64 từ `services-go/blockchain`, chép kèm
+   `contracts/solidity/abi/AnchorRegistry.bin-runtime` lên máy chủ, chạy với khoá quản trị
+   `generated/keys/quan-tri/key` và địa chỉ người ghi suy từ `generated/keys/ghi-moc/key`:
+   ```bash
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/besu-deploy ./cmd/besu-deploy
+   # trên máy chủ:
+   ./besu-deploy -rpc http://127.0.0.1:28545 -chain-id 92612 \
+     -admin-key-file infra/besu/generated/keys/quan-tri/key \
+     -writer-key-file infra/besu/generated/keys/ghi-moc/key \
+     -runtime-bin AnchorRegistry.bin-runtime
+   ```
+   Lệnh in `GDDD_BESU_CONTRACT_ADDRESS` và dòng `tx=… block=…`. Ghi lại địa chỉ và block deploy
+   (kiểm thêm `eth_getCode <địa chỉ>` trả mã không rỗng). **Không** mount khoá `quan-tri` vào cụm.
+3. **Đặt biến trong `.env.dev` trên máy chủ** (không commit), giữ nguyên các giá trị khác:
+   ```dotenv
+   GDDD_LEDGER_PRIMARY_NETWORK=local_hash_chain
+   GDDD_LEDGER_SECONDARY_NETWORK=none
+   GDDD_BESU_RPC_URL=http://gddd-besu-validator1:8545
+   GDDD_BESU_CHAIN_ID=92612
+   GDDD_BESU_CONTRACT_ADDRESS=0x...        # kết quả besu-deploy
+   GDDD_BESU_CONTRACT_DEPLOY_BLOCK=<block> # kết quả besu-deploy
+   GDDD_BESU_SIGNER_KEY_FILE=/besu/signer.key
+   GDDD_BESU_CONFIRMATIONS=1
+   GDDD_BESU_BLOCK_PERIOD=5s
+   GDDD_BESU_OPS_RPC_URL=http://gddd-besu-boot:8545
+   GDDD_ANCHOR_BATCH_INTERVAL_SECONDS=60
+   GDDD_ANCHOR_IMMEDIATE_TYPES=case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision
+   ```
+   `GDDD_ANCHOR_IMMEDIATE_TYPES` phải giữ đủ năm loại bắt buộc; không có biến/cờ nào tắt ghi mốc.
+4. **Bản sao khoá ký cho container `nonroot` (uid `65532`).** Compose mount
+   `./secrets/besu-signer.key:/besu/signer.key:ro`; thư mục `infra/compose/secrets/` nằm ngoài
+   `generated/` (700) để container đi qua được và đã bị `.gitignore`:
+   ```bash
+   install -d -m 755 infra/compose/secrets
+   install -m 400 -o 65532 -g 65532 infra/besu/generated/keys/ghi-moc/key infra/compose/secrets/besu-signer.key
+   ```
+   Không chmod mở `generated/keys/`; khoá `quan-tri` không có bản sao trong `infra/compose/secrets/`.
+5. **Khởi động lại riêng `blockchain-service`** (mạng `gddd-besu-net` do project `gddd-besu` tạo phải
+   đang tồn tại):
+   ```bash
+   docker compose -p landexchange-dev -f infra/compose/docker-compose.yml \
+     --env-file .env.example --env-file .env.dev --profile v2 \
+     up -d --no-deps --wait blockchain-service
+   ```
+   Log khởi động phải có dòng `đầu nối sổ cái Besu` (in RPC, chain ID, địa chỉ hợp đồng, địa chỉ
+   signer — không in khoá), không có lỗi đọc tệp khoá, không cảnh báo `KeyFileTooOpen`, không lệch
+   `system_setting`. Ở Pha 1 (`local_hash_chain`/`none`) service vẫn ghi lớp 1 và chỉ kiểm/track hợp
+   đồng Besu; không có lô nào ghi lên Besu cho tới khi cấu hình Pha 2a được duyệt.
+6. **Pha 2a và Pha 2b** theo đúng thứ tự phê duyệt ở `docs/runbooks/cutover-besu.md`:
+   - Pha 2a (ghi kép): sau khi đổi cấu hình `ledger_secondary_network = besu` được duyệt, đặt
+     `GDDD_LEDGER_SECONDARY_NETWORK=besu` rồi khởi động lại; kiểm mỗi lô có hai dòng (lớp 1 primary,
+     `besu` secondary) và `cross_check_status = matched`.
+   - Pha 2b (cutover): sau khi đổi `ledger_primary_network = besu`, `ledger_secondary_network = none`
+     được duyệt, đặt hai biến tương ứng rồi khởi động lại; lớp 1 tự thành `archive` và vẫn ghi.
+   - Không đổi `GDDD_BESU_CONTRACT_ADDRESS` trên môi trường đã có lô; đường lùi là đưa hai biến về
+     `local_hash_chain`/`none`. Mất đồng thuận thì lô nằm chờ, nghiệp vụ vẫn chạy (mục "Khôi phục"
+     trong `docs/runbooks/khoa-ghi-moc.md`).
 
 ## Giới hạn
 

@@ -11,11 +11,20 @@ source "$(dirname "$0")/chung.sh"
 [[ -e "$GEN_DIR/keys" ]] && fail "đã có khoá ở $GEN_DIR/keys; không ghi đè. Xoá có chủ đích bằng make besu-xoa-khoa XAC_NHAN=co."
 
 umask 077
+# Ảnh Besu (besu-entry.sh) khi container chạy bằng root sẽ đổi chủ tệp khoá sang user besu (uid 1000)
+# rồi chạy lại lệnh bằng user đó; chạy container bằng uid 1000 ngay từ đầu để lần sinh khoá và lần đọc
+# lại dùng cùng một chủ sở hữu (máy chủ chạy script bằng root). Máy phát triển chạy bằng user thường thì
+# giữ uid người chạy như cũ.
+BESU_RUN_USER="$(id -u):$(id -g)"
+if [[ "$(id -u)" -eq 0 ]]; then
+  BESU_RUN_USER="1000:1000"
+fi
 mkdir -p "$GEN_DIR"/{keys,config,tmp}
 chmod 700 "$GEN_DIR"
+[[ "$(id -u)" -eq 0 ]] && chown -R "$BESU_RUN_USER" "$GEN_DIR"
 
 besu_run() {
-  docker run --rm -u "$(id -u):$(id -g)" -v "$GEN_DIR:/w" "$BESU_IMAGE" "$@" >/dev/null 2>"$GEN_DIR/tmp/besu.log" \
+  docker run --rm -u "$BESU_RUN_USER" -v "$GEN_DIR:/w" "$BESU_IMAGE" "$@" >/dev/null 2>"$GEN_DIR/tmp/besu.log" \
     || { cat "$GEN_DIR/tmp/besu.log" >&2; fail "lệnh besu lỗi: $*"; }
 }
 
@@ -23,6 +32,7 @@ besu_run() {
 gen_single_key() {
   local name="$1"
   mkdir -p "$GEN_DIR/keys/$name"
+  [[ "$(id -u)" -eq 0 ]] && chown "$BESU_RUN_USER" "$GEN_DIR/keys/$name"
   besu_run --data-path="/w/keys/$name" public-key export --to="/w/keys/$name/key.pub"
   besu_run --data-path="/w/keys/$name" public-key export-address --to="/w/keys/$name/address"
 }
@@ -43,6 +53,7 @@ sed -e "s/__CHAIN_ID__/$BESU_CHAIN_ID/" \
     -e "s/__SIGNER_ADDRESS__/${SIGNER_ADDRESS#0x}/" \
     -e "s/__ADMIN_ADDRESS__/${ADMIN_ADDRESS#0x}/" \
     "$BESU_DIR/config/ibft-config.template.json" > "$GEN_DIR/tmp/ibft-config.json"
+[[ "$(id -u)" -eq 0 ]] && chown "$BESU_RUN_USER" "$GEN_DIR/tmp/ibft-config.json"
 besu_run operator generate-blockchain-config \
   --config-file=/w/tmp/ibft-config.json --to=/w/tmp/out --private-key-file-name=key
 
@@ -98,6 +109,8 @@ sed -e "s|__BOOT_ENODE__|$BOOT_ENODE|" "$BESU_DIR/config/besu-node.template.toml
 
 rm -rf "$GEN_DIR/tmp"
 # Giữ quyền chặt: thư mục 700, khoá riêng 600; tệp cấu hình đọc được để container đọc.
+# Chạy bằng root: giao lại toàn bộ generated/ cho user Besu (uid 1000) để container validator đọc được khoá.
+[[ "$(id -u)" -eq 0 ]] && chown -R "$BESU_RUN_USER" "$GEN_DIR"
 find "$GEN_DIR/keys" -type d -exec chmod 700 {} +
 find "$GEN_DIR/keys" -name key -exec chmod 600 {} +
 chmod 755 "$GEN_DIR" "$GEN_DIR/config"

@@ -10,3 +10,6 @@ obj/
 
 # Dữ liệu cập nhật TTC sinh từ xlsx (chứa tên/địa chỉ thật) — không commit
 infra/compose/gia-lap/coto-ttc.sql
+
+# Bản sao khoá ký ghi mốc Besu cho container (mode 400, uid 65532); chỉ tạo trên máy chủ, không commit
+infra/compose/secrets/

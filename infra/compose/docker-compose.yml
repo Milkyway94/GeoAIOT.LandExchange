@@ -746,11 +746,32 @@ services:
       GDDD_HTTP_ADDR: ":8080"
       GDDD_PG_URL: "${SVC_BLOCKCHAIN_PG_URL:-}"
       GDDD_KAFKA_BROKERS: kafka:9092
-      # Lớp 1 (local_hash_chain) luôn ghi; không có khoá tắt ghi mốc (ràng buộc 6).
-      GDDD_LEDGER_PRIMARY_NETWORK: local_hash_chain
-      GDDD_LEDGER_SECONDARY_NETWORK: none
-      # CẦN CHỐT: D-06 — chu kỳ gom lô; 600 giây là đề xuất của tài liệu.
-      GDDD_ANCHOR_BATCH_INTERVAL_SECONDS: "600"
+      # Chọn lớp sổ cái theo lộ trình docs/11 mục 11.4a: pha 1 local_hash_chain/none, pha 2a
+      # local_hash_chain/besu, pha 2b besu/none. Lớp 1 (local_hash_chain) luôn ghi; không có khoá tắt ghi
+      # mốc (ràng buộc 6). Giá trị thật đặt trong .env/.env.dev; mặc định máy phát triển là pha 1.
+      GDDD_LEDGER_PRIMARY_NETWORK: "${GDDD_LEDGER_PRIMARY_NETWORK:-local_hash_chain}"
+      GDDD_LEDGER_SECONDARY_NETWORK: "${GDDD_LEDGER_SECONDARY_NETWORK:-none}"
+      # So hai khoá chọn lớp với transaction.system_setting lúc khởi động; lệch thì từ chối khởi động
+      # (docs/runbooks/cutover-besu.md mục 1, CẦN CHỐT: EV-07).
+      GDDD_TRANSACTION_GRPC_ADDR: transaction-service:8081
+      # CẦN CHỐT: D-06 — chu kỳ gom lô; 60 giây là giá trị demo (đề xuất tài liệu 600 giây).
+      # Loại ghi mốc tức thời vẫn ghi ngay, không phụ thuộc chu kỳ này.
+      GDDD_ANCHOR_BATCH_INTERVAL_SECONDS: "${GDDD_ANCHOR_BATCH_INTERVAL_SECONDS:-60}"
+      # Chỉ được thêm loại, không được bớt năm loại bắt buộc (CLAUDE.md ràng buộc 6).
+      GDDD_ANCHOR_IMMEDIATE_TYPES: "${GDDD_ANCHOR_IMMEDIATE_TYPES:-case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision}"
+      # Đầu nối Besu (mạng thử infra/besu, mạng Docker ngoài gddd-besu-net chỉ gắn vào service này).
+      # Để trống khi Pha 1 dùng local_hash_chain/none: cấu hình không vỡ (mặc định an toàn). Giá trị mạng thử
+      # đặt trong .env.dev; mẫu ở .env.example và infra/besu/README.md.
+      GDDD_BESU_RPC_URL: "${GDDD_BESU_RPC_URL:-}"
+      GDDD_BESU_CHAIN_ID: "${GDDD_BESU_CHAIN_ID:-0}"
+      GDDD_BESU_CONTRACT_ADDRESS: "${GDDD_BESU_CONTRACT_ADDRESS:-}"
+      GDDD_BESU_CONTRACT_DEPLOY_BLOCK: "${GDDD_BESU_CONTRACT_DEPLOY_BLOCK:-0}"
+      GDDD_BESU_SIGNER_KEY_FILE: "${GDDD_BESU_SIGNER_KEY_FILE:-}"
+      GDDD_BESU_CONFIRMATIONS: "${GDDD_BESU_CONFIRMATIONS:-1}"
+      GDDD_BESU_BLOCK_PERIOD: "${GDDD_BESU_BLOCK_PERIOD:-5s}"
+      GDDD_BESU_OPS_RPC_URL: "${GDDD_BESU_OPS_RPC_URL:-}"
+      GDDD_BESU_MONITOR_INTERVAL: "${GDDD_BESU_MONITOR_INTERVAL:-30s}"
+      GDDD_BESU_RECONCILE_INTERVAL: "${GDDD_BESU_RECONCILE_INTERVAL:-10m}"
       # CẦN CHỐT: T2.3-CHAIN-VERIFY-INTERVAL — giá trị máy phát triển theo config.example.env.
       GDDD_CHAIN_VERIFY_INTERVAL: 1h
       GDDD_TSA_URL: http://tsa-mock:8080/tsa
@@ -768,6 +789,15 @@ services:
       GDDD_OFFICER_REALM_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
     volumes:
       - trust-bundle:/trust:ro
+      # Bản sao khoá ký ghi-moc cho user nonroot uid 65532 của ảnh distroless; nguồn chủ 65532:65532,
+      # mode 400, thư mục cha đọc được (xem infra/besu/README.md mục triển khai demo). Khoá quản trị
+      # quan-tri KHÔNG bao giờ mount vào cụm. Tệp nguồn bị .gitignore, không vào repo.
+      - ./secrets/besu-signer.key:/besu/signer.key:ro
+    # Mạng ngoài của dự án Compose Besu riêng (infra/besu, project gddd-besu). Chỉ service này gắn;
+    # RPC ghi mốc http://gddd-besu-validator1:8545 và RPC vận hành http://gddd-besu-boot:8545 nằm trong mạng này.
+    networks:
+      - default
+      - besu
     healthcheck:
       <<: *hc
       test: ["CMD", "/blockchain-service", "-healthcheck"]
@@ -992,6 +1022,9 @@ services:
       # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
       # địa chỉ trình duyệt thấy (localhost của máy chủ không tới được từ container). Đúng cụm: công khai.
       API_INTERNAL_URL: http://gateway-public:9080/api/v1
+      # URL gốc Blockscout cho màn C-23 “Sổ cái minh bạch” (/so-cai, web/src/lib/runtimeConfig.ts); trống
+      # thì ẩn mọi liên kết Blockscout. Đặt lúc chạy khi subdomain explorer sẵn sàng (Task 7/8).
+      EXPLORER_BASE_URL: "${EXPLORER_BASE_URL:-}"
       <<: *web_locality
     healthcheck: &web_hc
       <<: *hc
@@ -1023,6 +1056,12 @@ networks:
   # infra/keycloak/scripts/khoi-dong.sh đọc dải lúc khởi động để đặt proxy tin cậy của Keycloak.
   keycloak-edge:
     internal: true
+  # Mạng ngoài do dự án Compose Besu (infra/besu, project gddd-besu) tạo; chỉ blockchain-service gắn vào.
+  # Không tạo ở đây (external) để không trùng với mạng riêng của Besu; phải chạy make besu-up trước khi
+  # dựng hồ sơ v2 có Besu.
+  besu:
+    external: true
+    name: gddd-besu-net
 
 volumes:
   pg-data:
