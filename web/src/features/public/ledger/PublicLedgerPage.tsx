@@ -43,7 +43,8 @@ interface CopyButtonProps {
 /** Chọn văn bản hiển thị cạnh nút để người dùng tự sao chép khi clipboard bị chặn. */
 function selectVisibleText(host: HTMLElement, fallbackValue: string): HTMLTextAreaElement | null {
   const textEl = host.parentElement?.querySelector<HTMLElement>(".mono");
-  if (textEl) {
+  // Chỉ chọn văn bản hiển thị khi nó đúng là toàn bộ giá trị; bảng đang hiện bản rút gọn nên không dùng.
+  if (textEl && textEl.textContent?.trim() === fallbackValue.trim()) {
     const range = document.createRange();
     range.selectNodeContents(textEl);
     const selection = window.getSelection();
@@ -82,12 +83,11 @@ function CopyButton({ value, label }: CopyButtonProps) {
     }
     const area = selectVisibleText(host, value);
     try {
-      if (document.execCommand?.("copy")) {
-        setCopied(true);
-        area?.remove();
-      }
+      if (document.execCommand?.("copy")) setCopied(true);
     } catch {
       // Không sao chép tự động được; văn bản đang được bôi đen để người dùng tự sao chép.
+    } finally {
+      area?.remove();
     }
   }
 
@@ -342,15 +342,15 @@ export function PublicLedgerPage() {
       </header>
 
       <section className="lg-stats" aria-label="Tổng hợp toàn sổ cái">
-        <div className="cd lg-stat" role="group" aria-label="Số lô đã ghi">
+        <div className="cd lg-stat">
           <span className="lb">Số lô đã ghi</span>
           <strong className="lg-stat__value tn">{summary?.meta ? formatInt(summary.meta.total_items) : "—"}</strong>
         </div>
-        <div className="cd lg-stat" role="group" aria-label="Lô gần nhất">
+        <div className="cd lg-stat">
           <span className="lb">Lô gần nhất</span>
           <strong className="lg-stat__value tn">{summaryLatest ? formatInt(summaryLatest.block_number) : "—"}</strong>
         </div>
-        <div className="cd lg-stat" role="group" aria-label="Thời điểm cập nhật">
+        <div className="cd lg-stat">
           <span className="lb">Thời điểm cập nhật</span>
           <strong className="lg-stat__value tn">
             {summaryLatest ? formatDateTime(summaryLatest.confirmed_at) : "—"}

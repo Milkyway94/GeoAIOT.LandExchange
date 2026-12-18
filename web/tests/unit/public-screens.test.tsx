@@ -486,7 +486,11 @@ describe("C-23 Sổ cái minh bạch", () => {
     );
     renderWithClient(<PublicLedgerPage />);
     expect(await screen.findByText("#42")).toBeInTheDocument();
-    const stat = (name: string) => within(screen.getByRole("group", { name }));
+    const stat = (name: string) => {
+      const card = screen.getByText(name).closest<HTMLElement>(".lg-stat");
+      if (!card) throw new Error(`Không tìm thấy thẻ tổng hợp ${name}`);
+      return within(card);
+    };
     expect(stat("Số lô đã ghi").getByText("25")).toBeInTheDocument();
     expect(stat("Lô gần nhất").getByText("42")).toBeInTheDocument();
     expect(stat("Thời điểm cập nhật").getByText("18/12/2026 15:00")).toBeInTheDocument();
@@ -503,6 +507,35 @@ describe("C-23 Sổ cái minh bạch", () => {
     expect(stat("Số lô đã ghi").getByText("25")).toBeInTheDocument();
     expect(stat("Lô gần nhất").getByText("42")).toBeInTheDocument();
     expect(stat("Thời điểm cập nhật").getByText("18/12/2026 15:00")).toBeInTheDocument();
+  });
+
+  it("sao chép ở bảng khi không có clipboard: fallback chép toàn bộ mã giao dịch và dọn textarea", async () => {
+    server.use(http.get("*/api/v1/ledger/anchors", () => HttpResponse.json({ data: [ANCHOR], meta: PAGE_META })));
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const execDescriptor = Object.getOwnPropertyDescriptor(document, "execCommand");
+    let copiedValue = "";
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      value: (command: string) => {
+        if (command !== "copy") return false;
+        copiedValue = document.querySelector<HTMLTextAreaElement>("textarea")?.value ?? "";
+        return true;
+      },
+    });
+    try {
+      renderWithClient(<PublicLedgerPage />);
+      const copy = await screen.findByRole("button", { name: "Sao chép mã giao dịch" });
+      fireEvent.click(copy);
+      await vi.waitFor(() => expect(copiedValue).toBe(TX_HASH));
+      expect(copiedValue).toBe(TX_HASH);
+      expect(document.querySelector("textarea")).toBeNull();
+    } finally {
+      if (clipboardDescriptor) Object.defineProperty(navigator, "clipboard", clipboardDescriptor);
+      else Reflect.deleteProperty(navigator, "clipboard");
+      if (execDescriptor) Object.defineProperty(document, "execCommand", execDescriptor);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
   });
 
   it("tìm theo số khối/tx hash gửi đúng query; rác báo lỗi không gọi API", async () => {
