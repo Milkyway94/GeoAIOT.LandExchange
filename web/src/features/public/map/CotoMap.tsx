@@ -1,6 +1,7 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./map-gis.css";
 import { useEffect, useRef } from "react";
 import type { Map as MlMap, MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import {

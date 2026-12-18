@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatArea, formatInt } from "@/lib/format";
 import { localityText } from "@/lib/locality";
 import { CotoMap, type CotoMapFocus } from "./CotoMap";
+import "./map-gis.css";
 import {
   NO_PARCEL_FILTERS,
   colorOf,
