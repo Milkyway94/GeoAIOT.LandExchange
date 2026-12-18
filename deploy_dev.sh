@@ -114,6 +114,16 @@ COMPOSE_BASE_STR="${COMPOSE_BASE[*]}"
 COMPOSE_V2_STR="${COMPOSE_V2[*]}"
 COMPOSE_FULL_STR="${COMPOSE_FULL[*]}"
 
+# Mạng ngoài gddd-besu-net thuộc dự án Compose Besu riêng (infra/besu); hồ sơ v2 chỉ gắn blockchain-service vào.
+# Bảo đảm mạng tồn tại trên máy mới (cùng dải/nhãn với infra/besu để make besu-up dùng lại), không dựng node Besu.
+if ! docker network inspect gddd-besu-net >/dev/null 2>&1; then
+  info "Tạo mạng ngoài gddd-besu-net (bridge ${BESU_SUBNET:-10.77.26.0/24}; chưa dựng node Besu)"
+  docker network create --driver bridge --subnet "${BESU_SUBNET:-10.77.26.0/24}" \
+    --label com.docker.compose.project=gddd-besu \
+    --label com.docker.compose.network=besu gddd-besu-net >/dev/null
+fi
+mkdir -p infra/compose/secrets
+
 info "Triển khai môi trường máy phát triển — dự án '$PROJECT', ảnh registry.fourier.group/geo/<servicename>:${TAG}"
 echo "   ETL=$([[ $ETL == 1 ]] && echo bật || echo tắt)  kéo ảnh=$([[ $PULL == 1 ]] && echo có || echo không)  kiểm khói=$([[ $SMOKE == 1 ]] && echo có || echo không)  chờ tối đa=${WAIT}s"
 

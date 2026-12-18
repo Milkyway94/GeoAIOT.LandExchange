@@ -72,7 +72,8 @@ Trong mạng Compose các service gọi nhau bằng tên dịch vụ (`postgres:
 
 Cấu hình `pg_tileserv` ở `infra/geo-tile`, gateway ở `infra/gateway` (T1.9), realm Keycloak ở
 `infra/keycloak` (T2.1; trình duyệt vào realm qua hai gateway, cổng 15480 chỉ cho bảng điều khiển
-quản trị trên máy dev). Không có ở đây: mạng Besu (T5.2, không chạy trong cụm của sàn), Debezium,
+quản trị trên máy dev). Không có ở đây: các node và mạng riêng của Besu (T5.2, `infra/besu`, không chạy
+trong cụm của sàn; Compose chỉ khai mạng ngoài `gddd-besu-net` cho `blockchain-service`), Debezium,
 Prometheus và Grafana.
 
 RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume tạo bởi 3.13: `make down-v`.
@@ -80,13 +81,20 @@ RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume t�
 ## Hồ sơ v2: service nghiệp vụ (T2.12)
 
 ```bash
-make up-v2   COMPOSE_PROJECT=x   # make up, giả lập, trust-init + reporting-init, chín service, web, mẫu thông báo
+make up-v2   COMPOSE_PROJECT=x   # make up, bảo đảm mạng ngoài Besu, giả lập, trust-init + reporting-init, chín service, web, mẫu thông báo
 make seed-templates-dev COMPOSE_PROJECT=x  # CHỈ cụm dev: soạn + phát hành mẫu thông báo khởi tạo (up-v2 tự gọi)
 make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
 make web-smoke                   # kiểm cổng web qua hai gateway (scripts/web-smoke.py, T2.23)
 make up-web  COMPOSE_PROJECT=x   # build lại riêng citizen-web, admin-web sau khi sửa web/
 make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
 ```
+
+`up-v2` bảo đảm mạng ngoài `gddd-besu-net` (của dự án Compose Besu tách riêng) tồn tại trên máy mới: thiếu
+thì tạo bridge dải `10.77.26.0/24` với nhãn `gddd-besu` để `make besu-up` sau dùng lại, **không** dựng node
+Besu. `up-v2` cũng tạo thư mục rỗng `infra/compose/secrets/` (755) vì `blockchain-service` mount cả thư mục
+`./secrets:/besu:ro` (đọc `/besu/signer.key`); thiếu tệp khoá thì không bị Docker tạo thư mục con cùng tên ở
+đường dẫn nguồn. Đặt khoá theo `infra/besu/README.md` mục triển khai demo (`infra/compose/secrets/signer.key`,
+mode 400, uid 65532).
 
 Cổng web (T2.23, V2 lần 4 L11): `up-v2` dựng thêm `citizen-web`, `admin-web` (build `infra/web/Dockerfile`,
 Node 22 alpine, chạy người dùng `node`, không cổng máy chủ). Gateway là ingress cùng nguồn: mở

@@ -793,7 +793,9 @@ services:
       # Bản sao khoá ký ghi-moc cho user nonroot uid 65532 của ảnh distroless; nguồn chủ 65532:65532,
       # mode 400, thư mục cha đọc được (xem infra/besu/README.md mục triển khai demo). Khoá quản trị
       # quan-tri KHÔNG bao giờ mount vào cụm. Tệp nguồn bị .gitignore, không vào repo.
-      - ./secrets/besu-signer.key:/besu/signer.key:ro
+      # Mount cả thư mục secrets/ thay vì mount thẳng tệp: thiếu tệp khoá thì Docker không tự tạo thư mục
+      # con cùng tên ở đường dẫn nguồn; container vẫn đọc /besu/signer.key (GDDD_BESU_SIGNER_KEY_FILE).
+      - ./secrets:/besu:ro
     # Mạng ngoài của dự án Compose Besu riêng (infra/besu, project gddd-besu). Chỉ service này gắn;
     # RPC ghi mốc http://gddd-besu-validator1:8545 và RPC vận hành http://gddd-besu-boot:8545 nằm trong mạng này.
     networks:
@@ -1058,8 +1060,8 @@ networks:
   keycloak-edge:
     internal: true
   # Mạng ngoài do dự án Compose Besu (infra/besu, project gddd-besu) tạo; chỉ blockchain-service gắn vào.
-  # Không tạo ở đây (external) để không trùng với mạng riêng của Besu; phải chạy make besu-up trước khi
-  # dựng hồ sơ v2 có Besu.
+  # Không tạo ở đây (external) để không trùng với mạng riêng của Besu; make up-v2 tự tạo bridge
+  # gddd-besu-net cùng dải/nhãn nếu chưa có (không dựng node Besu).
   besu:
     external: true
     name: gddd-besu-net

@@ -82,8 +82,10 @@ python3 infra/argocd/sinh-applicationset.py   # sinh lại ApplicationSet sau kh
 
 ## Giới hạn hiện có
 
-- **Web đọc URL lúc chạy** (T4.20): `TILE_URL`, `ADMIN_PORTAL_URL`, `OFFICER_OIDC_ISSUER`, `OFFICER_OIDC_CLIENT_ID`,
-  `MAP_STYLE_URL` là biến môi trường, chart suy từ `global.domains`; một ảnh web dùng cho mọi bản triển khai (docs/02 mục 6.4).
+- **Web đọc URL lúc chạy** (T4.20): `TILE_URL`, `ADMIN_PORTAL_URL`, `OFFICER_OIDC_ISSUER`, `OFFICER_OIDC_CLIENT_ID`
+  suy từ `global.domains`; `MAP_STYLE_URL`, `EXPLORER_BASE_URL` (chỉ `citizen-web`, lấy từ
+  `runtimeConfig.explorerBaseUrl`, mặc định rỗng/ẩn liên kết Blockscout) là biến môi trường; một ảnh web dùng
+  cho mọi bản triển khai (docs/02 mục 6.4).
 - **Ảnh `gddd/db-migrate`** (T4.19, `infra/db-migrate/`; CẦN CHỐT: T4.8-MIGRATION-TOOL): CI chưa dựng và đẩy ảnh.
 - **Tầng dữ liệu staging, prod**: operator ghim phiên bản ở `infra/argocd/bootstrap/data-operators.yaml`, tài nguyên cụm
   (CR) của PostgreSQL, Kafka, Elasticsearch chưa viết; RabbitMQ, Redis Sentinel, ClickHouse, MinIO chưa có chart

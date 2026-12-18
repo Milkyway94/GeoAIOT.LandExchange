@@ -44,6 +44,8 @@ runtimeConfig:
   legacyProvinces: ""
   mapInitialView: ""
   mapInitialBounds: ""
+  # URL gốc Blockscout cho màn Sổ cái minh bạch (/so-cai); rỗng thì ẩn mọi liên kết Blockscout.
+  explorerBaseUrl: ""
 env:
   # Lời gọi API phía máy chủ web đi tới gateway đúng cụm trong cụm Kubernetes (docs/02 mục 2.1, API_INTERNAL_URL theo cụm).
   API_INTERNAL_URL: 'http://{{ ternary "gateway-public" "gateway-admin" (eq .Values.portal "citizen") }}:9080/api/v1'
@@ -56,6 +58,8 @@ env:
   OFFICER_OIDC_ISSUER: '{{ if eq .Values.portal "admin" }}{{ .Values.runtimeConfig.officerOidcIssuer | default (printf "%s/realms/officers" (include "gddd-lib.adminOrigin" .)) }}{{ end }}'
   OFFICER_OIDC_CLIENT_ID: '{{ if eq .Values.portal "admin" }}{{ .Values.runtimeConfig.officerOidcClientId }}{{ end }}'
   MAP_STYLE_URL: '{{ .Values.runtimeConfig.mapStyleUrl }}'
+  # URL gốc Blockscout của Sổ cái minh bạch (/so-cai), đọc lúc chạy qua runtimeConfig.explorerBaseUrl; chỉ citizen-web.
+  EXPLORER_BASE_URL: '{{ if eq .Values.portal "citizen" }}{{ .Values.runtimeConfig.explorerBaseUrl }}{{ end }}'
   # Giá trị riêng địa phương (task T4.27): runtimeConfig.* đè, không thì suy từ global.locality của bản triển khai.
   LOCALITY_NAME: '{{ .Values.runtimeConfig.localityName | default (dig "locality" "name" "" .Values.global) }}'
   REGISTRY_OFFICE_NAME: '{{ .Values.runtimeConfig.registryOfficeName | default (dig "locality" "registryOfficeName" "" .Values.global) }}'

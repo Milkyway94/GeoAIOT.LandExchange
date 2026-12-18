@@ -41,7 +41,7 @@ V2_SERVICES := identity-service land-parcel-service transaction-service pricing-
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
 	up-v2 up-web down-v2 smoke-v2 web-smoke mocks-fmt-check check gateway-route-check seed-templates-dev \
-	workflows-check
+	workflows-check ensure-besu-net
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -63,7 +63,7 @@ help:
 	@echo "make gateway-route-test  kiểm mọi đường dẫn contracts/openapi khớp đúng tuyến, đúng service trên APISIX thật (hồ sơ v2)"
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
-	@echo "make up-v2            make up rồi dựng thêm service nghiệp vụ, giả lập và cổng web (hồ sơ v2), chờ healthcheck"
+	@echo "make up-v2            make up, bảo đảm mạng ngoài Besu tồn tại, rồi dựng thêm service nghiệp vụ, giả lập và cổng web (hồ sơ v2), chờ healthcheck"
 	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (sau khi sửa web/)"
 	@echo "make web-smoke        kiểm cổng web qua hai gateway (trang, /_next/static, API cùng nguồn, /admin không có ở cụm công khai)"
 	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
@@ -86,9 +86,21 @@ up:
 	$(RUN_INIT) $(INIT_PHASES)
 	$(COMPOSE) up -d --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(EDGE_SERVICES)
 
+# Mạng ngoài gddd-besu-net thuộc dự án Compose Besu riêng (infra/besu, project gddd-besu), nhưng hồ sơ v2 gắn
+# blockchain-service vào nên máy mới chưa chạy make besu-up vẫn phải dựng up-v2 được. Chỉ tạo mạng bridge đúng
+# dải/nhãn của infra/besu nếu thiếu (không dựng node Besu); nhãn Compose để make besu-up sau dùng lại mạng này.
+BESU_SUBNET ?= 10.77.26.0/24
+ensure-besu-net:
+	@docker network inspect gddd-besu-net >/dev/null 2>&1 || \
+	  docker network create --driver bridge --subnet $(BESU_SUBNET) \
+	    --label com.docker.compose.project=gddd-besu \
+	    --label com.docker.compose.network=besu \
+	    gddd-besu-net >/dev/null
+	@test -d infra/compose/secrets || install -d -m 755 infra/compose/secrets
+
 # Service nghiệp vụ dựng sau hạ tầng và init (CSDL đã nạp, tài khoản svc_* đã có mật khẩu).
 # Gateway khởi động lại để phân giải lại tên upstream vừa có.
-up-v2: up
+up-v2: up ensure-besu-net
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_MOCKS)
 	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh $(V2_INIT)
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_SERVICES)

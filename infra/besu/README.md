@@ -18,7 +18,8 @@ cái (docs/11 mục 11.4a): dựng testnet, thử smart contract ghi mốc (T5.1
 - Ảnh `hyperledger/besu:24.12.2` (bản chốt: Besu v24.x).
 - Mạng riêng tư: **local node permissioning** (`permissions_config.toml` chỉ gồm 5 enode của mạng),
   `static-nodes.json` để 5 node nối thẳng nhau, mạng Docker riêng `gddd-besu-net` (dải `10.77.26.0/24`).
-- Dự án Compose riêng `gddd-besu`, tách hẳn khỏi `infra/compose` (`make up`, `make up-v2` không đổi).
+- Dự án Compose riêng `gddd-besu`, tách hẳn khỏi `infra/compose` (`make up`, `make up-v2` không khởi động node
+  Besu; `up-v2` chỉ tạo mạng ngoài `gddd-besu-net` dạng bridge đúng dải/nhãn nếu chưa có).
 
 ### Genesis
 
@@ -160,7 +161,7 @@ hay bất kỳ đâu khác. Compose `infra/compose/docker-compose.yml` đọc c�
    `contracts/solidity/abi/AnchorRegistry.bin-runtime` lên máy chủ, chạy với khoá quản trị
    `generated/keys/quan-tri/key` và địa chỉ người ghi suy từ `generated/keys/ghi-moc/key`:
    ```bash
-   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/besu-deploy ./cmd/besu-deploy
+   (cd services-go/blockchain && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/besu-deploy ./cmd/besu-deploy)
    # trên máy chủ:
    ./besu-deploy -rpc http://127.0.0.1:28545 -chain-id 92612 \
      -admin-key-file infra/besu/generated/keys/quan-tri/key \
@@ -185,16 +186,18 @@ hay bất kỳ đâu khác. Compose `infra/compose/docker-compose.yml` đọc c�
    GDDD_ANCHOR_IMMEDIATE_TYPES=case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision
    ```
    `GDDD_ANCHOR_IMMEDIATE_TYPES` phải giữ đủ năm loại bắt buộc; không có biến/cờ nào tắt ghi mốc.
-4. **Bản sao khoá ký cho container `nonroot` (uid `65532`).** Compose mount
-   `./secrets/besu-signer.key:/besu/signer.key:ro`; thư mục `infra/compose/secrets/` nằm ngoài
-   `generated/` (700) để container đi qua được và đã bị `.gitignore`:
+4. **Bản sao khoá ký cho container `nonroot` (uid `65532`).** Compose mount thư mục
+   `./secrets:/besu:ro`; container đọc `/besu/signer.key` (`GDDD_BESU_SIGNER_KEY_FILE`). Mount cả thư mục
+   (không mount thẳng tệp) để chạy `up-v2` khi chưa có khoá không tự tạo thư mục con cùng tên ở đường dẫn
+   nguồn. Thư mục `infra/compose/secrets/` nằm ngoài `generated/` (700) để container đi qua được và đã bị
+   `.gitignore`:
    ```bash
    install -d -m 755 infra/compose/secrets
-   install -m 400 -o 65532 -g 65532 infra/besu/generated/keys/ghi-moc/key infra/compose/secrets/besu-signer.key
+   install -m 400 -o 65532 -g 65532 infra/besu/generated/keys/ghi-moc/key infra/compose/secrets/signer.key
    ```
    Không chmod mở `generated/keys/`; khoá `quan-tri` không có bản sao trong `infra/compose/secrets/`.
 5. **Khởi động lại riêng `blockchain-service`** (mạng `gddd-besu-net` do project `gddd-besu` tạo phải
-   đang tồn tại):
+   đang tồn tại; `make up-v2` tự tạo bridge cùng dải/nhãn nếu thiếu):
    ```bash
    docker compose -p landexchange-dev -f infra/compose/docker-compose.yml \
      --env-file .env.example --env-file .env.dev --profile v2 \
