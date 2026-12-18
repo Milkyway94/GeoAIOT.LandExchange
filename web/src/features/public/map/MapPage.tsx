@@ -327,7 +327,7 @@ export function MapPage() {
           <legend className="sec">Lớp bản đồ</legend>
           {MAP_LAYERS.map((l) => (
             <label key={l.key} className="mp-check">
-              <input type="checkbox" checked={layers.has(l.key)} onChange={() => toggleLayer(l.key)} disabled={l.sourceLayer === null} />
+              <input type="checkbox" checked={layers.has(l.key)} onChange={() => toggleLayer(l.key)} disabled={l.sourceLayer === null && !l.raster} />
               <span>{l.label}</span>
               {l.unavailable ? <span className="mp-check__note">{l.unavailable}</span> : null}
             </label>

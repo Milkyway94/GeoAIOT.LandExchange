@@ -1,6 +1,6 @@
 {
   "realm": "officers",
-  "displayName": "Sàn giao dịch đất đai TP Cần Thơ — cán bộ",
+  "displayName": "Sàn giao dịch đất đai ${LOCALITY_NAME} — cán bộ",
   "enabled": true,
   "sslRequired": "${KC_SSL_REQUIRED:external}",
   "attributes": {

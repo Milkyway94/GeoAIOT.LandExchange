@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="620" viewBox="0 0 1600 620" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="title desc">
+  <title id="title">Đảo Cô Tô và ngọn hải đăng</title>
+  <desc id="desc">Hình minh hoạ nền trang chủ: biển đảo Cô Tô với hải đăng trên đồi, thuyền và sóng biển.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfdde8"/>
+      <stop offset="0.55" stop-color="#ddeef2"/>
+      <stop offset="1" stop-color="#f1f8f9"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4f93a8"/>
+      <stop offset="0.35" stop-color="#6fb0c1"/>
+      <stop offset="1" stop-color="#cfe6eb"/>
+    </linearGradient>
+    <linearGradient id="island" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f7b6c"/>
+      <stop offset="1" stop-color="#1f4d43"/>
+    </linearGradient>
+    <linearGradient id="island-far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6ea195"/>
+      <stop offset="1" stop-color="#3f7268"/>
+    </linearGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="0.55" stop-color="#e2e8f0"/>
+      <stop offset="1" stop-color="#b6c4cf"/>
+    </linearGradient>
+    <radialGradient id="sun-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff3d6" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#fbe2b5" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#fbe2b5" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1600" height="372" fill="url(#sky)"/>
+  <circle cx="286" cy="132" r="170" fill="url(#sun-glow)"/>
+  <circle cx="286" cy="132" r="46" fill="#f9e6bd" opacity="0.9"/>
+  <g fill="#ffffff" opacity="0.5">
+    <ellipse cx="760" cy="86" rx="150" ry="16"/>
+    <ellipse cx="850" cy="74" rx="90" ry="12"/>
+    <ellipse cx="1330" cy="120" rx="140" ry="14"/>
+  </g>
+  <g fill="none" stroke="#4d7683" stroke-width="2" stroke-linecap="round" opacity="0.5">
+    <path d="M980 120 q9 -8 18 0 q9 -8 18 0"/>
+    <path d="M1032 104 q7 -6 14 0 q7 -6 14 0"/>
+    <path d="M1120 134 q6 -5 12 0 q6 -5 12 0"/>
+  </g>
+
+  <!-- Đảo xa -->
+  <path d="M0 372 Q70 330 170 336 Q250 306 330 330 Q420 314 510 348 Q560 358 610 372 Z" fill="#8bb5b0" opacity="0.7"/>
+  <path d="M1170 372 Q1220 338 1300 342 Q1360 314 1440 336 Q1520 320 1600 350 L1600 372 Z" fill="#8bb5b0" opacity="0.7"/>
+
+  <!-- Mặt biển -->
+  <rect x="0" y="370" width="1600" height="250" fill="url(#sea)"/>
+  <rect x="0" y="370" width="1600" height="3" fill="#eef8fa" opacity="0.55"/>
+
+  <!-- Đảo Cô Tô: hai dải đồi -->
+  <path d="M700 462 Q760 392 838 376 Q910 348 980 384 Q1040 360 1108 392 Q1176 380 1236 430 Q1280 448 1332 462 Z" fill="url(#island-far)"/>
+  <path d="M840 470 Q930 408 1020 396 Q1100 382 1168 418 Q1214 438 1264 470 Z" fill="url(#island)" opacity="0.88"/>
+
+  <!-- Hải đăng Cô Tô trên đồi -->
+  <g transform="translate(1092 372)">
+    <rect x="-28" y="18" width="56" height="26" rx="3" fill="#7c8f9b"/>
+    <path d="M-16 -64 L16 -64 L24 18 L-24 18 Z" fill="url(#tower)"/>
+    <path d="M-21 -26 L21 -26 L22 -10 L-22 -10 Z" fill="#164e63" opacity="0.85"/>
+    <rect x="-20" y="-78" width="40" height="14" rx="3" fill="#164e63"/>
+    <rect x="-12" y="-88" width="24" height="12" rx="2" fill="#f4d79a"/>
+    <path d="M-15 -88 L0 -102 L15 -88 Z" fill="#123d4d"/>
+    <circle cx="0" cy="-82" r="4" fill="#fbe7b5"/>
+    <rect x="-4" y="-2" width="8" height="20" rx="2" fill="#2b5463"/>
+  </g>
+  <!-- Cây trên đảo -->
+  <g fill="#1f4d43">
+    <circle cx="908" cy="430" r="22"/>
+    <circle cx="946" cy="420" r="18"/>
+    <circle cx="1192" cy="434" r="20"/>
+    <circle cx="1222" cy="450" r="16"/>
+  </g>
+
+  <!-- Thuyền đánh cá -->
+  <g transform="translate(520 500)">
+    <ellipse cx="0" cy="22" rx="86" ry="6" fill="#224b57" opacity="0.18"/>
+    <path d="M-72 12 Q0 34 74 12 L60 0 L-58 0 Z" fill="#1b4553"/>
+    <rect x="-26" y="-16" width="44" height="16" rx="2" fill="#2a6578"/>
+    <rect x="-14" y="-26" width="20" height="10" fill="#3a778c"/>
+    <path d="M52 -4 L84 -28 L84 -2 Z" fill="#d9c191" opacity="0.85"/>
+    <path d="M-82 16 q18 6 36 0" fill="none" stroke="#f6fbfc" stroke-width="2" opacity="0.65"/>
+    <path d="M58 18 q18 6 36 0" fill="none" stroke="#f6fbfc" stroke-width="2" opacity="0.55"/>
+  </g>
+  <g transform="translate(260 552) scale(0.62)">
+    <ellipse cx="0" cy="22" rx="86" ry="6" fill="#224b57" opacity="0.16"/>
+    <path d="M-72 12 Q0 34 74 12 L60 0 L-58 0 Z" fill="#1b4553"/>
+    <rect x="-18" y="-18" width="42" height="18" rx="2" fill="#2a6578"/>
+    <path d="M48 -4 L76 -26 L76 -2 Z" fill="#d9c191" opacity="0.8"/>
+  </g>
+
+  <!-- Sóng -->
+  <g fill="none" stroke="#ffffff" stroke-width="2" opacity="0.42" stroke-linecap="round">
+    <path d="M120 420 q34 -8 68 0 t68 0"/>
+    <path d="M400 440 q30 -7 60 0 t60 0"/>
+    <path d="M760 432 q34 -8 68 0 t68 0"/>
+    <path d="M1280 426 q30 -7 60 0 t60 0"/>
+    <path d="M240 490 q36 -9 72 0 t72 0"/>
+    <path d="M680 478 q30 -7 60 0 t60 0"/>
+    <path d="M1140 500 q34 -8 68 0 t68 0"/>
+    <path d="M420 560 q38 -9 76 0 t76 0"/>
+    <path d="M1000 566 q34 -8 68 0 t68 0"/>
+  </g>
+  <g fill="none" stroke="#356f82" stroke-width="1.6" opacity="0.35" stroke-linecap="round">
+    <path d="M60 460 q30 -6 60 0 t60 0"/>
+    <path d="M860 520 q28 -6 56 0 t56 0"/>
+    <path d="M1330 548 q28 -6 56 0 t56 0"/>
+    <path d="M120 600 q32 -7 64 0 t64 0"/>
+    <path d="M720 606 q30 -6 60 0 t60 0"/>
+  </g>
+
+  <!-- Rạn san hô / bờ đá phía trước -->
+  <path d="M0 620 L0 566 Q120 548 240 580 Q330 602 400 620 Z" fill="#1f4d47"/>
+  <path d="M1600 620 L1600 556 Q1490 542 1370 574 Q1280 598 1200 620 Z" fill="#1f4d47"/>
+  <g fill="#2c6459" opacity="0.75">
+    <circle cx="90" cy="568" r="20"/>
+    <circle cx="132" cy="578" r="15"/>
+    <circle cx="1508" cy="560" r="22"/>
+    <circle cx="1460" cy="574" r="16"/>
+  </g>
+</svg>

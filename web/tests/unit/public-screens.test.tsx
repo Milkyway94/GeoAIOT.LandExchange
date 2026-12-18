@@ -59,7 +59,7 @@ describe("C-01 nền ảnh khu tra cứu trang chủ", () => {
     const { container } = renderWithClient(<HomeSearch />);
     const img = container.querySelector<HTMLImageElement>(".h-search__bg");
     expect(img).not.toBeNull();
-    expect(img?.getAttribute("src")).toBe("/images/trang-chu-cau-can-tho.svg");
+    expect(img?.getAttribute("src")).toBe("/images/trang-chu-co-to.svg");
     expect(img?.getAttribute("alt")).toBe("");
     expect(img?.getAttribute("aria-hidden")).toBe("true");
     expect(container.querySelector(".h-search__veil")).not.toBeNull();

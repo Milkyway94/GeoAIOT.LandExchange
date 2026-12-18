@@ -28,12 +28,12 @@ export function HomeSearch() {
 
   return (
     <section className="h-search" aria-labelledby="h-search-title">
-      {/* Nền minh hoạ Cầu Cần Thơ và lớp phủ chuyển sắc — Main.dc.html (ảnh gốc trong artboard không kèm trong gói
-          thiết kế, xem design/README.md; thay tệp SVG này bằng ảnh chính thức khi có). */}
+      {/* Nền minh hoạ biển đảo Cô Tô (hải đăng, đồi, thuyền) và lớp phủ chuyển sắc theo Main.dc.html; thay tệp SVG
+          này bằng ảnh chính thức của đơn vị khi có. */}
       {/* eslint-disable-next-line @next/next/no-img-element -- tệp SVG tĩnh nội bộ, không cần bộ tối ưu ảnh */}
       <img
         className="h-search__bg"
-        src="/images/trang-chu-cau-can-tho.svg"
+        src="/images/trang-chu-co-to.svg"
         alt=""
         aria-hidden="true"
         width={1600}

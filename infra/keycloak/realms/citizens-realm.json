@@ -1,6 +1,6 @@
 {
   "realm": "citizens",
-  "displayName": "Sàn giao dịch đất đai TP Cần Thơ — công dân",
+  "displayName": "Sàn giao dịch đất đai ${LOCALITY_NAME} — công dân",
   "enabled": true,
   "sslRequired": "${KC_SSL_REQUIRED:external}",
   "attributes": {

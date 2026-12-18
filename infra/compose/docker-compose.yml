@@ -86,7 +86,9 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; psql -X -q -v ON_ERROR_STOP=1 -v national_id_pepper=\"$$GDDD_NATIONAL_ID_PEPPER\" -f /gia-lap/du-lieu-gia-lap.sql && echo gddd-init-ok"]
+    # Bộ dữ liệu nạp: mặc định du-lieu-gia-lap.sql (Cần Thơ); đặt DEMO_LOCALITY=coto trong .env/.env.dev
+    # để nạp coto-du-lieu.sql (bản demo Đặc khu Cô Tô từ docs/geo_coto, 7.967 thửa — dữ liệu DEMO).
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; if [ \"$${DEMO_LOCALITY:-}\" = \"coto\" ]; then psql -X -q -v ON_ERROR_STOP=1 -v national_id_pepper=\"$$GDDD_NATIONAL_ID_PEPPER\" -f /gia-lap/coto-du-lieu.sql; else psql -X -q -v ON_ERROR_STOP=1 -v national_id_pepper=\"$$GDDD_NATIONAL_ID_PEPPER\" -f /gia-lap/du-lieu-gia-lap.sql; fi && echo gddd-init-ok"]
     volumes:
       - ./gia-lap:/gia-lap:ro
     restart: "no"

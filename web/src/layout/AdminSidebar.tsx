@@ -19,6 +19,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/design";
 import { OfficerLogoutButton } from "@/features/admin/auth/OfficerLogoutButton";
+import { localityText } from "@/lib/locality";
 import { BrandMark } from "./BrandMark";
 import { ADMIN_NAV, OFFICER_ROLE_LABEL, canAccess, isActive, type AdminIcon, type OfficerRole } from "./routes";
 import type { OfficerSelf } from "./useOfficer";
@@ -64,7 +65,7 @@ export function AdminSidebar({ officer }: AdminSidebarProps) {
         <BrandMark />
         <span className="a-brand__text">
           <span className="a-brand__name">Cổng quản trị</span>
-          <span className="a-brand__unit">Sở NN&amp;MT</span>
+          <span className="a-brand__unit">{localityText().agencyShort}</span>
         </span>
       </Link>
       <nav className="a-nav" aria-label="Điều hướng cổng quản trị">

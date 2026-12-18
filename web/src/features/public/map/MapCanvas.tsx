@@ -48,15 +48,61 @@ const BASE_STYLE: StyleSpecification = {
 const LAYER_PAINT: Readonly<Record<string, { type: "line" | "fill" | "circle"; paint: Record<string, unknown> }>> = {
   "admin-units": { type: "line", paint: { "line-color": "#1f4e79", "line-width": 1.2, "line-dasharray": [3, 2] } },
   listings: { type: "circle", paint: { "circle-color": "#1f4e79", "circle-radius": 5, "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 } },
+  parcels: {
+    type: "fill",
+    paint: {
+      "fill-color": [
+        "match",
+        ["get", "land_type_code"],
+        "ODT", "#d97706",
+        "ONT", "#f59e0b",
+        "TMD", "#dc2626",
+        "SKC", "#b45309",
+        "LUA", "#eab308",
+        "CLN", "#16a34a",
+        "NNP", "#65a30d",
+        "#64748b",
+      ],
+      "fill-opacity": 0.35,
+      "fill-outline-color": "#164e63",
+    },
+  },
   planning: { type: "fill", paint: { "fill-color": "#b54708", "fill-opacity": 0.15 } },
   "price-zones": { type: "fill", paint: { "fill-color": "#0f766e", "fill-opacity": 0.12 } },
 };
 
+const COTO_WMS_TILES = "/geoserver/coto/wms?service=WMS&version=1.1.1&request=GetMap&layers=coto:CoTo1&styles=&format=image/png&transparent=true&srs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}";
+const COTO_WMS_BOUNDS: [number, number, number, number] = [107.706, 20.943, 108.025, 21.251];
+
 function addTileLayers(map: MlMap, tiles: TileConfig): void {
+  // Lớp raster WMS Cô Tô: URL tuyệt đối cùng nguồn (nginx proxy /geoserver/), CSP img-src/connect-src 'self' cho phép.
+  // Không dùng new URL() vì nó mã hoá {bbox-epsg-3857} thành %7B…%7D làm MapLibre không thay mẫu được.
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  map.addSource("src-htsdd", {
+    type: "raster",
+    tiles: [`${origin}${COTO_WMS_TILES}`],
+    tileSize: 256,
+    bounds: COTO_WMS_BOUNDS,
+    minzoom: 10,
+    maxzoom: 19,
+  });
+  map.addLayer({
+    id: "ly-htsdd",
+    type: "raster",
+    source: "src-htsdd",
+    paint: { "raster-opacity": 0.75 },
+    layout: { visibility: "visible" },
+  });
   for (const def of MAP_LAYERS) {
+    if (def.raster) continue;
     const paint = LAYER_PAINT[def.key];
     if (!def.sourceLayer || !paint) continue;
-    map.addSource(`src-${def.key}`, { type: "vector", tiles: [tiles.urlFor(def.key)], minzoom: 8, maxzoom: 18 });
+    map.addSource(`src-${def.key}`, {
+      type: "vector",
+      tiles: [tiles.urlFor(def.key)],
+      minzoom: def.minzoom ?? 8,
+      maxzoom: 18,
+    });
     map.addLayer({
       id: `ly-${def.key}`,
       type: paint.type,

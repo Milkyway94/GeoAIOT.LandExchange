@@ -2,13 +2,17 @@
 import { API_BASE_URL } from "@/api/client";
 import { mapInitialBounds, mapInitialView, type MapView } from "@/lib/locality";
 
-export type LayerKey = "admin-units" | "listings" | "planning" | "price-zones" | "satellite";
+export type LayerKey = "admin-units" | "listings" | "parcels" | "htsdd" | "planning" | "price-zones" | "satellite";
 
 export interface LayerDef {
   key: LayerKey;
   label: string;
   /** null: lớp không có nguồn tile vector của sàn. */
   sourceLayer: string | null;
+  /** true: lớp raster WMS hiện trạng sử dụng đất (đi qua proxy cùng nguồn /geoserver/). */
+  raster?: boolean;
+  /** Mức thu phóng nguồn tile nhỏ nhất (mặc định 8). */
+  minzoom?: number;
   defaultOn: boolean;
   /** Lý do lớp chưa tải được, hiển thị cạnh ô chọn (docs/07 C-03: không vẽ dữ liệu minh hoạ). */
   unavailable?: string;
@@ -21,6 +25,10 @@ export interface LayerDef {
  * tải được, không vẽ dữ liệu minh hoạ.
  */
 export const MAP_LAYERS: readonly LayerDef[] = [
+  // Lớp raster WMS hiện trạng sử dụng đất Cô Tô (docs/geo_coto): proxy cùng nguồn /geoserver/ → GeoServer của đơn vị.
+  { key: "htsdd", label: "Hiện trạng sử dụng đất", sourceLayer: null, raster: true, defaultOn: true },
+  // Lớp thửa đất địa chính (MVT pg_tileserv, minzoom 15): 7.967 thửa Cô Tô nạp từ docs/geo_coto.
+  { key: "parcels", label: "Thửa đất", sourceLayer: "parcels", minzoom: 15, defaultOn: true },
   { key: "listings", label: "Thửa đất đang rao bán", sourceLayer: "listings", defaultOn: true },
   { key: "admin-units", label: "Ranh giới phường, xã", sourceLayer: "admin_units", defaultOn: true },
   { key: "planning", label: "Quy hoạch sử dụng đất", sourceLayer: null, defaultOn: false, unavailable: "lớp chưa tải được: chưa có nguồn dữ liệu" },
