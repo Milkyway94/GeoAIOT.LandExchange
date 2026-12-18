@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/design";
+import { localityText } from "@/lib/locality";
 
 type SearchMode = "address" | "parcel" | "case";
 
@@ -16,6 +17,7 @@ const MODES: readonly { id: SearchMode; label: string; placeholder: string }[] =
 /** Ô tra cứu trang chủ (C-01, Main.dc.html). Chuyển sang /tra-cuu kèm điều kiện; không tự lọc tại đây. */
 export function HomeSearch() {
   const router = useRouter();
+  const t = localityText();
   const [mode, setMode] = useState<SearchMode>("address");
   const [q, setQ] = useState("");
   const current = MODES.find((m) => m.id === mode) ?? MODES[0]!;
@@ -28,20 +30,9 @@ export function HomeSearch() {
 
   return (
     <section className="h-search" aria-labelledby="h-search-title">
-      {/* Nền minh hoạ biển đảo Cô Tô (hải đăng, đồi, thuyền) và lớp phủ chuyển sắc theo Main.dc.html; thay tệp SVG
-          này bằng ảnh chính thức của đơn vị khi có. */}
-      {/* eslint-disable-next-line @next/next/no-img-element -- tệp SVG tĩnh nội bộ, không cần bộ tối ưu ảnh */}
-      <img
-        className="h-search__bg"
-        src="/images/trang-chu-co-to.svg"
-        alt=""
-        aria-hidden="true"
-        width={1600}
-        height={620}
-      />
-      <div className="h-search__veil" aria-hidden="true" />
       <div className="h-search__inner">
-        <h1 id="h-search-title" className="c-page-title">
+        <div className="h-eyebrow">{t.localityUpper || "Sàn giao dịch đất đai"}</div>
+        <h1 id="h-search-title" className="h-search__title">
           Tra cứu thông tin đất đai
         </h1>
         <p className="h-search__lead">Tìm kiếm theo địa chỉ, số tờ bản đồ, số thửa đất hoặc mã hồ sơ giao dịch</p>
@@ -76,6 +67,29 @@ export function HomeSearch() {
             Tìm kiếm
           </Button>
         </form>
+        <p className="h-search__hint">
+          Ví dụ: nhập <b>số tờ</b> và <b>số thửa</b>, hoặc mở <a href="/ban-do">bản đồ đất đai</a> để chọn trực tiếp trên bản đồ.
+        </p>
+      </div>
+      <div className="h-search__scene" aria-hidden="true">
+        {/* Bản đồ minh hoạ thửa đất Cô Tô sinh từ docs/geo_coto/CoTo_BanDo_data.js (phong cách trang GIS). */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nội bộ, không cần bộ tối ưu ảnh */}
+        <img
+          className="h-search__bg"
+          src="/images/trang-chu-ban-do-co-to.png"
+          alt=""
+          width={1800}
+          height={1300}
+        />
+        <div className="h-search__chip h-search__chip--top">
+          <span className="h-search__chip-dot" />
+          Bản đồ thửa đất {t.locality || "Cô Tô"}
+        </div>
+        <div className="h-search__chip h-search__chip--bottom">
+          <b>Tờ &amp; thửa</b>
+          <span>Tra cứu theo số tờ, số thửa hoặc chọn trên bản đồ</span>
+          <a href="/ban-do">Mở bản đồ đất đai →</a>
+        </div>
       </div>
     </section>
   );

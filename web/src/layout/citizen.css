@@ -396,3 +396,13 @@
     font-size: var(--fs-13);
   }
 }
+
+.c-brand__kicker {
+  display: none;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--tx2);
+  line-height: 1.2;
+}

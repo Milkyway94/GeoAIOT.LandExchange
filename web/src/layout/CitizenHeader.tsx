@@ -17,8 +17,8 @@ export function CitizenHeader() {
       <Link href="/" className="c-brand" aria-label={`${t.siteName} — Trang chủ`}>
         <BrandMark />
         <span className="c-brand__text">
-          <span className="c-brand__name">Sàn giao dịch đất đai</span>
-          {t.localityUpper && <span className="c-brand__city">{t.localityUpper}</span>}
+          <span className="c-brand__kicker">Sàn giao dịch</span>
+          <span className="c-brand__name">{t.locality ? `Đất đai ${t.locality}` : "Sàn giao dịch đất đai"}</span>
         </span>
       </Link>
       <nav className="c-nav" aria-label="Điều hướng chính">

@@ -54,15 +54,14 @@ describe("C-01 số liệu trang chủ từ /digitization-coverage", () => {
   });
 });
 
-describe("C-01 nền ảnh khu tra cứu trang chủ", () => {
-  it("có ảnh nền minh hoạ và lớp phủ chuyển sắc; ảnh trang trí bị bỏ qua bởi trình đọc màn hình", () => {
+describe("C-01 nền bản đồ khu tra cứu trang chủ", () => {
+  it("có ảnh bản đồ thửa đất Cô Tô và khung nền trang trí bị bỏ qua bởi trình đọc màn hình", () => {
     const { container } = renderWithClient(<HomeSearch />);
     const img = container.querySelector<HTMLImageElement>(".h-search__bg");
     expect(img).not.toBeNull();
-    expect(img?.getAttribute("src")).toBe("/images/trang-chu-co-to.svg");
+    expect(img?.getAttribute("src")).toBe("/images/trang-chu-ban-do-co-to.png");
     expect(img?.getAttribute("alt")).toBe("");
-    expect(img?.getAttribute("aria-hidden")).toBe("true");
-    expect(container.querySelector(".h-search__veil")).not.toBeNull();
+    expect(container.querySelector(".h-search__scene")).toHaveAttribute("aria-hidden", "true");
   });
 });
 

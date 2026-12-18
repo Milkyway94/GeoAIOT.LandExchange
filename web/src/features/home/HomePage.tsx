@@ -17,7 +17,7 @@ import {
  */
 export function HomePage() {
   return (
-    <>
+    <div className="h-home">
       <HomeSearch />
       <HomeQuickAccess />
       <HomeStats />
@@ -33,6 +33,6 @@ export function HomePage() {
       <HomeProcess />
       <HomeLegal />
       <HomeAiWip />
-    </>
+    </div>
   );
 }

@@ -152,7 +152,7 @@ const LEGAL_STATIC: readonly { title: string; note: string }[] = [
 
 export function HomeLegal() {
   return (
-    <section className="c-section--band" aria-labelledby="h-legal-title">
+    <section className="c-section--band h-legal-band" aria-labelledby="h-legal-title">
       <h2 id="h-legal-title" className="c-h2 h-legal__head">
         Căn cứ pháp lý
       </h2>
