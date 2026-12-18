@@ -103,6 +103,27 @@ def container_env(text, var):
     return None
 
 
+RL_REF = re.compile(r"\$\{\{\s*(GATEWAY_RL_[A-Z0-9_]+)\s*\}\}")
+
+
+def check_gateway_rate_limits(name, chart_dir, text):
+    """Mọi GATEWAY_RL_* mà tuyến APISIX đọc phải khai trong nginx_config.envs (config.yaml) và được
+    Deployment của api-gateway nhận giá trị non-empty (values.gateway.rateLimits)."""
+    files = os.path.join(ROOT, chart_dir, "files", "apisix")
+    with open(os.path.join(files, "config.yaml"), encoding="utf-8") as f:
+        conf = yaml.safe_load(f) or {}
+    declared = set(((conf.get("nginx_config") or {}).get("envs") or []))
+    refs = set()
+    for fn in ("apisix-public.yaml", "apisix-admin.yaml"):
+        with open(os.path.join(files, fn), encoding="utf-8") as f:
+            refs |= set(RL_REF.findall(f.read()))
+    for var in sorted(refs):
+        if var not in declared:
+            err(f"{name}: biến {var} dùng trong tuyến nhưng thiếu trong nginx_config.envs của config.yaml")
+        if not container_env(text, var):
+            err(f"{name}: biến {var} dùng trong tuyến nhưng Deployment không nhận giá trị (values.gateway.rateLimits)")
+
+
 def check_app_redirect(name, rendered):
     """QT-VR7: Keycloak và identity-service khai cùng redirect_uri của ứng dụng (thiếu một bên là lỗi)."""
     kc = rendered.get("keycloak")
@@ -150,6 +171,8 @@ def render_all(out):
                     err(f"helm template {name}:\n{se}")
                     continue
                 check_manifest(name, so)
+                if el["chart"] == "api-gateway":
+                    check_gateway_rate_limits(name, chart, so)
                 rendered[el["release"]] = so
                 path = os.path.join(out, d, env, el["release"] + ".yaml")
                 os.makedirs(os.path.dirname(path), exist_ok=True)
