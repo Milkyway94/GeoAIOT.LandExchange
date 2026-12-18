@@ -1,439 +1,378 @@
 "use client";
 
-import "maplibre-gl/dist/maplibre-gl.css";
-import { keepPreviousData, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Bookmark, Search as SearchIcon } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
-import { api } from "@/api/client";
-import { errorMessage, unwrap } from "@/api/errors";
-import { MockNote } from "@/components/MockNote";
-import { QueryBlock } from "@/components/QueryBlock";
-import { Badge, Button, ButtonLink, SelectField, listingStatusView } from "@/design";
-import { getRuntimeConfig } from "@/lib/runtimeConfig";
-import { formatArea, formatInt, formatPriceShort, unitName } from "@/lib/format";
-import { landTypeLabel, useLandTypes } from "../catalog/catalogs";
-import { useListingHeading, type ListingSummary } from "../listing/ListingCard";
-import { listingHref } from "../listing/listingView";
-import { MapCanvas, type MapFocus, type PricePin } from "./MapCanvas";
+import { Bookmark, Search as SearchIcon, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { formatArea, formatInt } from "@/lib/format";
+import { localityText } from "@/lib/locality";
+import { CotoMap, type CotoMapFocus } from "./CotoMap";
 import {
-  AREA_BANDS,
-  initialBounds,
-  initialView,
-  MAP_LAYERS,
-  PRICE_BANDS,
-  boundsAround,
-  pinTone,
-  samePoint,
-  tileConfig,
-  toBboxParam,
-  type Bounds,
-  type LayerKey,
-} from "./mapConfig";
+  NO_PARCEL_FILTERS,
+  colorOf,
+  filterParcels,
+  loadCotoParcels,
+  parcelFacets,
+  type CotoParcel,
+  type ParcelFilters,
+} from "./cotoParcels";
 
+const PAGE_SIZE = 4;
 
-function geocodeOnce(q: string) {
-  return unwrap(api.landParcel.GET("/map/geocode", { params: { query: { q, limit: GEOCODE_LIMIT } } }));
-}
-const LIST_SIZE = 20;
+const SIZE_OPTIONS: readonly { value: ParcelFilters["size"]; label: string }[] = [
+  { value: "", label: "Tất cả diện tích" },
+  { value: "duoi-100", label: "Dưới 100 m²" },
+  { value: "100-500", label: "100 – 500 m²" },
+  { value: "tren-500", label: "Trên 500 m²" },
+];
 
-interface Filters {
-  q: string;
-  landType: string;
-  price: string;
-  area: string;
-}
+const SORT_OPTIONS: readonly { value: ParcelFilters["sort"]; label: string }[] = [
+  { value: "", label: "Mặc định" },
+  { value: "area-asc", label: "Nhỏ đến lớn" },
+  { value: "area-desc", label: "Lớn đến nhỏ" },
+];
 
-const NO_FILTERS: Filters = { q: "", landType: "", price: "", area: "" };
-const GEOCODE_MIN = 2;
-const GEOCODE_LIMIT = 5;
-
-const STATUS_TEXT: Readonly<Record<string, string>> = {
-  published: "đã xác thực pháp lý",
-  deposited: "đã đặt cọc",
-  completed: "đã hoàn tất",
-  pending_verification: "đang chờ xác thực",
-  restricted: "bị hạn chế quyền",
-  delisted: "đã gỡ tin",
-  expired: "hết hạn",
-};
-
-/** Mô tả trạng thái của ghim hoặc cụm cho trình đọc màn hình, từ status hoặc status_counts. */
-function statusText(status: string | null | undefined, counts: Readonly<Record<string, number>> | undefined): string {
-  if (status) return STATUS_TEXT[status] ?? status;
-  const parts = Object.entries(counts ?? {})
-    .filter(([, n]) => n > 0)
-    .map(([s, n]) => `${n} ${STATUS_TEXT[s] ?? s}`);
-  return parts.length > 0 ? parts.join(", ") : "chưa rõ trạng thái";
+interface ApiDetail {
+  address_text?: string | null;
+  land_type?: { name?: string | null };
+  area_m2?: number | null;
 }
 
-function landTypeParam(code: string): { land_type_code?: string[] } {
-  return code ? { land_type_code: [code] } : {};
+interface SelectedInfo {
+  parcel: CotoParcel;
+  detail: ApiDetail | null;
+  saved: boolean;
 }
 
-function range(bands: typeof PRICE_BANDS, value: string, minKey: string, maxKey: string): Record<string, number> {
-  const b = bands.find((x) => x.value === value);
-  return {
-    ...(b?.min !== undefined ? { [minKey]: b.min } : {}),
-    ...(b?.max !== undefined ? { [maxKey]: b.max } : {}),
-  };
-}
-
-function Legend() {
-  return (
-    <ul className="mp-legend" aria-label="Chú giải">
-      <li>
-        <i className="mp-legend__dot mp-legend__dot--ok" /> Đã xác thực pháp lý
-      </li>
-      <li>
-        <i className="mp-legend__dot mp-legend__dot--w" /> Đang chờ xác thực
-      </li>
-      <li>
-        <i className="mp-legend__dot mp-legend__dot--e" /> Bị hạn chế quyền
-      </li>
-      <li>
-        <i className="mp-legend__dot mp-legend__dot--plan" /> Vùng quy hoạch
-      </li>
-    </ul>
-  );
-}
-
-function Selected({ listing: l }: { listing: ListingSummary }) {
-  const st = listingStatusView(l.status);
-  const listingHeading = useListingHeading();
-  return (
-    <section className="cd mp-selected" aria-labelledby="mp-sel-title" aria-live="polite">
-      <p className="sec">Thửa đất đang chọn</p>
-      <h2 id="mp-sel-title" className="mp-selected__title">
-        {listingHeading(l)}
-      </h2>
-      <Badge tone={st.tone}>{st.label}</Badge>
-      {l.address_display ? <p className="mp-selected__addr">{l.address_display}</p> : null}
-      <dl className="ld-kv-rows">
-        <div>
-          <dt>Giá rao</dt>
-          <dd className="tn">{formatPriceShort(l.price_vnd)}</dd>
-        </div>
-        <div>
-          <dt>Diện tích</dt>
-          <dd className="tn">{formatArea(l.area_m2)}</dd>
-        </div>
-        <div>
-          <dt>Số tờ, số thửa</dt>
-          <dd className="tn">
-            {l.map_sheet_no ?? "—"} / {l.parcel_no ?? "—"}
-          </dd>
-        </div>
-        <div>
-          <dt>Loại đất</dt>
-          <dd>{l.land_type?.name ?? "—"}</dd>
-        </div>
-        <div>
-          <dt>Điều 55</dt>
-          <dd className="tn">Đạt {l.article55_passed_count ?? 0}/4 khoản</dd>
-        </div>
-      </dl>
-      <div className="mp-selected__actions">
-        <ButtonLink href={listingHref(l.id, "ban-do")} size="sm">
-          Xem chi tiết thửa đất
-        </ButtonLink>
-        <ButtonLink href={listingHref(l.id, "ban-do")} variant="secondary" size="sm" icon={<Bookmark size={14} aria-hidden="true" />}>
-          Lưu tin
-        </ButtonLink>
-      </div>
-    </section>
-  );
-}
-
-interface GeoTarget {
-  point: { lon?: number; lat?: number };
-  zoom: number;
-  bbox?: string | null;
-}
-
-type GeocodeQuery = UseQueryResult<Awaited<ReturnType<typeof geocodeOnce>>>;
-
-interface GeocodeResultsProps {
-  query: GeocodeQuery;
-  q: string;
-  onPick: (g: GeoTarget) => void;
-}
-
-/** Ứng viên địa chỉ, mã thửa trả về từ GET /map/geocode; chọn một ứng viên để bay tới. */
-function GeocodeResults({ query, q, onPick }: GeocodeResultsProps) {
-  if (q.length < GEOCODE_MIN) return null;
-  if (query.isPending) return <p className="mp-panel__note">Đang tìm “{q}”…</p>;
-  if (query.isError) return <p className="mp-panel__note" role="alert">Không tra được địa chỉ. {errorMessage(query.error)}</p>;
-  const rows = query.data.data ?? [];
-  if (rows.length === 0) {
-    return (
-      <p className="mp-panel__note" role="status">
-        Không tìm thấy địa chỉ hoặc thửa đất khớp “{q}”.
-      </p>
-    );
-  }
-  return (
-    <ul className="mp-geo" aria-label="Kết quả tìm địa chỉ">
-      {rows.map((g) => (
-        <li key={`${g.kind}-${g.label}`}>
-          <button type="button" className="mp-geo__btn" onClick={() => onPick(g)}>
-            {g.label}
-            {g.admin_unit && g.kind !== "admin_unit" ? <span className="mp-geo__sub"> · {unitName(g.admin_unit)}</span> : null}
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** C-03 Bản đồ đất đai — MapSearch.dc.html. */
+/** C-03 Bản đồ đất đai — phong cách trang GIS Cô Tô (CoTo-GIS.html). */
 export function MapPage() {
-  const listingHeading = useListingHeading();
-  // TILE_URL đọc lúc chạy (T4.20); giữ một đối tượng cố định suốt vòng đời trang vì MapCanvas dựng lại bản đồ khi đổi.
-  const [tiles] = useState(() => tileConfig(getRuntimeConfig().tileUrl));
-  const [bounds, setBounds] = useState<Bounds>(initialBounds);
-  const [zoom, setZoom] = useState<number>(() => initialView().zoom);
-  const [draft, setDraft] = useState<Filters>(NO_FILTERS);
-  const [applied, setApplied] = useState<Filters>(NO_FILTERS);
-  const [layers, setLayers] = useState<ReadonlySet<LayerKey>>(() => new Set(MAP_LAYERS.filter((l) => l.defaultOn).map((l) => l.key)));
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [focus, setFocus] = useState<MapFocus | null>(null);
-  const landTypes = useLandTypes();
-  const bbox = toBboxParam(bounds);
-  const zoomInt = Math.round(zoom);
+  const t = localityText();
+  const [parcels, setParcels] = useState<CotoParcel[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [filters, setFilters] = useState<ParcelFilters>(NO_PARCEL_FILTERS);
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<SelectedInfo | null>(null);
+  const [focus, setFocus] = useState<CotoMapFocus | null>(null);
+  const [mapStatus, setMapStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const [saved, setSaved] = useState<ReadonlySet<number>>(() => new Set());
+  const [reloadKey, setReloadKey] = useState(0);
+  const reqRef = useRef(0);
+  const focusSeq = useRef(0);
 
-  const clusters = useQuery({
-    queryKey: ["map", "clusters", bbox, zoomInt, applied.price, applied.landType],
-    queryFn: () =>
-      unwrap(
-        api.landParcel.GET("/map/clusters", {
-          params: {
-            query: { bbox, zoom: zoomInt, ...landTypeParam(applied.landType), ...range(PRICE_BANDS, applied.price, "price_min", "price_max") },
-          },
-        }),
-      ),
-    placeholderData: keepPreviousData,
-  });
-  const listings = useQuery({
-    queryKey: ["map", "listings", bbox, applied],
-    queryFn: () =>
-      unwrap(
-        api.transaction.GET("/listings", {
-          params: {
-            query: {
-              bbox,
-              page_size: LIST_SIZE,
-              ...landTypeParam(applied.landType),
-              ...range(PRICE_BANDS, applied.price, "price_min", "price_max"),
-              ...range(AREA_BANDS, applied.area, "area_min", "area_max"),
-            },
-          },
-        }),
-      ),
-    placeholderData: keepPreviousData,
-  });
+  useEffect(() => {
+    let alive = true;
+    setLoadError(false);
+    setParcels(null);
+    loadCotoParcels()
+      .then((rows) => {
+        if (alive) setParcels(rows);
+      })
+      .catch(() => {
+        if (alive) setLoadError(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reloadKey]);
 
-  // Tìm theo địa chỉ hoặc mã thửa (GET /map/geocode trả mảng ứng viên; mảng rỗng là không thấy).
-  const queryClient = useQueryClient();
-  const geocode = useQuery({
-    queryKey: ["map", "geocode", applied.q],
-    queryFn: () => geocodeOnce(applied.q),
-    enabled: applied.q.length >= GEOCODE_MIN,
-    retry: false,
-  });
+  const facets = useMemo(() => (parcels ? parcelFacets(parcels) : { sheets: [], types: [] }), [parcels]);
+  const filtered = useMemo(() => (parcels ? filterParcels(parcels, filters) : []), [parcels, filters]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pageItems = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
-  function goTo(g: GeoTarget): void {
-    const { lon, lat } = g.point;
-    if (lon === undefined || lat === undefined) return;
-    setFocus((f) => ({ lon, lat, zoom: g.zoom, seq: (f?.seq ?? 0) + 1 }));
-    // Đặt luôn khung nhìn để danh sách thay thế theo kịp cả khi trình duyệt không vẽ được bản đồ.
-    setBounds(boundsAround({ lon, lat }, g.zoom, g.bbox));
-    setZoom(g.zoom);
+  function updateFilter(patch: Partial<ParcelFilters>): void {
+    setFilters((prev) => ({ ...prev, ...patch }));
+    setPage(0);
   }
 
-  const pins = useMemo<PricePin[]>(
-    () =>
-      (clusters.data?.data ?? [])
-        .filter((c) => c.lon !== undefined && c.lat !== undefined)
-        .map((c) => ({
-          lon: c.lon as number,
-          lat: c.lat as number,
-          count: c.parcel_count ?? 1,
-          priceMin: c.price_min_vnd ?? null,
-          tone: pinTone(c.status, c.status_counts),
-          statusText: statusText(c.status, c.status_counts),
-        })),
-    [clusters.data],
-  );
-  const rows = listings.data?.data ?? [];
-  const selected = rows.find((l) => l.id === selectedId) ?? null;
-
-  function handlePin(pin: PricePin): void {
-    const hit = rows.find((l) => samePoint(l.centroid, pin));
-    if (hit) setSelectedId(hit.id);
+  function resetFilters(): void {
+    setFilters(NO_PARCEL_FILTERS);
+    setPage(0);
   }
 
-  function toggleLayer(key: LayerKey): void {
-    setLayers((prev) => {
+  function selectParcel(parcel: CotoParcel, zoom: boolean): void {
+    const reqId = ++reqRef.current;
+    setSelected({ parcel, detail: null, saved: saved.has(parcel.id) });
+    if (zoom) {
+      focusSeq.current += 1;
+      setFocus({ id: parcel.id, seq: focusSeq.current });
+    }
+    fetch(`/api/v1/parcels/${encodeURIComponent(parcel.parcelCode)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { data?: ApiDetail } | null) => {
+        if (reqId !== reqRef.current) return;
+        setSelected((prev) => (prev && prev.parcel.id === parcel.id ? { ...prev, detail: body?.data ?? null } : prev));
+      })
+      .catch(() => undefined);
+  }
+
+  function handleMapSelect(id: number | null): void {
+    if (id === null || !parcels) {
+      reqRef.current += 1;
+      setSelected(null);
+      return;
+    }
+    const parcel = parcels.find((p) => p.id === id);
+    if (!parcel) return;
+    const idx = filtered.findIndex((p) => p.id === id);
+    if (idx >= 0) setPage(Math.floor(idx / PAGE_SIZE));
+    selectParcel(parcel, false);
+  }
+
+  function closeInfo(): void {
+    reqRef.current += 1;
+    setSelected(null);
+  }
+
+  function toggleSaved(id: number): void {
+    setSaved((prev) => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
+    setSelected((prev) => (prev && prev.parcel.id === id ? { ...prev, saved: !prev.saved } : prev));
   }
 
-  async function apply(e: FormEvent<HTMLFormElement>): Promise<void> {
-    e.preventDefault();
-    const q = draft.q.trim();
-    setApplied({ ...draft, q });
-    if (q.length < GEOCODE_MIN) return;
-    try {
-      // Cùng khoá với useQuery ở trên: một lần gọi, kết quả dùng chung cho danh sách ứng viên.
-      const res = await queryClient.fetchQuery({ queryKey: ["map", "geocode", q], queryFn: () => geocodeOnce(q), retry: false });
-      const first = res.data?.[0];
-      if (first) goTo(first);
-    } catch {
-      // Lỗi tra địa chỉ hiển thị qua khối kết quả tìm; không làm hỏng bộ lọc.
-    }
+  function zoomSelected(): void {
+    if (!selected) return;
+    focusSeq.current += 1;
+    setFocus({ id: selected.parcel.id, seq: focusSeq.current });
   }
 
-  function reset(): void {
-    setDraft(NO_FILTERS);
-    setApplied(NO_FILTERS);
-  }
+  const p = selected?.parcel ?? null;
+  const detail = selected?.detail ?? null;
+  const mapReadyForImage = parcels !== null && mapStatus === "ready";
 
-  const inView = clusters.data?.meta?.total_in_viewport;
   return (
-    <div className="mp">
-      <h1 className="sr-only">Bản đồ đất đai</h1>
-      <form className="cd mp-panel" onSubmit={apply} aria-label="Lớp bản đồ và bộ lọc">
-        <label htmlFor="mp-q" className="sr-only">
-          Tìm địa chỉ, số thửa
-        </label>
-        <div className="mp-panel__search">
-          <SearchIcon size={15} aria-hidden="true" />
-          <input
-            id="mp-q"
-            className="field__control"
-            value={draft.q}
-            onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-            placeholder="Tìm theo địa chỉ hoặc thửa"
-            maxLength={200}
-            autoComplete="off"
-          />
-        </div>
-        <GeocodeResults query={geocode} q={applied.q} onPick={goTo} />
-        <fieldset className="mp-panel__group">
-          <legend className="sec">Lớp bản đồ</legend>
-          {MAP_LAYERS.map((l) => (
-            <label key={l.key} className="mp-check">
-              <input type="checkbox" checked={layers.has(l.key)} onChange={() => toggleLayer(l.key)} disabled={l.sourceLayer === null && !l.raster} />
-              <span>{l.label}</span>
-              {l.unavailable ? <span className="mp-check__note">{l.unavailable}</span> : null}
-            </label>
-          ))}
-          {tiles.isMock ? <p className="mp-panel__note">Nguồn lớp vector chưa cấu hình: đang dùng tile giả lập rỗng.</p> : null}
-        </fieldset>
-        <SelectField
-          id="mp-type"
-          label="Loại đất"
-          value={draft.landType}
-          onChange={(e) => setDraft({ ...draft, landType: e.target.value })}
-          hint={landTypes.isError ? "Không tải được danh mục loại đất." : undefined}
-          options={[{ value: "", label: "Tất cả loại đất" }, ...(landTypes.data?.data ?? []).map((t) => ({ value: t.code, label: landTypeLabel(t) }))]}
-        />
-        <SelectField
-          id="mp-price"
-          label="Khoảng giá"
-          value={draft.price}
-          onChange={(e) => setDraft({ ...draft, price: e.target.value })}
-          options={[{ value: "", label: "Tất cả mức giá" }, ...PRICE_BANDS]}
-        />
-        <SelectField
-          id="mp-area"
-          label="Diện tích"
-          value={draft.area}
-          onChange={(e) => setDraft({ ...draft, area: e.target.value })}
-          options={[{ value: "", label: "Tất cả diện tích" }, ...AREA_BANDS]}
-        />
-        <div className="mp-panel__actions">
-          <Button type="submit" size="sm">
-            Áp dụng bộ lọc
-          </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={reset}>
-            Đặt lại
-          </Button>
-        </div>
-        <Legend />
-      </form>
+    <div className="mp2">
+      <div className="mp2-main">
+        <aside className="mp2-aside">
+          <div className="mp2-eyebrow">{t.localityUpper || "CÔ TÔ"}</div>
+          <h1 className="mp2-title">Bản đồ đất đai</h1>
+          <label className="mp2-search">
+            <SearchIcon size={18} aria-hidden="true" />
+            <span className="sr-only">Tìm thửa đất</span>
+            <input
+              type="search"
+              value={filters.q}
+              onChange={(e) => updateFilter({ q: e.target.value })}
+              placeholder="Số thửa, mã thửa, tờ/thửa hoặc địa chỉ"
+              autoComplete="off"
+              maxLength={200}
+            />
+          </label>
+          <div className="mp2-filters">
+            <select aria-label="Tờ bản đồ" value={filters.sheet} onChange={(e) => updateFilter({ sheet: e.target.value })}>
+              <option value="">Tất cả tờ</option>
+              {facets.sheets.map((s) => (
+                <option key={s} value={s}>
+                  Tờ {s}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Loại đất" value={filters.type} onChange={(e) => updateFilter({ type: e.target.value })}>
+              <option value="">Loại đất</option>
+              {facets.types.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Diện tích"
+              value={filters.size}
+              onChange={(e) => updateFilter({ size: e.target.value as ParcelFilters["size"] })}
+            >
+              {SIZE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="mp2-bar">
+            <b aria-live="polite">
+              {formatInt(filtered.length)} {filters.q || filters.sheet || filters.type || filters.size ? "thửa khớp" : "thửa"}
+            </b>
+            <button type="button" className="mp2-reset" onClick={resetFilters}>
+              Đặt lại
+            </button>
+            <select
+              aria-label="Sắp xếp"
+              value={filters.sort}
+              onChange={(e) => updateFilter({ sort: e.target.value as ParcelFilters["sort"] })}
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      <div className="mp-main">
-        <div className="mp-main__bar">
-          <span className="tn" aria-live="polite">
-            {inView === undefined ? "Đang tính số thửa trong khung nhìn" : `${formatInt(inView)} thửa trong khung nhìn`}
-          </span>
-          <MockNote />
-        </div>
-        <MapCanvas
-          tiles={tiles}
-          layers={layers}
-          pins={pins}
-          focus={focus}
-          onBoundsChange={(b, z) => {
-            setBounds(b);
-            setZoom(z);
-          }}
-          onPinSelect={handlePin}
-        />
-        <p className="mp-main__note">Bản đồ nền mang tính minh hoạ. Ranh giới thửa đất theo dữ liệu địa chính của VNPT iLIS.</p>
-
-        <section className="mp-list" aria-labelledby="mp-list-title">
-          <h2 id="mp-list-title" className="sec">
-            Danh sách thửa đất trong khung nhìn
-          </h2>
-          <QueryBlock
-            query={listings}
-            blockName="Thửa đất trong khung nhìn"
-            isEmpty={(d) => (d.data ?? []).length === 0}
-            empty={{
-              title: "Không có thửa đất nào trong khung nhìn",
-              reason: "Kéo hoặc thu nhỏ bản đồ, hoặc nới bộ lọc khoảng giá và diện tích.",
-            }}
-          >
-            {(d) => (
-              <ul className="mp-list__rows">
-                {(d.data ?? []).map((l) => (
-                  <li key={l.id}>
+          {loadError ? (
+            <div className="mp2-state" role="alert">
+              <b>Không tải được dữ liệu thửa đất Cô Tô.</b>
+              <span>Vui lòng thử lại sau.</span>
+              <button type="button" className="mp2-btn" onClick={() => setReloadKey((k) => k + 1)}>
+                Thử lại
+              </button>
+            </div>
+          ) : parcels === null ? (
+            <div className="mp2-state" role="status">
+              Đang tải dữ liệu 7.967 thửa đất Cô Tô…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="mp2-state">
+              <b>Không có thửa đất khớp bộ lọc.</b>
+              <span>Xoá từ khoá hoặc đặt lại bộ lọc để xem tiếp.</span>
+              <button type="button" className="mp2-btn" onClick={resetFilters}>
+                Đặt lại bộ lọc
+              </button>
+            </div>
+          ) : (
+            <>
+              <ul className="mp2-results" aria-label="Danh sách thửa đất">
+                {pageItems.map((item) => (
+                  <li key={item.id}>
                     <button
                       type="button"
-                      className={l.id === selectedId ? "mp-row on" : "mp-row"}
-                      aria-pressed={l.id === selectedId}
-                      onClick={() => setSelectedId(l.id)}
+                      className={p?.id === item.id ? "mp2-result on" : "mp2-result"}
+                      aria-pressed={p?.id === item.id}
+                      onClick={() => selectParcel(item, true)}
                     >
-                      <span className="mp-row__title">{listingHeading(l)}</span>
-                      <span className="mp-row__sub">{unitName(l.admin_unit)}</span>
-                      <span className="tn mp-row__price">{formatPriceShort(l.price_vnd)}</span>
+                      <span className="mp2-tag" style={{ background: colorOf(item.rawType) }}>
+                        {item.rawType}
+                      </span>
+                      <span className="mp2-result__main">
+                        <b>
+                          Tờ {item.sheet} · Thửa {item.no}
+                        </b>
+                        <span className="tn">{formatArea(item.area)}</span>
+                        {item.address ? <small>{item.address}</small> : null}
+                      </span>
+                      <Bookmark
+                        size={18}
+                        aria-hidden="true"
+                        className={saved.has(item.id) ? "mp2-book is-on" : "mp2-book"}
+                      />
                     </button>
                   </li>
                 ))}
               </ul>
-            )}
-          </QueryBlock>
-        </section>
-      </div>
+              <div className="mp2-pager">
+                <button type="button" onClick={() => setPage(Math.max(0, safePage - 1))} disabled={safePage === 0} aria-label="Trang trước">
+                  ‹
+                </button>
+                <span className="tn" aria-live="polite">
+                  {safePage + 1} / {formatInt(totalPages)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPage(Math.min(totalPages - 1, safePage + 1))}
+                  disabled={safePage >= totalPages - 1}
+                  aria-label="Trang sau"
+                >
+                  ›
+                </button>
+              </div>
+            </>
+          )}
+          <div className="mp2-legend">
+            Dữ liệu địa chính Cô Tô · {parcels ? formatInt(parcels.length) : "7.967"} thửa · cập nhật thuộc tính pháp lý từ TTC
+          </div>
+        </aside>
 
-      <div className="mp-side">
-        {selected ? (
-          <Selected listing={selected} />
-        ) : (
-          <section className="cd mp-selected mp-selected--empty">
-            <p className="sec">Thửa đất đang chọn</p>
-            <p>Chọn một ghim giá trên bản đồ hoặc một dòng trong danh sách để xem thông tin thửa đất.</p>
-            <Link href="/tra-cuu" className="h-more">
-              Tra cứu theo bộ lọc →
-            </Link>
-          </section>
-        )}
+        <div className="mp2-mapwrap" id="coto-map-focus-anchor">
+          {/* Ảnh bản đồ tĩnh cùng dữ liệu hiện trong lúc tải hoặc khi không dựng được WebGL. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nội bộ, không cần bộ tối ưu ảnh */}
+          <img
+            className={`mp2-poster${mapReadyForImage ? " is-hidden" : ""}`}
+            src="/images/trang-chu-ban-do-co-to.png"
+            alt=""
+            aria-hidden="true"
+          />
+          {parcels ? (
+            <CotoMap
+              parcels={parcels}
+              selectedId={p?.id ?? null}
+              onSelect={handleMapSelect}
+              focus={focus}
+              onStatus={setMapStatus}
+              ariaLabel="Bản đồ thửa đất Cô Tô"
+              className="mp2-map"
+              showHome
+              showFullscreen
+            />
+          ) : null}
+          <div className="mp2-mapchip">
+            <span className="mp2-dot" aria-hidden="true" />
+            Bản đồ thửa đất {t.locality || "Cô Tô"}
+          </div>
+          {mapStatus === "failed" ? (
+            <div className="mp2-mapfallback" role="status">
+              Trình duyệt không hiển thị được bản đồ tương tác; danh sách bên trái vẫn dùng được.
+            </div>
+          ) : null}
+          {p ? (
+            <section className="mp2-info" aria-label="Thông tin thửa đang chọn" aria-live="polite">
+              <button type="button" className="mp2-info__close" onClick={closeInfo} aria-label="Đóng thông tin thửa">
+                <X size={16} aria-hidden="true" />
+              </button>
+              <div className="mp2-info__eyebrow">THÔNG TIN THỬA ĐẤT</div>
+              <h2 className="mp2-info__title">
+                Tờ {p.sheet} · Thửa {p.no}
+              </h2>
+              <div className="mp2-info__row">
+                <span className="mp2-tag" style={{ background: colorOf(p.rawType) }}>
+                  {p.rawType}
+                </span>
+                <span className="tn mp2-info__area">{formatArea(p.area ?? detail?.area_m2)}</span>
+              </div>
+              <dl className="mp2-info__facts">
+                <div>
+                  <dt>Mã thửa</dt>
+                  <dd>{p.mapNo || "—"}</dd>
+                </div>
+                <div>
+                  <dt>TT đăng ký</dt>
+                  <dd>{p.ttdk || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Mã thửa hồ sơ</dt>
+                  <dd className="mono">{p.parcelCode}</dd>
+                </div>
+                {detail?.land_type?.name ? (
+                  <div>
+                    <dt>Loại đất theo danh mục</dt>
+                    <dd>{detail.land_type.name}</dd>
+                  </div>
+                ) : null}
+                <div className="mp2-info__wide">
+                  <dt>Địa chỉ</dt>
+                  <dd>{detail?.address_text || p.address || "—"}</dd>
+                </div>
+              </dl>
+              <div className="mp2-info__actions">
+                <button type="button" className="mp2-btn mp2-btn--hot" onClick={zoomSelected}>
+                  Phóng tới thửa
+                </button>
+                <button
+                  type="button"
+                  className={saved.has(p.id) ? "mp2-btn mp2-btn--saved" : "mp2-btn"}
+                  onClick={() => toggleSaved(p.id)}
+                  aria-pressed={saved.has(p.id)}
+                >
+                  <Bookmark size={14} aria-hidden="true" /> {saved.has(p.id) ? "Đã lưu" : "Lưu thửa"}
+                </button>
+              </div>
+            </section>
+          ) : (
+            <div className="mp2-maphelp">
+              Bấm vào một thửa trên bản đồ hoặc chọn kết quả bên trái để xem thông tin. Kéo để di chuyển, cuộn hoặc nút + / − để thu phóng.
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

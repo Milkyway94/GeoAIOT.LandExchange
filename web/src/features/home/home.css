@@ -1335,6 +1335,7 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
 .h-home-map__poster {
   position: absolute;
   inset: 0;
+  z-index: 2;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -1347,13 +1348,7 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
   opacity: 0;
 }
 
-.h-home-map .h-home-map__canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: crosshair;
-}
+
 
 .h-home-map .maplibregl-ctrl-top-right {
   top: 14px;
@@ -1376,7 +1371,7 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
   position: absolute;
   top: 16px;
   left: 16px;
-  z-index: 2;
+  z-index: 3;
   pointer-events: none;
 }
 
@@ -1400,33 +1395,12 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
   background: #f45213;
 }
 
-.h-home-map__home {
-  position: absolute;
-  top: 136px;
-  right: 14px;
-  z-index: 3;
-  width: 38px;
-  height: 38px;
-  border: 0;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 4px 18px rgba(5, 34, 42, 0.18);
-  color: #05354a;
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.h-home-map__home:hover {
-  color: #f45213;
-}
 
 .h-home-map__fallback {
   position: absolute;
   left: 16px;
   bottom: 16px;
-  z-index: 2;
+  z-index: 3;
   max-width: 320px;
   padding: 10px 14px;
   border-radius: 12px;
@@ -1445,7 +1419,7 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
   position: absolute;
   left: 16px;
   bottom: 16px;
-  z-index: 3;
+  z-index: 4;
   width: min(340px, calc(100% - 32px));
   padding: 14px 16px;
   border-radius: 14px;
@@ -1614,10 +1588,6 @@ body[data-theme="light"]:has(.h-home) .c-footer__head {
   }
   .h-home-map .maplibregl-ctrl-top-right {
     top: 8px;
-    right: 8px;
-  }
-  .h-home-map__home {
-    top: 102px;
     right: 8px;
   }
 }

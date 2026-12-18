@@ -18,6 +18,23 @@ import { mockListingDetail } from "@/mocks/fixtures-public";
 import { server } from "@/mocks/node";
 import { setMockScenarioFromSearch } from "@/mocks/scenario";
 
+const SAMPLE_ROWS = vi.hoisted(() => [
+  [["195", "138", "ONT+CLN", 13834.22, "12-5", "4", "Tờ bản đồ số 195, thửa số 138, Đặc khu Cô Tô, TP. Quảng Ninh"], [[[[[107.77, 20.99], [107.78, 20.99], [107.78, 21.0], [107.77, 20.99]]]]]],
+  [["12", "5", "ONT", 120.5, "12-5", "TD", "Thôn 1, xã Đồng Tiến, Đặc khu Cô Tô, TP. Quảng Ninh"], [[[[[107.771, 20.991], [107.772, 20.991], [107.772, 20.992], [107.771, 20.991]]]]]],
+  [["12", "6", "ODT", 80, "12-6", "TD", "Thôn 2, xã Đồng Tiến, Đặc khu Cô Tô, TP. Quảng Ninh"], [[[[[107.773, 20.993], [107.774, 20.993], [107.774, 20.994], [107.773, 20.993]]]]]],
+  [["14", "9", "CLN", 620, "14-9", "CNV", "Thôn 3, xã Thanh Lân, Đặc khu Cô Tô, TP. Quảng Ninh"], [[[[[107.775, 20.995], [107.776, 20.995], [107.776, 20.996], [107.775, 20.995]]]]]],
+  [["15", "3", "LUC", 250, "15-3", "TCQ", "Thôn 4, xã Thanh Lân, Đặc khu Cô Tô, TP. Quảng Ninh"], [[[[[107.777, 20.997], [107.778, 20.997], [107.778, 20.998], [107.777, 20.997]]]]]],
+  [["15", "8", "ONT", 450, "15-8", "GDC", "Thôn 5, xã Thanh Lân, Đặc khu Cô Tô, TP. Quảng Ninh"], [[[[[107.779, 20.999], [107.78, 20.999], [107.78, 21.0], [107.779, 20.999]]]]]],
+]);
+
+vi.mock("@/features/public/map/cotoParcels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/public/map/cotoParcels")>();
+  return {
+    ...actual,
+    loadCotoParcels: () => Promise.resolve(actual.toParcels(SAMPLE_ROWS as Parameters<typeof actual.toParcels>[0])),
+  };
+});
+
 const nav = vi.hoisted(() => ({ search: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: nav.replace, push: vi.fn() }),
@@ -181,32 +198,94 @@ describe("C-04 Chi tiết tin", () => {
 });
 
 describe("C-03 Bản đồ", () => {
-  it("không có WebGL vẫn có danh sách thay thế và lớp chưa cấu hình", async () => {
-    renderWithClient(<MapPage />);
-    expect(await screen.findByText("Danh sách thửa đất trong khung nhìn")).toBeInTheDocument();
-    expect(screen.getByText("chưa cấu hình nguồn lớp")).toBeInTheDocument();
-    expect(screen.getByText(/tile giả lập rỗng/)).toBeInTheDocument();
-    expect(screen.getAllByText("lớp chưa tải được: chưa có nguồn dữ liệu")).toHaveLength(2);
-    expect(await screen.findByRole("option", { name: "Đất trồng lúa (LUA)" })).toBeInTheDocument();
+  it("tải dữ liệu thửa đất, hiện danh sách có phân trang và ảnh bản đồ tĩnh dự phòng", async () => {
+    const { container } = renderWithClient(<MapPage />);
+    expect(await screen.findByText("6 thửa")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText("Tờ 195 · Thửa 138")).toBeInTheDocument();
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    const img = container.querySelector(".mp2-poster");
+    expect(img?.getAttribute("src")).toBe("/images/trang-chu-ban-do-co-to.png");
+    expect(screen.getByText(/Bản đồ thửa đất/)).toBeInTheDocument();
   });
-  it("tìm địa chỉ: geocode trả mảng ứng viên; không thấy thì nói rõ", async () => {
+
+  it("tìm kiếm không dấu và lọc theo tờ, loại đất, diện tích; đặt lại bộ lọc", async () => {
     renderWithClient(<MapPage />);
-    const input = screen.getByLabelText("Tìm địa chỉ, số thửa");
-    fireEvent.change(input, { target: { value: "Tân An" } });
-    fireEvent.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));
-    expect(await screen.findByRole("button", { name: "Phường Tân An" })).toBeInTheDocument();
-    fireEvent.change(input, { target: { value: "khong co dau" } });
-    fireEvent.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));
-    expect(await screen.findByText(/Không tìm thấy địa chỉ hoặc thửa đất khớp/)).toBeInTheDocument();
+    await screen.findByText("6 thửa");
+    const search = screen.getByPlaceholderText("Số thửa, mã thửa, tờ/thửa hoặc địa chỉ");
+    fireEvent.change(search, { target: { value: "thanh lan" } });
+    expect(await screen.findByText("3 thửa khớp")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText("Loại đất"), { target: { value: "ONT" } });
+    expect(await screen.findByText("1 thửa khớp")).toBeInTheDocument();
+    expect(screen.getByText("Tờ 15 · Thửa 8")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Đặt lại" }));
+    expect(await screen.findByText("6 thửa")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Diện tích"), { target: { value: "duoi-100" } });
+    expect(await screen.findByText("1 thửa khớp")).toBeInTheDocument();
+    expect(screen.getByText("Tờ 12 · Thửa 6")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Tờ bản đồ"), { target: { value: "14" } });
+    expect(await screen.findByText("Không có thửa đất khớp bộ lọc.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Đặt lại bộ lọc" }));
+    expect(await screen.findByText("6 thửa")).toBeInTheDocument();
   });
-  it("chọn một dòng hiển thị thửa đang chọn", async () => {
+
+  it("chọn kết quả hiển thị thông tin thửa, nạp chi tiết từ API, lưu và phóng tới thửa", async () => {
+    const requested: string[] = [];
+    server.use(
+      http.get("*/api/v1/parcels/:code", ({ params }) => {
+        requested.push(String(params.code));
+        return HttpResponse.json({
+          data: { address_text: "Thôn 1, xã Đồng Tiến, Đặc khu Cô Tô, TP. Quảng Ninh", land_type: { name: "Đất ở tại nông thôn" }, area_m2: 120.5 },
+        });
+      }),
+    );
     renderWithClient(<MapPage />);
-    const row = await screen.findByRole("button", { name: /Đất nông nghiệp khác — / });
+    await screen.findByText("6 thửa");
+    const row = screen.getByRole("button", { name: /Tờ 12 · Thửa 5/ });
     fireEvent.click(row);
-    expect(await screen.findByRole("link", { name: "Xem chi tiết thửa đất" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Tờ 12 · Thửa 5" })).toBeInTheDocument();
+    expect(await screen.findByText("Đất ở tại nông thôn")).toBeInTheDocument();
+    expect(requested).toEqual(["CT-12-5"]);
+    expect(screen.getByText("Đất ở tại nông thôn")).toBeInTheDocument();
+    expect(screen.getByText("12-5")).toBeInTheDocument();
+    expect(screen.getByText("TD")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lưu thửa" }));
+    expect(await screen.findByRole("button", { name: "Đã lưu" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Phóng tới thửa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đóng thông tin thửa" }));
+    expect(screen.queryByRole("heading", { name: "Tờ 12 · Thửa 5" })).toBeNull();
+  });
+
+  it("lỗi tải dữ liệu hiện thông báo và nút thử lại", async () => {
+    const actual = await import("@/features/public/map/cotoParcels");
+    const spy = vi.spyOn(actual, "loadCotoParcels").mockRejectedValueOnce(new Error("500"));
+    renderWithClient(<MapPage />);
+    expect(await screen.findByText("Không tải được dữ liệu thửa đất Cô Tô.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("6 thửa")).toBeInTheDocument();
+    spy.mockRestore();
   });
 });
 
+describe("lọc thửa đất Cô Tô", () => {
+  it("bỏ dấu tiếng Việt, lọc khoảng diện tích và sắp xếp", async () => {
+    const { filterParcels, NO_PARCEL_FILTERS, toParcels } = await import("@/features/public/map/cotoParcels");
+    const rows = toParcels(SAMPLE_ROWS as Parameters<typeof toParcels>[0]);
+    const byAddress = filterParcels(rows, { ...NO_PARCEL_FILTERS, q: "dong tien" });
+    expect(byAddress.map((p) => p.parcelCode)).toEqual(["CT-12-5", "CT-12-6"]);
+    const big = filterParcels(rows, { ...NO_PARCEL_FILTERS, size: "tren-500" });
+    expect(big.map((p) => p.parcelCode)).toEqual(["CT-195-138", "CT-14-9"]);
+    const asc = filterParcels(rows, { ...NO_PARCEL_FILTERS, sheet: "15", sort: "area-asc" });
+    expect(asc.map((p) => p.area)).toEqual([250, 450]);
+  });
+});
 describe("C-12 Giá đất", () => {
   it("bình thường: bảng vị trí và giá sau hệ số K", async () => {
     renderWithClient(<LandPricePage />);
