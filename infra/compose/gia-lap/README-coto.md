@@ -37,7 +37,8 @@ Ghi chú dữ liệu:
   Không gọi trực tiếp IP GeoServer từ trình duyệt để tránh CORS/mixed-content/CSP.
 - Lớp vector `parcels` (MVT `/api/v1/tiles/parcels/{z}/{x}/{y}`) vẽ 7.967 thửa đã nạp từ
   `CoTo_BanDo_data.js`, hiển thị từ zoom 15; lớp WMS hiển thị từ zoom 10.
-- Ảnh nền trang chủ đổi sang `web/public/images/trang-chu-co-to.svg` (biển đảo, hải đăng).
+- Ảnh nền trang chủ đổi sang `web/public/images/trang-chu-ban-do-co-to.png` (bản đồ thửa đất dựng từ
+  `CoTo_BanDo_data.js` theo phong cách trang GIS Cô Tô — `CoTo-GIS.html`).
 
 (Chú thích thêm: đặt `Gddd__LegacyProvinceNames__QN=Quảng Ninh` để báo cáo hiển thị tên thay vì mã `QN`.)
 
