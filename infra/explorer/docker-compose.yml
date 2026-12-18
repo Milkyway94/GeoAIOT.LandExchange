@@ -1,0 +1,222 @@
+# Mạng thử Hyperledger Besu Cô Tô — Blockscout tự host (task T7, thiết kế mục 5.6).
+# Cụm tối giản, dự án Compose riêng gddd-explorer: PostgreSQL riêng + Redis + backend + frontend.
+# Không chạy stats/visualizer/sig-provider/nft handler, không mở RPC Besu ra máy chủ.
+#
+# Cách chạy trên máy chủ demo: xem README.md cùng thư mục. Bí mật (mật khẩu DB, SECRET_KEY_BASE)
+# nằm trong .env (gitignore, chỉ tạo trên máy chủ); .env.example chỉ có giá trị mẫu.
+# Chỉ backend gắn mạng ngoài gddd-besu-net để gọi RPC nội bộ http://gddd-besu-validator1:8545
+# (chỉ ETH,NET,WEB3; không WS, không trace/debug). Frontend/backend chỉ bind 127.0.0.1 cho nginx host.
+
+name: ${EXPLORER_COMPOSE_PROJECT:-gddd-explorer}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-healthcheck: &hc
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+services:
+  # CSDL riêng của Blockscout, tách hẳn khỏi PostgreSQL của sàn (landexchange-dev).
+  db:
+    image: postgres:16
+    container_name: gddd-explorer-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${EXPLORER_DB_NAME:-blockscout}
+      POSTGRES_USER: ${EXPLORER_DB_USER:-blockscout}
+      POSTGRES_PASSWORD: ${EXPLORER_DB_PASSWORD:-doi_mat_khau_mau_tren_may_chu}
+    volumes:
+      - explorer-db-data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      start_period: 20s
+    mem_limit: 512m
+    logging: *logging
+    networks: [explorer]
+
+  # Redis nội bộ cho bộ đếm/giới hạn gọi API của Blockscout (không mở cổng ra máy chủ).
+  redis:
+    image: redis:7-alpine
+    container_name: gddd-explorer-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "redis-cli", "ping"]
+      start_period: 10s
+    mem_limit: 128m
+    logging: *logging
+    networks: [explorer]
+
+  # Blockscout backend (Phoenix/Elixir). Chỉ service này gắn thêm mạng ngoài gddd-besu-net.
+  backend:
+    image: ${BLOCKSCOUT_BACKEND_IMAGE:-ghcr.io/blockscout/blockscout:9.0.2}
+    container_name: gddd-explorer-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: sh -c "bin/blockscout eval \"Elixir.Explorer.ReleaseTasks.create_and_migrate()\" && bin/blockscout start"
+    environment:
+      APPLICATION_MODE: all
+      PORT: "4000"
+      BLOCKSCOUT_HOST: ${EXPLORER_DOMAIN:-explorer.exchange.geoaiot.vn}
+      BLOCKSCOUT_PROTOCOL: https
+      SECRET_KEY_BASE: ${BLOCKSCOUT_SECRET_KEY_BASE:-doi_secret_key_base_mau_tren_may_chu_64_ky_tu_toi_thieu_phai_thay}
+      DATABASE_URL: postgresql://${EXPLORER_DB_USER:-blockscout}:${EXPLORER_DB_PASSWORD:-doi_mat_khau_mau_tren_may_chu}@db:5432/${EXPLORER_DB_NAME:-blockscout}
+      ECTO_USE_SSL: "false"
+      POOL_SIZE: "10"
+      POOL_SIZE_API: "10"
+      ACCOUNT_POOL_SIZE: "1"
+      MUD_POOL_SIZE: "1"
+      DATABASE_QUEUE_TARGET: "50"
+      HACKNEY_DEFAULT_POOL_SIZE: "100"
+      INDEXER_MEMORY_LIMIT: "512m"
+
+      # Chuỗi: mạng thử Hyperledger Besu IBFT 2.0, chain ID 92612 (docs/11 mục 11.4a).
+      CHAIN_ID: "92612"
+      CHAIN_TYPE: default
+      ETHEREUM_JSONRPC_VARIANT: besu
+      ETHEREUM_JSONRPC_TRANSPORT: http
+      ETHEREUM_JSONRPC_HTTP_URL: http://gddd-besu-validator1:8545
+      # Để trống cố ý: Blockscout thấy thiếu trace URL sẽ tắt fetcher internal-transactions và
+      # archive-balance. Validator1 chỉ mở ETH,NET,WEB3; không có WS/trace/debug.
+      ETHEREUM_JSONRPC_TRACE_URL: ""
+      ETHEREUM_JSONRPC_TRACE_URLS: ""
+      ETHEREUM_JSONRPC_WS_URL: ""
+      ETHEREUM_JSONRPC_DISABLE_ARCHIVE_BALANCES: "true"
+      ETHEREUM_JSONRPC_GETH_TRACE_BY_BLOCK: "false"
+      ETHEREUM_JSONRPC_GETH_ALLOW_EMPTY_TRACES: "false"
+
+      # Hiển thị mạng thử, đơn vị trung tính — không tuyên bố tiền thật.
+      NETWORK: "Mạng thử Besu Cô Tô"
+      SUBNETWORK: "Mạng thử Besu Cô Tô"
+      COIN: TEST
+      COIN_NAME: "Điểm mạng thử"
+      SHOW_TESTNET_LABEL: "true"
+      TESTNET_LABEL_TEXT: "Mạng thử"
+      SHOW_MAINTENANCE_ALERT: "false"
+      DISABLE_ADD_TO_MM_BUTTON: "true"
+      FOOTER_CHAT_LINK: ""
+      FOOTER_FORUM_LINK_ENABLED: "false"
+      FOOTER_TELEGRAM_LINK_ENABLED: "false"
+      FOOTER_GITHUB_LINK: ""
+
+      # Tắt market, giá, token/NFT handler, visualizer, sig-provider, xác minh nguồn ngoài.
+      DISABLE_MARKET: "true"
+      DISABLE_EXCHANGE_RATES: "true"
+      DISABLE_TOKEN_EXCHANGE_RATE: "true"
+      MUD_INDEXER_ENABLED: "false"
+      INDEXER_TX_ACTIONS_ENABLE: "false"
+      INDEXER_DISABLE_INTERNAL_TRANSACTIONS_FETCHER: "true"
+      INDEXER_DISABLE_PENDING_TRANSACTIONS_FETCHER: "true"
+      INDEXER_DISABLE_BLOCK_REWARD_FETCHER: "true"
+      INDEXER_DISABLE_ADDRESS_COIN_BALANCE_FETCHER: "false"
+      INDEXER_DISABLE_REPLACED_TRANSACTION_FETCHER: "true"
+      # Besu mặc định chỉ giữ trạng thái lịch sử 512 khối (bonsai-historical-block-limit).
+      # eth_getCode tại khối deploy 13 trả null nên fetcher ContractCode lặp lỗi; giới hạn
+      # dải khối cho fetcher cần trạng thái lịch sử bắt đầu từ khối 14 (khối 13 vẫn được
+      # index bình thường), mã hợp đồng lấy theo nhu cầu ở trạng thái "latest".
+      TRACE_BLOCK_RANGES: "14..latest"
+      INDEXER_DISABLE_CATALOGED_TOKEN_UPDATER_FETCHER: "true"
+      INDEXER_DISABLE_TOKEN_INSTANCE_REALTIME_FETCHER: "true"
+      INDEXER_DISABLE_TOKEN_INSTANCE_RETRY_FETCHER: "true"
+      INDEXER_DISABLE_TOKEN_INSTANCE_SANITIZE_FETCHER: "true"
+      INDEXER_DISABLE_TOKEN_INSTANCE_REFETCH_FETCHER: "true"
+      INDEXER_DISABLE_TOKEN_INSTANCE_ERC_1155_SANITIZE_FETCHER: "true"
+      INDEXER_DISABLE_TOKEN_INSTANCE_ERC_721_SANITIZE_FETCHER: "true"
+      MICROSERVICE_VISUALIZE_SOL2UML_ENABLED: "false"
+      MICROSERVICE_SIG_PROVIDER_ENABLED: "false"
+      MICROSERVICE_SC_VERIFIER_ENABLED: "false"
+      MICROSERVICE_BENS_ENABLED: "false"
+      MICROSERVICE_ACCOUNT_ABSTRACTION_ENABLED: "false"
+      MICROSERVICE_METADATA_ENABLED: "false"
+      RE_CAPTCHA_DISABLED: "true"
+
+      # Giới hạn gọi API dùng Redis nội bộ; đứng sau nginx host.
+      API_RATE_LIMIT_HAMMER_REDIS_URL: redis://redis:6379/0
+      RATE_LIMITER_REDIS_URL: redis://redis:6379/1
+      API_RATE_LIMIT_IS_BLOCKSCOUT_BEHIND_PROXY: "true"
+    ports:
+      - "127.0.0.1:${EXPLORER_BACKEND_PORT:-28601}:4000"
+    healthcheck:
+      <<: *hc
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4000/api/v2/stats >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 120s
+    mem_limit: 1536m
+    logging: *logging
+    networks:
+      - explorer
+      - besu
+
+  # Blockscout frontend (Next.js). Cấu hình runtime cho client; API cùng tên miền qua nginx host.
+  frontend:
+    image: ${BLOCKSCOUT_FRONTEND_IMAGE:-ghcr.io/blockscout/frontend:v2.3.5}
+    container_name: gddd-explorer-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      ENVS_PRESET: none
+      NEXT_PUBLIC_APP_PROTOCOL: https
+      NEXT_PUBLIC_APP_HOST: ${EXPLORER_DOMAIN:-explorer.exchange.geoaiot.vn}
+      NEXT_PUBLIC_APP_PORT: "443"
+      NEXT_PUBLIC_APP_ENV: production
+      NEXT_PUBLIC_API_PROTOCOL: https
+      NEXT_PUBLIC_API_HOST: ${EXPLORER_DOMAIN:-explorer.exchange.geoaiot.vn}
+      NEXT_PUBLIC_API_PORT: "443"
+      NEXT_PUBLIC_API_BASE_PATH: /
+      NEXT_PUBLIC_API_WEBSOCKET_PROTOCOL: wss
+      NEXT_PUBLIC_NETWORK_NAME: "Mạng thử Besu Cô Tô"
+      NEXT_PUBLIC_NETWORK_SHORT_NAME: "Besu Cô Tô"
+      NEXT_PUBLIC_NETWORK_ID: "92612"
+      NEXT_PUBLIC_NETWORK_CURRENCY_NAME: "Điểm mạng thử"
+      NEXT_PUBLIC_NETWORK_CURRENCY_SYMBOL: TEST
+      NEXT_PUBLIC_NETWORK_CURRENCY_DECIMALS: "18"
+      NEXT_PUBLIC_NETWORK_VERIFICATION_TYPE: validation
+      NEXT_PUBLIC_IS_TESTNET: "true"
+      NEXT_PUBLIC_IS_ACCOUNT_SUPPORTED: "false"
+      NEXT_PUBLIC_HAS_BEACON_CHAIN: "false"
+      NEXT_PUBLIC_HAS_USER_OPS: "false"
+      NEXT_PUBLIC_MARKETPLACE_ENABLED: "false"
+      NEXT_PUBLIC_GAS_TRACKER_ENABLED: "false"
+      NEXT_PUBLIC_HOMEPAGE_CHARTS: "[]"
+      NEXT_PUBLIC_PROMOTE_BLOCKSCOUT_IN_TITLE: "false"
+    ports:
+      - "127.0.0.1:${EXPLORER_FRONTEND_PORT:-28600}:3000"
+    healthcheck:
+      <<: *hc
+      # Next.js standalone bind theo hostname container; gọi qua $(hostname), không qua 127.0.0.1.
+      test: ["CMD-SHELL", "curl -fsS http://$$(hostname):3000/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+    mem_limit: 768m
+    logging: *logging
+    networks: [explorer]
+
+volumes:
+  explorer-db-data:
+    name: ${EXPLORER_DB_VOLUME:-gddd-explorer-db-data}
+
+networks:
+  explorer:
+    driver: bridge
+  # Mạng của cụm Besu thử (infra/besu, dự án gddd-besu) — đã tồn tại trên máy chủ.
+  besu:
+    external: true
+    name: gddd-besu-net
