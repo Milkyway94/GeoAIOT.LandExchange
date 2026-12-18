@@ -62,6 +62,42 @@ sử dụng thật của các thửa đất trên.
 
 (Chú thích thêm: đặt `Gddd__LegacyProvinceNames__QN=Quảng Ninh` để báo cáo hiển thị tên thay vì mã `QN`.)
 
+## Tài khoản quản trị hệ thống mẫu (`system_admin`) cho luồng sổ cái Besu
+
+| Tài khoản | Mật khẩu demo | Vai trò | Phạm vi |
+|---|---|---|---|
+| `quantri.hethong` | `QuanTri@2026` | `system_admin` | Cấu hình hệ thống; **không xem nội dung hồ sơ** (ràng buộc 9) |
+
+- Đây là tài khoản **dữ liệu mẫu** phục vụ trình diễn màn A-12 Cài đặt (`/admin/cai-dat`) và luồng
+  đề nghị đổi lớp sổ cái (Pha 2a: `ledger_secondary_network = besu`), phê duyệt bằng tài khoản
+  `dang.thi.lan` (`unit_leader`) hiện có. Không dùng tài khoản này để xử lý hồ sơ; vai trò
+  `system_admin` bị từ chối đọc nội dung hồ sơ (`identity.role.can_view_case_content = false`).
+- `coto-besu-demo.sql` chèn `identity.officer` (`00000000-0000-4000-8000-0000000c0002`) và
+  `identity.officer_role` (`system_admin`); tệp được `dev-seed` nạp tự động trong nhánh
+  `DEMO_LOCALITY=coto` và chạy lại an toàn (`ON CONFLICT DO NOTHING`).
+- Chạy script sau khi Keycloak và PostgreSQL đã lên để tạo/liên kết tài khoản Keycloak realm
+  `officers` (id cố định trùng `identity.officer.external_id`), gán mật khẩu demo, gán vai trò
+  realm `system_admin` và đăng ký TOTP:
+  ```bash
+  bash infra/compose/scripts/tao-tai-khoan-quan-tri-demo.sh
+  ```
+  Script idempotent: chạy lại không tạo trùng, **không đổi mật khẩu đang dùng**, không đổi TOTP đã
+  có. Realm cán bộ bắt buộc 2FA (`CONFIGURE_TOTP` là required action mặc định), nên lần đăng nhập
+  đầu tiên bằng tay sẽ buộc cấu hình ứng dụng TOTP; script làm bước này qua luồng đăng nhập trình
+  duyệt.
+- Bí mật TOTP của `quantri.hethong` chỉ được lưu ở tệp **chỉ trên máy chủ**, ngoài kho mã,
+  mode `600`: mặc định `<gốc triển khai>/.demo-system-admin-totp` (trên máy chủ demo là
+  `/home/dev/geoiot.exchange/sandat-deploy-dev/.demo-system-admin-totp`), nội dung một dòng là
+  chuỗi bí mật TOTP như Keycloak trả trong trường `totpSecret` (cùng cách tính với hàm `totp`
+  trong `infra/keycloak/tests/kiem-thu-realm.py`). **Không commit, không in tệp này**; automation
+  (Task 8) đọc tệp trên máy chủ để sinh mã TOTP 6 số/30 giây.
+- Lưu ý mạng thử Besu: chỉ đổi lớp sổ cái qua API/màn A-12 (đề nghị bằng `quantri.hethong`, duyệt
+  bằng `dang.thi.lan`) rồi mới cập nhật `.env.dev` và khởi động lại `blockchain-service`; không
+  sửa thẳng bảng cấu hình để né điều kiện cutover, không có cờ/biến nào tắt việc ghi mốc. Khoá
+  validator và khoá ký chỉ nằm trên máy chủ, không vào kho mã.
+- Đổi vai trò/khôi phục: xoá người dùng Keycloak `quantri.hethong` rồi chạy lại script (và xoá
+  tệp bí mật TOTP cũ trên máy chủ nếu muốn đăng ký TOTP mới).
+
 ## Cập nhật từ `docs/geo_coto/tổng hợp dữ liệu đã đẩy lên TTC.xlsx`
 
 `python3 infra/compose/gia-lap/tao-coto-ttc-sql.py` sinh `coto-ttc.sql` (gitignore, chứa tên/địa chỉ
