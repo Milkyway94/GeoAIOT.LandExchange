@@ -51,6 +51,7 @@ import (
 	"gddd-cantho/services-go/blockchain/internal/ingest"
 	"gddd-cantho/services-go/blockchain/internal/integrity"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
+	"gddd-cantho/services-go/blockchain/internal/ledgerpublic"
 	"gddd-cantho/services-go/blockchain/internal/ledgerstatus"
 	"gddd-cantho/services-go/blockchain/internal/outbox"
 	"gddd-cantho/services-go/blockchain/internal/partition"
@@ -226,8 +227,9 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 		return nil, err
 	}
 	admin.TrustedProxies = proxies
+	pl := &ledgerpublic.Handler{Store: st, Logger: logger}
 	app.HTTP = &http.Server{Addr: cfg.HTTPAddr, ReadHeaderTimeout: 5 * time.Second,
-		Handler: otel.HTTPMiddleware(logger, "blockchain-service", httpapi.Routes(st.Ping, verify.Path, vh, admin.Register))}
+		Handler: otel.HTTPMiddleware(logger, "blockchain-service", httpapi.Routes(st.Ping, verify.Path, vh, admin.Register, pl.Register))}
 	app.Parts = &partition.Maintainer{Store: st, Logger: logger}
 
 	producerClient, err := kgo.NewClient(kafka.ProducerOptions(cfg.KafkaBrokers)...)
