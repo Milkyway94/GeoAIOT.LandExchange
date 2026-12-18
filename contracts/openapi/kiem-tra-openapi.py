@@ -101,6 +101,8 @@ ADDED_AFTER_T07 = (
     "/admin/settings/{key}/approve",  # T4.C2: phe duyet de nghi thay doi cau hinh (de xuat, QT-S6)
     "/admin/settings/{key}/reject",  # T4.C2
     "/admin/periodic-reports/{id}/adjustments",  # T4.C2 phan D: ban dieu chinh ky da chot (de xuat, QT-PP9)
+    "/ledger/anchors",  # M23/T1: API cong khai so cai minh bach, lo Besu confirmed (de xuat, C-23, docs/04 muc 3.13b)
+    "/ledger/anchors/{tx_hash}",  # M23/T1: chi tiet mot lo Besu confirmed theo tx_hash (de xuat, C-23)
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")

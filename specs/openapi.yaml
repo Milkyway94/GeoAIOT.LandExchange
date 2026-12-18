@@ -112,6 +112,9 @@ tags:
   description: Nhật ký kiểm toán và ghi mốc lên sổ cái ba lớp (local_hash_chain, besu, ndachain)
 - name: public-verification
   description: Tra cứu mã xác minh ở vùng công khai
+- name: public-ledger
+  description: Sổ cái minh bạch ở vùng công khai, gồm lô đã xác nhận trên mạng Besu với chỉ bộ trường
+    công khai đã lọc
 - name: templates
   description: Biểu mẫu và mẫu thông báo
 - name: news
@@ -7845,6 +7848,119 @@ paths:
                     $ref: '#/components/schemas/VerificationCodeResult'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /ledger/anchors:
+    get:
+      tags:
+      - public-ledger
+      summary: Danh sách lô đã xác nhận trên sổ cái Besu (công khai)
+      description: |
+        API công khai của màn C-23 "Sổ cái minh bạch" (docs/04-api.md mục 3.13b).
+        Không cần đăng nhập, chỉ GET.
+
+        Chỉ đọc bảng blockchain_anchor và chỉ trả bản ghi network = 'besu' AND
+        status = 'confirmed'. Không bao giờ trả bản ghi pending, submitted hay
+        failed. Sắp xếp block_number giảm dần, rồi confirmed_at giảm dần. Không
+        gọi Besu đồng bộ trên mỗi yêu cầu.
+
+        Mỗi phần tử chỉ có bảy trường công khai của PublicLedgerAnchor; cấm
+        tuyệt đối id, anchor_group_id, anchor_mode, anchor_role, record_hash,
+        người thực hiện, target/mã hồ sơ, nội dung hồ sơ và PII. Vẫn cấm nội
+        dung hồ sơ, PII và người thực hiện ở mọi mức lồng.
+
+        Tham số lạ hoặc không hợp lệ (kể cả page_size lớn hơn 50) trả
+        400 VALIDATION_FAILED, không lặng lẽ bỏ qua.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - name: page_size
+        in: query
+        required: false
+        description: Số phần tử mỗi trang, từ 1 đến 50. Mặc định 20.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      - name: block_number
+        in: query
+        required: false
+        description: Lọc chính xác theo số khối Besu (số nguyên không âm).
+        schema:
+          type: integer
+          minimum: 0
+      - name: tx_hash
+        in: query
+        required: false
+        description: Lọc chính xác theo mã giao dịch Besu, hex có tiền tố 0x và đúng 64 chữ số hex.
+        schema:
+          type: string
+          pattern: ^0x[0-9a-fA-F]{64}$
+      responses:
+        '200':
+          description: Danh sách lô đã xác nhận trên Besu, kèm phân trang
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicLedgerAnchor'
+                  meta:
+                    $ref: '#/components/schemas/PublicLedgerPageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /ledger/anchors/{tx_hash}:
+    get:
+      tags:
+      - public-ledger
+      summary: Chi tiết một lô đã xác nhận trên sổ cái Besu (công khai)
+      description: |
+        API công khai của màn C-23 "Sổ cái minh bạch" (docs/04-api.md mục 3.13b).
+        Không cần đăng nhập, chỉ GET. Chỉ trả bản ghi network = 'besu' AND
+        status = 'confirmed' với đúng bảy trường công khai của
+        PublicLedgerAnchor; cấm tuyệt đối id, anchor_group_id, anchor_mode,
+        anchor_role, record_hash, người thực hiện, target/mã hồ sơ, nội dung
+        hồ sơ và PII.
+
+        tx_hash sai định dạng trả 400 VALIDATION_FAILED. tx_hash đúng định dạng
+        nhưng không có lô Besu đã xác nhận tương ứng trả 404 NOT_FOUND; không
+        trả bản ghi pending, submitted hay failed.
+      security: []
+      parameters:
+      - name: tx_hash
+        in: path
+        required: true
+        description: Mã giao dịch Besu, hex có tiền tố 0x và đúng 64 chữ số hex.
+        schema:
+          type: string
+          pattern: ^0x[0-9a-fA-F]{64}$
+      responses:
+        '200':
+          description: Chi tiết lô đã xác nhận trên Besu
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicLedgerAnchor'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
   /admin/anchors:
@@ -19654,6 +19770,76 @@ components:
         note:
           type: string
           minLength: 1
+    PublicLedgerAnchor:
+      type: object
+      additionalProperties: false
+      required:
+      - network
+      - block_number
+      - tx_hash
+      - merkle_root
+      - event_count
+      - chain_id
+      - confirmed_at
+      description: |
+        Một lô đã xác nhận trên mạng Besu (blockchain_anchor với network = 'besu'
+        AND status = 'confirmed'), trả công khai ở /api/v1/ledger/anchors và
+        /api/v1/ledger/anchors/{tx_hash} (docs/04-api.md mục 3.13b, màn C-23).
+        Lược đồ là danh sách đóng: đúng bảy trường bằng chứng kỹ thuật.
+
+        BỊ CẤM TUYỆT ĐỐI: id, anchor_group_id, anchor_mode, anchor_role,
+        record_hash, người thực hiện, target/mã hồ sơ, nội dung hồ sơ, PII và
+        mọi trường nội bộ khác. Không trả lô pending, submitted hay failed.
+      properties:
+        network:
+          type: string
+          const: besu
+          description: Luôn là besu, API công khai chỉ công bố lớp sổ cái Besu.
+        block_number:
+          type: integer
+          minimum: 0
+          description: Số khối Besu chứa giao dịch ghi mốc (blockchain_anchor.block_number).
+        tx_hash:
+          type: string
+          description: Mã giao dịch trên mạng Besu, hex có tiền tố 0x (blockchain_anchor.tx_hash).
+        merkle_root:
+          type: string
+          pattern: ^0x[0-9a-f]{64}$
+          description: Gốc Merkle của lô, hex chữ thường có tiền tố 0x và đúng 64 chữ số hex.
+        event_count:
+          type: integer
+          minimum: 1
+          description: Số bản ghi trong lô (blockchain_anchor.event_count).
+        chain_id:
+          type: string
+          description: Chain ID của mạng Besu (blockchain_anchor.chain_id, dạng chuỗi).
+        confirmed_at:
+          type: string
+          format: date-time
+          description: Thời điểm lô được xác nhận (blockchain_anchor.confirmed_at), ISO 8601 kèm múi giờ.
+    PublicLedgerPageMeta:
+      type: object
+      additionalProperties: false
+      required:
+      - page
+      - page_size
+      - total_items
+      - total_pages
+      description: Phân trang theo trang của API sổ cái công khai.
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total_items:
+          type: integer
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
     NewsCategory:
       type: string
       x-pg-enum: news_category

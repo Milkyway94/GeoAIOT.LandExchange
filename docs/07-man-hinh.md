@@ -10,21 +10,21 @@ Tên vai trò và mã quyền lấy từ [chương phân quyền](06-phan-quyen.
 
 ## 1. Kiểm kê màn hình
 
-Thiết kế đã chốt gồm **43 màn hình máy tính (22 cổng công dân + 21 cổng quản trị) và 15 bản điện thoại**. Bản điện thoại là bản thu gọn của màn hình cổng công dân tương ứng, không phải màn hình nghiệp vụ mới, nên tổng số màn hình nghiệp vụ phải hiện thực và nghiệm thu là 43.
+Thiết kế đã chốt gồm **43 màn hình máy tính có artboard (22 cổng công dân + 21 cổng quản trị) và 15 bản điện thoại**. Bản điện thoại là bản thu gọn của màn hình cổng công dân tương ứng, không phải màn hình nghiệp vụ mới, nên tổng số màn hình nghiệp vụ phải hiện thực và nghiệm thu là 43. Ngoài 43 màn có artboard, tài liệu thêm màn công dân **C-23 Sổ cái minh bạch** (`/so-cai`, đề xuất của tài liệu từ thiết kế 2026-12-18, chưa có artboard) để công dân xem sổ cái công khai đã lọc.
 
-Bộ thiết kế có đủ 58 tệp `.dc.html`: 43 màn hình máy tính và 15 bản điện thoại. Mọi màn hình trong chương này đều đã có tệp thiết kế, không còn màn hình nào thiếu tệp. Bốn bản điện thoại từng thiếu (`M-MapSearch.dc.html`, `M-Guide.dc.html`, `M-Complaints.dc.html`, `M-Legal.dc.html`) đã được thiết kế bổ sung.
+Bộ thiết kế có đủ 58 tệp `.dc.html`: 43 màn hình máy tính và 15 bản điện thoại. Mọi màn hình trong chương này đều đã có tệp thiết kế, không còn màn hình nào thiếu tệp, trừ màn C-23 nói trên chưa có artboard. Bốn bản điện thoại từng thiếu (`M-MapSearch.dc.html`, `M-Guide.dc.html`, `M-Complaints.dc.html`, `M-Legal.dc.html`) đã được thiết kế bổ sung.
 
-15 màn hình của chín nhóm chức năng bổ sung (QĐ-6) đã thiết kế xong trong đợt này và **đã có trong bảng kiểm kê dưới đây**: 9 màn hình cổng quản trị (`A-13` đến `A-21`) và 6 màn hình cổng công dân (`C-17` đến `C-22`). Xem [tổng quan](00-tong-quan.md) và [kế hoạch](11-ke-hoach.md) mục 11.1. Các endpoint của chín nhóm đó (`/admin/privacy-requests`, `/admin/retention-policies`, `/admin/retention-due-items`, `/admin/news`, `/admin/periodic-reports`, `/admin/data-quality/thresholds`, `/admin/me/sessions`) thuộc 15 màn hình này; chúng không còn là endpoint chưa có màn hình.
+15 màn hình của chín nhóm chức năng bổ sung (QĐ-6) đã thiết kế xong trong đợt này và **đã có trong bảng kiểm kê dưới đây**: 9 màn hình cổng quản trị (`A-13` đến `A-21`) và 6 màn hình cổng công dân (`C-17` đến `C-22`). Xem [tổng quan](00-tong-quan.md) và [kế hoạch](11-ke-hoach.md) mục 11.1. Các endpoint của chín nhóm đó (`/admin/privacy-requests`, `/admin/retention-policies`, `/admin/retention-due-items`, `/admin/news`, `/admin/periodic-reports`, `/admin/data-quality/thresholds`, `/admin/me/sessions`) thuộc 15 màn hình này; chúng không còn là endpoint chưa có màn hình. Màn `C-23` là màn thêm riêng theo thiết kế Sổ cái minh bạch, không thuộc 15 màn hình của chín nhóm.
 
 Hồ sơ thiết kế còn một artboard rỗng do người dùng tự tạo (`Artboard-w923`) chỉ tồn tại trong tệp canvas, không có tệp `.dc.html` và không phải màn hình nghiệp vụ. Chương này không kiểm kê artboard đó, nên 59 artboard trên canvas tương ứng 58 tệp thiết kế.
 
 ---
 
-## 2. Cổng công dân (22 màn hình)
+## 2. Cổng công dân (23 màn hình)
 
 Thanh điều hướng 6 mục: Trang chủ (`/`), Tra cứu (`/tra-cuu`), Bản đồ (`/ban-do`), Thửa đất của tôi (`/thua-dat-cua-toi`), Hồ sơ của tôi (`/ho-so`), Hướng dẫn (`/huong-dan`). Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng. Route `/ho-so` của mục thứ năm là đề xuất của tài liệu (task T1.C2), xem `C-07` bên dưới.
 
-Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu mã xác minh (`C-21`) cũng không chiếm mục trên thanh điều hướng: vào từ trang chủ và từ chân trang. Bốn màn hình nộp hồ sơ theo hình thức giao dịch (`C-09`, `C-18`, `C-19`, `C-20`) chỉ vào được qua màn hình chọn hình thức giao dịch (`C-17`).
+Ba trang công khai mới là Tin tức và thông báo (`C-22`), Tra cứu mã xác minh (`C-21`) và Sổ cái minh bạch (`C-23`) cũng không chiếm mục trên thanh điều hướng: vào từ trang chủ, từ chân trang, và C-23 còn từ liên kết trong phần giải thích của `/tra-cuu-ma-xac-minh`. Bốn màn hình nộp hồ sơ theo hình thức giao dịch (`C-09`, `C-18`, `C-19`, `C-20`) chỉ vào được qua màn hình chọn hình thức giao dịch (`C-17`).
 
 | # | Tệp thiết kế | Màn hình | Route | Vai trò vào được | Mã quyền chính |
 |---|---|---|---|---|---|
@@ -50,6 +50,7 @@ Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu 
 | C-20 | `SubmitLease.dc.html` | Nộp hồ sơ cho thuê | `/ho-so/tao/cho-thue` | `citizen`, `organization_rep` | `case.create` |
 | C-21 | `VerifyCode.dc.html` | Tra cứu mã xác minh | `/tra-cuu-ma-xac-minh` | Công khai, không cần đăng nhập | — (không có mã quyền, xem [phân quyền](06-phan-quyen.md) mục 2.7) |
 | C-22 | `News.dc.html` | Tin tức và thông báo | `/tin-tuc`, `/tin-tuc/:slug` | Công khai | `news.read_public` |
+| C-23 | — (chưa có artboard; đề xuất của tài liệu từ thiết kế Sổ cái minh bạch, 2026-12-18) | Sổ cái minh bạch | `/so-cai` | Công khai, không cần đăng nhập | — (không có mã quyền, xem [phân quyền](06-phan-quyen.md) mục 2.7) |
 
 ### Tám bước hiển thị và bảy bước nghiệp vụ
 
@@ -131,7 +132,7 @@ GET /api/v1/map/parcels/{parcel_code}/planning
 GET /api/v1/verification-codes/{verification_code}
 ```
 
-Route dùng `id` của tin (uuid), không dùng mã tin: bảng `listing` không có cột mã tin, và đường dẫn API là `GET /api/v1/listings/{id}` (task T1.C6). Kết quả 4 điều kiện Điều 55, kiểm bổ sung thứ năm "không bị hạn chế quyền" (mảng riêng, không cộng vào số khoản đạt) và mốc ghi trên chuỗi khối nằm **trong phản hồi** của `GET /api/v1/listings/{id}`, không có endpoint riêng. Khối mốc dùng lược đồ công khai chỉ gồm trạng thái, mã xác minh và thời điểm ghi mốc ([đặc tả API](04-api.md) mục 3.3, QT-L5): chưa ghi mốc thì mã xác minh rỗng và màn hình hiện "đang chờ ghi mốc", **không bao giờ hiển thị mã giả**; nguồn của mã xác minh còn `CC-103`. Khối tin tương đồng dùng `/similar` với điều kiện lọc cố định, **không** phải gợi ý tìm kiếm bằng mô hình (QĐ-2).
+Route dùng `id` của tin (uuid), không dùng mã tin: bảng `listing` không có cột mã tin, và đường dẫn API là `GET /api/v1/listings/{id}` (task T1.C6). Kết quả 4 điều kiện Điều 55, kiểm bổ sung thứ năm "không bị hạn chế quyền" (mảng riêng, không cộng vào số khoản đạt) và mốc ghi trên chuỗi khối nằm **trong phản hồi** của `GET /api/v1/listings/{id}`, không có endpoint riêng. Khối mốc dùng lược đồ công khai chỉ gồm trạng thái, mã xác minh và thời điểm ghi mốc ([đặc tả API](04-api.md) mục 3.3, QT-L5): chưa ghi mốc thì mã xác minh rỗng và màn hình hiện "đang chờ ghi mốc", **không bao giờ hiển thị mã giả**; nguồn của mã xác minh còn `CC-103`. Cổng công dân có màn riêng `C-23` Sổ cái minh bạch (`/so-cai`) xem số khối, `tx_hash` và `merkle_root` của lô Besu đã xác nhận theo bộ trường công khai đã lọc ([API](04-api.md) mục 3.13b); khối mốc trên trang chi tiết tin vẫn chỉ ba trường và vẫn cấm nội dung hồ sơ/PII/người thực hiện. Khối tin tương đồng dùng `/similar` với điều kiện lọc cố định, **không** phải gợi ý tìm kiếm bằng mô hình (QĐ-2).
 Trạng thái rỗng: tin đã gỡ hoặc đã hết hạn thì hiển thị trang với nhãn "tin không còn hiệu lực" và lối sang tra cứu, không trả lỗi 404 trần.
 Trạng thái lỗi: không tra được mốc chuỗi khối thì hiển thị mã xác minh kèm ghi chú chưa đối chiếu được, không ẩn khối đi. Không bao giờ hiển thị điều kiện `manual_check` thành đã đạt.
 
@@ -484,6 +485,21 @@ Loại tin, đơn vị phát hành, cách sắp xếp và trạng thái thu hồ
 Trạng thái rỗng: loại tin được chọn chưa có tin nào đã phát hành thì nêu rõ, không hiển thị danh sách trống.
 Trạng thái lỗi: không tải được danh sách thì giữ nguyên bộ lọc loại tin và báo lỗi tại vùng danh sách, không làm trắng cả trang. Bản nháp và tin chờ duyệt không bao giờ xuất hiện trên trang này. Số lượt xem là số liệu quản trị, chỉ hiển thị ở `A-21`, không hiển thị trên cổng công dân.
 
+**C-23 — Sổ cái minh bạch (`/so-cai`)**
+Mục đích: **trang công khai, không cần đăng nhập** (đề xuất của tài liệu từ thiết kế Sổ cái minh bạch, 2026-12-18; chưa có artboard riêng, bố cục theo [design system](08-design-system.md)). Công dân xem các lô đã ghi trên mạng Besu thử nghiệm: mã giao dịch, gốc Merkle, số khối, số bản ghi, chain ID và thời điểm xác nhận. Trang chỉ chứa bằng chứng kỹ thuật đã lọc của lớp Besu; không chứa nội dung hồ sơ hay thông tin cá nhân; kết quả tra cứu là bằng chứng kỹ thuật, không phải giá trị pháp lý của giao dịch. Lối vào: liên kết trong phần giải thích của `C-21` (`/tra-cuu-ma-xac-minh`) và từ chân trang; **không** thêm mục trên thanh điều hướng.
+API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
+
+```http
+GET /api/v1/ledger/anchors
+GET /api/v1/ledger/anchors/{tx_hash}
+```
+
+`GET /api/v1/ledger/anchors` nhận tham số phân trang chung (mặc định 20, tối đa 50), lọc chính xác theo số khối hoặc mã giao dịch; `GET /api/v1/ledger/anchors/{tx_hash}` trả một lô hoặc `404 NOT_FOUND`. Nguồn dữ liệu chỉ gồm lô `confirmed` của lớp `besu`; không bao giờ hiển thị lô `pending`, `submitted` hay `failed` và không bịa số khi chưa có dữ liệu.
+
+Màn hình gồm: tiêu đề "Sổ cái minh bạch" và đoạn giải thích ngắn; thẻ tổng hợp (số lô đã ghi, lô gần nhất theo số khối, thời điểm cập nhật), nút làm mới và nút "Mở Blockscout" (ẩn khi chưa cấu hình `NEXT_PUBLIC_EXPLORER_BASE_URL`); ô tìm kiếm theo mã giao dịch hoặc số khối; bảng phân trang các cột Khối, Thời gian, Mã giao dịch (rút gọn kèm nút sao chép), Gốc Merkle (rút gọn kèm nút sao chép), Số bản ghi và nút mở Blockscout (tab mới, `rel="noopener noreferrer"`, ẩn khi chưa cấu hình). Bấm một dòng mở chi tiết: `tx_hash`, `block_number`, `merkle_root`, `event_count`, `confirmed_at` theo giờ Việt Nam (`Asia/Ho_Chi_Minh`), `chain_id`, liên kết Blockscout và nút sao chép. Trạng thái rỗng, đang tải và lỗi nêu rõ; lỗi có nút thử lại; không hiển thị liên kết nội bộ tới hồ sơ nào.
+
+Trường hiển thị và trả về chỉ gồm bộ bảy trường công khai của `PublicLedgerAnchor` ở [API](04-api.md) mục 3.13b: `network` (luôn `besu`), `block_number`, `tx_hash`, `merkle_root`, `event_count`, `chain_id`, `confirmed_at`. Cấm tuyệt đối trên màn hình và API công khai: `id`, `anchor_group_id`, `anchor_mode`, `anchor_role`, `record_hash`, người thực hiện, target/mã hồ sơ, nội dung hồ sơ, PII.
+
 ### Endpoint màn hình cổng công dân cần nhưng đặc tả chưa có
 
 Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ đường dẫn của đặc tả (218 đường dẫn lúc rà; nay nguồn chuẩn là `../contracts/openapi/` với 212 đường dẫn sau D-08) đã được rà lại trong đợt đó; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng. Task T1.C2 thêm `GET /api/v1/digitization-coverage` (213 đường dẫn), đóng một phần mục 2; phần còn lại của mục 2 giữ trong bảng. Task T1.C6 thêm `GET /api/v1/admin-units` và `GET /api/v1/land-types` (đóng mục 1) cùng lớp `GET /api/v1/tiles/parcels/{z}/{x}/{y}.mvt` (216 đường dẫn); mục 1 giữ trong bảng với ghi chú đã đóng để giữ số thứ tự.
@@ -610,7 +626,7 @@ Lý do chọn nút thay cho "tiếp nhận tự động": artboard `CaseDetail.d
 
 Các bên tham gia và danh sách giấy tờ nằm **trong phản hồi** của `GET /api/v1/admin/cases/{id}`, không có endpoint riêng. Xác nhận đơn vị hành chính cho địa chỉ cũ là thao tác trên thửa đất (`confirm-admin-unit`), không phải trên hồ sơ. Chức năng in hồ sơ chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 3.
 
-**Khối mốc trên sổ cái (`UI-13`) trên màn hình này.** Bản ghi ghi mốc nằm trong phản hồi của `GET /api/v1/admin/cases/{id}`, trường `blockchain_anchor`; không có endpoint riêng cho hồ sơ. Khối hiển thị: mã xác minh (chính là `tx_hash` trên lớp primary), liên kết tra cứu công khai, **tên lớp sổ cái đã ghi mốc** (`local_hash_chain`, `besu` hoặc `ndachain`, hiển thị bằng nhãn tiếng Việt qua bảng ánh xạ chung của `UI-02`), trạng thái đã ghi hay đang chờ, và — vì đây là cổng cán bộ — số khối, số sự kiện trong lô và số validator đã xác nhận, đúng như artboard `CaseDetail.dc.html`. Số khối và số validator chỉ có khi lớp là mạng blockchain; với lớp chuỗi băm nội bộ thì hiển thị dấu gạch. Đối chiếu kỹ thuật sâu hơn (bằng chứng Merkle, đối chiếu hai lớp khi ghi kép) vẫn ở `A-10`. Cổng công dân không bao giờ hiển thị số khối hay số validator.
+**Khối mốc trên sổ cái (`UI-13`) trên màn hình này.** Bản ghi ghi mốc nằm trong phản hồi của `GET /api/v1/admin/cases/{id}`, trường `blockchain_anchor`; không có endpoint riêng cho hồ sơ. Khối hiển thị: mã xác minh (chính là `tx_hash` trên lớp primary), liên kết tra cứu công khai, **tên lớp sổ cái đã ghi mốc** (`local_hash_chain`, `besu` hoặc `ndachain`, hiển thị bằng nhãn tiếng Việt qua bảng ánh xạ chung của `UI-02`), trạng thái đã ghi hay đang chờ, và — vì đây là cổng cán bộ — số khối, số sự kiện trong lô và số validator đã xác nhận, đúng như artboard `CaseDetail.dc.html`. Số khối và số validator chỉ có khi lớp là mạng blockchain; với lớp chuỗi băm nội bộ thì hiển thị dấu gạch. Đối chiếu kỹ thuật sâu hơn (bằng chứng Merkle, đối chiếu hai lớp khi ghi kép) vẫn ở `A-10`. Khối `UI-13` ở cổng công dân không hiển thị số khối hay số validator; số khối của lô Besu đã xác nhận chỉ hiện ở màn `C-23` Sổ cái minh bạch (bộ trường công khai đã lọc), không kèm nội dung hồ sơ/PII/người thực hiện. Số validator không công khai ở cổng công dân.
 
 Khối này **không có thao tác nào**: không có nút ghi mốc lại, không có nút bỏ qua, không có công tắc. Ghi mốc là tác vụ bất đồng bộ của hệ thống, không phải một hành động của cán bộ xử lý hồ sơ.
 
@@ -1119,7 +1135,7 @@ Năm thẻ ở thanh dưới: Trang chủ, Tra cứu, Thửa đất, Hồ sơ, T
 | M-14 | `M-Account.dc.html` | C-15 Tài khoản | `/tai-khoan` | Có |
 | M-15 | `M-Legal.dc.html` | C-16 Điều khoản và chính sách | `/dieu-khoan` | Có |
 
-Mười lăm bản điện thoại trên phủ 15 trong 22 màn hình cổng công dân. Bảy màn hình còn lại — `C-06` và sáu màn hình mới `C-17` đến `C-22` — **chưa có bản thiết kế điện thoại riêng**. Chúng dùng cùng route và phải tự thích ứng theo ràng buộc ở mục 6.2; đây không phải màn hình thiếu tệp thiết kế mà là màn hình chưa có bản thu gọn riêng. Hai màn hình nộp theo hình thức có bảng nhiều dòng (`C-19` danh sách người nhận thừa kế, `C-20` phần đất cho thuê) là hai chỗ cần kiểm kỹ nhất trên khung 390px.
+Mười lăm bản điện thoại trên phủ 15 trong 23 màn hình cổng công dân. Tám màn hình còn lại — `C-06`, sáu màn hình mới `C-17` đến `C-22` và `C-23` — **chưa có bản thiết kế điện thoại riêng**. Chúng dùng cùng route và phải tự thích ứng theo ràng buộc ở mục 6.2; đây không phải màn hình thiếu tệp thiết kế mà là màn hình chưa có bản thu gọn riêng. Hai màn hình nộp theo hình thức có bảng nhiều dòng (`C-19` danh sách người nhận thừa kế, `C-20` phần đất cho thuê) là hai chỗ cần kiểm kỹ nhất trên khung 390px.
 
 Bản điện thoại gọi cùng tập API với màn hình máy tính tương ứng. Khác biệt duy nhất được phép là số bản ghi mỗi trang và mức độ chi tiết của bảng; không có endpoint riêng cho điện thoại.
 
@@ -1141,6 +1157,7 @@ flowchart TD
     GUIDE["/huong-dan Hướng dẫn và thủ tục"]
     NEWS["/tin-tuc Tin tức và thông báo"]
     VERIFY["/tra-cuu-ma-xac-minh Tra cứu mã xác minh"]
+    SOCAI["/so-cai Sổ cái minh bạch"]
     LEGAL["/dieu-khoan Điều khoản và chính sách"]
     LOGIN["/dang-nhap Đăng nhập VNeID"]
     ONBOARD["/hoan-thien-ho-so Hoàn thiện hồ sơ"]
@@ -1163,6 +1180,7 @@ flowchart TD
     HOME --> GUIDE
     HOME --> NEWS
     HOME --> VERIFY
+    HOME --> SOCAI
     HOME --> LOGIN
     HOME --> LEGAL
     SEARCH --> DETAIL
@@ -1172,6 +1190,7 @@ flowchart TD
     DETAIL --> VERIFY
     NEWS --> GUIDE
     GUIDE --> TYPESEL
+    VERIFY --> SOCAI
     LOGIN --> ONBOARD
     ONBOARD --> DASH
     LOGIN --> DASH
@@ -1200,7 +1219,7 @@ flowchart TD
 
 Luồng nộp hồ sơ: không vào trực tiếp màn hình khai hồ sơ. Công dân luôn qua `/ho-so/chon-hinh-thuc` trước, rồi rẽ sang một trong năm hình thức giao dịch trên bốn màn hình nộp — chuyển nhượng và tặng cho dùng chung `/ho-so/tao`, ba hình thức còn lại có màn hình riêng. Lý do đặt bước 0: năm hình thức khác nhau về số bước, danh mục giấy tờ và cơ quan giải quyết, nên chọn sai hình thức là khai lại từ đầu.
 
-Quy tắc chặn: các route `/tong-quan`, `/thua-dat-cua-toi`, `/ho-so` và `/ho-so/*` (kể cả `/ho-so/chon-hinh-thuc` và ba route nộp theo hình thức), `/phan-anh`, `/tai-khoan` yêu cầu phiên đăng nhập. Chưa đăng nhập thì chuyển sang `/dang-nhap` kèm tham số quay lại. Đã đăng nhập nhưng chưa hoàn thiện hồ sơ thì chuyển sang `/hoan-thien-ho-so`, trừ route `/tai-khoan` và `/dieu-khoan`. Hai route `/tin-tuc` và `/tra-cuu-ma-xac-minh` là route công khai, không bao giờ chuyển sang `/dang-nhap`.
+Quy tắc chặn: các route `/tong-quan`, `/thua-dat-cua-toi`, `/ho-so` và `/ho-so/*` (kể cả `/ho-so/chon-hinh-thuc` và ba route nộp theo hình thức), `/phan-anh`, `/tai-khoan` yêu cầu phiên đăng nhập. Chưa đăng nhập thì chuyển sang `/dang-nhap` kèm tham số quay lại. Đã đăng nhập nhưng chưa hoàn thiện hồ sơ thì chuyển sang `/hoan-thien-ho-so`, trừ route `/tai-khoan` và `/dieu-khoan`. Ba route `/tin-tuc`, `/tra-cuu-ma-xac-minh` và `/so-cai` là route công khai, không bao giờ chuyển sang `/dang-nhap`.
 
 ### 5.2 Cổng quản trị
 
@@ -1286,12 +1305,12 @@ Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xá
 | Không lộ khoá tăng dần | Mã hồ sơ và mã tin không được là số tăng dần đoán được |
 | Phiên bản API | Đặt trong đường dẫn: `/api/v1`. Thay đổi phá vỡ tương thích thì lên `v2`, không sửa `v1` |
 | Danh sách và chi tiết | `GET /api/v1/<tài nguyên>` cho danh sách, `GET /api/v1/<tài nguyên>/:id` cho chi tiết, `POST /api/v1/<tài nguyên>/:id/<hành động>` cho hành động nghiệp vụ không phải CRUD |
-| Tách rõ ba vùng API | Vùng công khai không cần đăng nhập đặt thẳng ở gốc `/api/v1`, ví dụ `/api/v1/listings`, `/api/v1/news`, `/api/v1/verification-codes/{verification_code}`. **Không có** vùng đường dẫn mang tiền tố `public` trong đặc tả. `/api/v1/me/*` là dữ liệu của chính người đăng nhập; `/api/v1/admin/*` dành cho cán bộ. Vùng công khai nhận biết bằng danh sách endpoint ở `../specs/openapi.yaml`, không bằng tiền tố đường dẫn, nên cổng API phải cấu hình theo danh sách đó |
+| Tách rõ ba vùng API | Vùng công khai không cần đăng nhập đặt thẳng ở gốc `/api/v1`, ví dụ `/api/v1/listings`, `/api/v1/news`, `/api/v1/verification-codes/{verification_code}`, `/api/v1/ledger/anchors`. **Không có** vùng đường dẫn mang tiền tố `public` trong đặc tả. `/api/v1/me/*` là dữ liệu của chính người đăng nhập; `/api/v1/admin/*` dành cho cán bộ. Vùng công khai nhận biết bằng danh sách endpoint ở `../specs/openapi.yaml`, không bằng tiền tố đường dẫn, nên cổng API phải cấu hình theo danh sách đó |
 | Trang lỗi | `/404`, `/500`, `/bao-tri` dùng chung cho cả hai cổng, giữ nhận diện của sàn |
 
 ### 6.2 Khuyến nghị: một ứng dụng web tự thích ứng, không làm ứng dụng di động riêng
 
-**Hiện trạng (ghi ở task T4.C2).** Kiến trúc theo bản chốt của chủ đầu tư có ứng dụng di động ([kiến trúc](02-kien-truc.md) mục 3.4: "Có cả ba trong bản chốt", gồm ứng dụng di động), và bản Technical Design chọn React Native ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) bảng 13.3). Khi khuyến nghị dưới đây khác bản chốt thì bản chốt thắng, nên ứng dụng React Native **đã được dựng** ở task T4.6 (`mobile/`, 15 màn `M-*`). Khuyến nghị dưới đây giữ lại làm lập luận của tài liệu, không phải quyết định; cổng web vẫn tự thích ứng theo các ràng buộc dưới vì bảy màn hình chưa có bản điện thoại (mục 4) và các bước ký số, nộp hồ sơ ứng dụng đang chuyển sang cổng web (mã `MOB-02`). Câu hỏi còn mở cho chủ đầu tư: `CC-231` ở [việc cần chốt](12-viec-can-chot.md).
+**Hiện trạng (ghi ở task T4.C2).** Kiến trúc theo bản chốt của chủ đầu tư có ứng dụng di động ([kiến trúc](02-kien-truc.md) mục 3.4: "Có cả ba trong bản chốt", gồm ứng dụng di động), và bản Technical Design chọn React Native ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) bảng 13.3). Khi khuyến nghị dưới đây khác bản chốt thì bản chốt thắng, nên ứng dụng React Native **đã được dựng** ở task T4.6 (`mobile/`, 15 màn `M-*`). Khuyến nghị dưới đây giữ lại làm lập luận của tài liệu, không phải quyết định; cổng web vẫn tự thích ứng theo các ràng buộc dưới vì tám màn hình chưa có bản điện thoại (mục 4) và các bước ký số, nộp hồ sơ ứng dụng đang chuyển sang cổng web (mã `MOB-02`). Câu hỏi còn mở cho chủ đầu tư: `CC-231` ở [việc cần chốt](12-viec-can-chot.md).
 
 Khuyến nghị của tài liệu này: hiện thực cổng công dân là một ứng dụng web Next.js tự thích ứng, dùng cùng route cho máy tính và điện thoại. Không làm ứng dụng di động riêng cho giai đoạn thí điểm.
 
@@ -1347,7 +1366,7 @@ Suy ra từ 43 bản thiết kế màn hình máy tính. Mỗi thành phần dù
 | `UI-10` | Bộ lọc địa bàn | Chọn phường và xã trong 103 đơn vị, nhóm theo địa bàn trước sáp nhập để tra theo địa danh quen; chỉ hai cấp, không có cấp trung gian | C-02, C-03, C-12, A-02, A-06, A-09 |
 | `UI-11` | Hộp thoại hành động cần ký số | Tóm tắt việc sắp làm, trường lý do bắt buộc khi nghiệp vụ yêu cầu, chọn mã lý do từ danh mục mẫu chuẩn, bước ký số, và kết quả. Không đóng hộp thoại khi ký số thất bại | A-03, A-04, A-05, A-06, A-07 |
 | `UI-12` | Khối kết xuất dữ liệu | Chọn phạm vi và định dạng, đếm trước số bản ghi, chuyển sang luồng chờ phê duyệt khi vượt 500, theo dõi trạng thái tệp | A-02, A-07, A-09, A-10 |
-| `UI-13` | Khối mốc trên sổ cái | Mã xác minh, liên kết tra cứu, **nhãn lớp sổ cái đã ghi mốc** (chuỗi băm nội bộ, mạng Besu riêng, hoặc NDAChain — qua bảng ánh xạ nhãn chung của `UI-02`), và trạng thái đã ghi mốc hoặc đang chờ ghi mốc. Ghi mốc trên hai lớp cùng lúc thì hiện cả hai nhãn, không nhân đôi khối. Không bao giờ hiển thị đã ghi khi hàng đợi còn bản ghi chờ. **Không có thao tác nào**: không nút ghi lại, không nút bỏ qua, không công tắc. Không hiển thị mã băm, `tx_hash` hay số khối ở cổng công dân | C-04, C-10, A-03, A-10 |
+| `UI-13` | Khối mốc trên sổ cái | Mã xác minh, liên kết tra cứu, **nhãn lớp sổ cái đã ghi mốc** (chuỗi băm nội bộ, mạng Besu riêng, hoặc NDAChain — qua bảng ánh xạ nhãn chung của `UI-02`), và trạng thái đã ghi mốc hoặc đang chờ ghi mốc. Ghi mốc trên hai lớp cùng lúc thì hiện cả hai nhãn, không nhân đôi khối. Không bao giờ hiển thị đã ghi khi hàng đợi còn bản ghi chờ. **Không có thao tác nào**: không nút ghi lại, không nút bỏ qua, không công tắc. Cổng công dân chỉ xem số khối, `tx_hash` và `merkle_root` của lô Besu đã xác nhận ở màn `C-23` Sổ cái minh bạch (bộ trường công khai đã lọc, [API](04-api.md) mục 3.13b); khối `UI-13` không hiển thị mã băm, `tx_hash` hay số khối; vẫn cấm nội dung hồ sơ/PII/người thực hiện | C-04, C-10, A-03, A-10 |
 | `UI-28` | Bảng trạng thái ba lớp sổ cái | Ba dòng, luôn đủ ba dòng kể cả lớp chưa kết nối: lớp, vai trò (`primary` nổi bật nhất), trạng thái, **cơ chế đồng thuận — thuộc lớp Besu, hiển thị `IBFT 2.0` kèm số validator là 4; hai lớp còn lại hiển thị dấu gạch**, ghi mốc gần nhất, số bản ghi chờ kèm thời điểm cũ nhất. Chỉ đọc ở `A-10`; ở `A-12` kèm ô chọn lớp primary nhưng **không có công tắc tắt**. Hai lớp cùng `primary` là lỗi dữ liệu, hiển thị trạng thái lỗi của khối chứ không tự chọn một lớp | A-10, A-12 |
 | `UI-14` | Khối so sánh giá với bảng giá | Giá khai, giá bảng nhân hệ số K, tỷ lệ chênh lệch, và nhận định ngắn về tỷ lệ đó theo ngưỡng `BR-061` | C-09, C-10, C-12, A-03 |
 | `UI-15` | Khối trạng thái đầu nối | Tên hệ thống, trạng thái, độ trễ, thời điểm đồng bộ cuối, số lỗi chờ. Đầu nối chưa kết nối hiển thị dấu gạch ở độ trễ | A-01, A-06, A-11 |

@@ -276,7 +276,8 @@ Giới hạn tần suất **do API Gateway thực thi**, không do service; xem 
 | Đăng nhập cán bộ (trang của realm cán bộ trên Keycloak) | Cấu hình chống dò của Keycloak, không phải giới hạn của API sàn | Theo D-08 sàn không nhận mật khẩu cán bộ. Ngưỡng 5 lần sai liên tiếp (`AC-035`, tính cả yếu tố thứ hai) đặt ở realm cán bộ; gateway cụm quản trị giới hạn thêm theo IP (đề xuất, đoạn "Đếm lượt đăng nhập cán bộ" dưới bảng). |
 | Yêu cầu ký từ xa (`POST /signing-requests`, `POST /admin/signing-requests`) | 10 yêu cầu mỗi phút cho mỗi người ký (đề xuất, task T2.C11; khoá đếm theo `T2.1-RL-KEY`) | Mỗi lần tạo là một lời mời ký đẩy xuống thiết bị người ký và một lượt gọi nhà cung cấp. |
 | Thăm dò yêu cầu ký (`GET /signing-requests/{id}`, `GET /admin/signing-requests/{id}`) | 60 yêu cầu mỗi phút cho mỗi người ký (đề xuất, task T2.C11) | Client thăm dò theo `poll_after_seconds` (đề xuất 2 giây) tới khi có trạng thái cuối. |
-| Tra cứu mã xác minh công khai (`GET /verification-codes/{code}`) | 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi IP | Endpoint công khai duy nhất chạm tới dữ liệu nhật ký. Chống dò quét: xem mục 3.16. |
+| Tra cứu mã xác minh công khai (`GET /verification-codes/{code}`) | 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi IP | Endpoint công khai duy nhất đọc dữ liệu nhật ký; API sổ cái công khai chỉ đọc `blockchain_anchor` đã lọc (mục 3.13b). Chống dò quét: xem mục 3.16. |
+| Sổ cái công khai (`GET /ledger/anchors`, `GET /ledger/anchors/{tx_hash}`) | 120 yêu cầu mỗi phút cho mỗi IP | Tra cứu công khai của màn C-23; chỉ đọc lô Besu đã xác nhận với bộ trường công khai đã lọc (mục 3.13b). |
 | Tải tệp (`POST /cases/{id}/documents`) | 30 yêu cầu mỗi giờ cho mỗi công dân | |
 | Kết xuất (`POST /admin/exports`) | 10 yêu cầu mỗi giờ cho mỗi cán bộ | |
 | Mặc định cho mọi đường dẫn đã đăng nhập | 300 yêu cầu mỗi phút | |
@@ -368,6 +369,7 @@ Hai quy tắc đi kèm bảng trên:
 | `/tiles/price-zones/**` | `pricing-service` | Đề xuất, sửa ở T0.7: lớp vùng giá đọc `land_price_zone` của `pricing-service`; trước đây gộp trong `/tiles/**` của `land-parcel-service` |
 | `/verification-codes/{code}`, `/admin/anchors` | `blockchain-service` | Bảng trước T0.7 |
 | `/admin/ledger/**` | `blockchain-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung) |
+| `/ledger/**` | `blockchain-service` | Đề xuất của tài liệu (thiết kế Sổ cái minh bạch, 2026-12-18, sau khi chủ dự án đồng ý mở lại giới hạn công khai `tx_hash`/số khối): API công khai sổ cái đã lọc cho màn `C-23` (mục 3.13b); chỉ GET, đọc `blockchain_anchor` với `network = 'besu'` và `status = 'confirmed'`, chỉ trả bộ trường công khai |
 | `/admin/audit-logs/**` | `blockchain-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi dưới bảng) |
 | `/admin/templates/**`, `/admin/news/**`, `/news/**` | `notification-service` | Bảng trước T0.7. Bỏ mẫu `notifications` (không có đường dẫn). Từ task T4.C1 (đề xuất của tài liệu, `CC-152` còn mở) `/admin/templates/**` chỉ phục vụ **mẫu thông báo**; biểu mẫu hành chính ở `/admin/document-templates/**` (dòng `document-service`) |
 | `/notifications/**`, `/admin/notifications/**` | `notification-service` | Đề xuất của tài liệu, thêm ở task T2.C2 (từ báo cáo T2.4): thông báo trong ứng dụng của chính người đăng nhập (mục 3.19a); `notification-service` sở hữu bảng `notification` |
@@ -2454,6 +2456,33 @@ Hệ quả bắt buộc với đặc tả API:
 
 `[CẦN CHỐT]` Bốn cơ quan vận hành validator theo bộ máy hành chính hiện tại (sau sắp xếp từ 01/7/2025). Số validator là 4 và đồng thuận là IBFT 2.0 đã chốt, nhưng danh sách cơ quan trong tài liệu kiến trúc gốc viết theo tên trước sắp xếp. Ai trả lời: UBND thành phố Cần Thơ, trên cơ sở đề nghị của Sở Nông nghiệp và Môi trường. Trường `validator_count` trả 4 theo cấu hình đã chốt; danh sách cơ quan **không** nằm trong phản hồi API nào.
 
+### 3.13b Sổ cái minh bạch — vùng công khai
+
+**Đề xuất của tài liệu** (thiết kế Sổ cái minh bạch, 2026-12-18; chủ dự án đã đồng ý mở lại giới hạn cấm công khai `tx_hash` và số khối ở cổng công dân). Hai đường dẫn công khai dưới đây phục vụ màn [C-23](07-man-hinh.md) và chỉ trả bằng chứng kỹ thuật đã lọc của các lô **đã xác nhận trên mạng Besu**; không cần đăng nhập, không có mã quyền, chỉ GET.
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/ledger/anchors` | guest | Danh sách lô đã xác nhận trên sổ cái Besu, mới nhất trước theo `block_number` giảm dần rồi `confirmed_at` giảm dần. Tham số: `page` (mặc định 1), `page_size` (1 đến 50, mặc định 20), `block_number` (số nguyên ≥ 0, lọc chính xác, tuỳ chọn), `tx_hash` (`^0x[0-9a-fA-F]{64}$`, lọc chính xác, tuỳ chọn). Trả `data` là mảng `PublicLedgerAnchor` và `meta` là `PublicLedgerPageMeta`. Tham số lạ hay không hợp lệ trả `400 VALIDATION_FAILED`. |
+| GET | `/api/v1/ledger/anchors/{tx_hash}` | guest | Một lô đã xác nhận trên Besu theo `tx_hash`; trả `{"data": PublicLedgerAnchor}`. `tx_hash` sai định dạng trả `400 VALIDATION_FAILED`; đúng định dạng mà không có lô Besu đã xác nhận tương ứng trả `404 NOT_FOUND`. |
+
+Nguồn dữ liệu là bảng `blockchain_anchor`, chỉ đọc và chỉ lấy dòng `network = 'besu' AND status = 'confirmed'`; không gọi Besu đồng bộ trên mỗi yêu cầu công khai. Không bao giờ trả lô `pending`, `submitted` hay `failed`.
+
+Lược đồ đóng `PublicLedgerAnchor` gồm đúng bảy trường, tất cả bắt buộc (`additionalProperties: false`):
+
+| Trường | Kiểu | Nội dung công khai |
+|---|---|---|
+| `network` | string, hằng `besu` | Luôn là `besu`: API chỉ công bố lớp sổ cái Besu. |
+| `block_number` | integer | Số khối Besu chứa giao dịch ghi mốc. |
+| `tx_hash` | string | Mã giao dịch trên mạng Besu, hex có tiền tố `0x`. |
+| `merkle_root` | string | Gốc Merkle của lô, `^0x[0-9a-f]{64}$` (chữ thường, 64 chữ số hex). |
+| `event_count` | integer | Số bản ghi trong lô. |
+| `chain_id` | string | Chain ID của mạng Besu, dạng chuỗi. |
+| `confirmed_at` | string, date-time | Thời điểm lô được xác nhận, ISO 8601 kèm múi giờ. |
+
+**Cấm tuyệt đối** trong phản hồi của cả hai đường dẫn, dưới mọi tên và mọi mức lồng: `id`, `anchor_group_id`, `anchor_mode`, `anchor_role`, `record_hash`, người thực hiện, target hay mã hồ sơ, nội dung hồ sơ, PII. Cổng công dân được xem sổ cái công khai đã lọc (C-23) với bộ trường ở trên; vẫn cấm nội dung hồ sơ/PII/người thực hiện. Không có trường `merkle_proof`, `cross_check_*`, `last_error` hay thông tin nội bộ nào khác.
+
+Quy tắc lỗi: `400 VALIDATION_FAILED` cho tham số lạ, `page` hay `page_size` ngoài giới hạn, `block_number` âm, `tx_hash` sai định dạng; `404 NOT_FOUND` cho `tx_hash` đúng định dạng nhưng không có lô Besu đã xác nhận; `429 RATE_LIMITED` theo nhóm tra cứu công khai (mục 1.7). Hai đường dẫn nằm trên cụm gateway công khai, điều tuyến `/api/v1/ledger/*` tới `blockchain-service`, chỉ cho GET (mục 1.9).
+
 ### 3.14 Tích hợp
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
@@ -2579,7 +2608,7 @@ Bản đồ chuyển đổi địa chỉ (`/api/v1/admin/admin-units/mappings**`
 
 ### 3.16 Tra cứu mã xác minh — vùng công khai
 
-Trang tra cứu mã xác minh cho công dân là **endpoint công khai duy nhất chạm tới dữ liệu nhật ký**, nên là endpoint chặt nhất ở vùng công khai. Không có mã quyền vì không cần đăng nhập; yêu cầu bảo mật riêng xem [bảo mật](09-bao-mat.md).
+Trang tra cứu mã xác minh cho công dân là **endpoint công khai duy nhất đọc dữ liệu nhật ký** (API sổ cái công khai ở mục 3.13b chỉ đọc `blockchain_anchor` đã lọc, không đọc `audit_log`), nên là endpoint chặt nhất ở vùng công khai. Không có mã quyền vì không cần đăng nhập; yêu cầu bảo mật riêng xem [bảo mật](09-bao-mat.md).
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
@@ -2635,6 +2664,8 @@ Bốn trường, và chỉ bốn trường:
 | Số tiền và diện tích | `declared_price_vnd`, `amount_vnd`, `fee_*`, `area_m2` |
 | Dấu vết kỹ thuật | `record_hash`, `merkle_root`, `merkle_proof`, `tx_hash`, `block_number`, `client_ip`, `session_id`, `anchors`, `validator_count`, `consensus` |
 
+Cấm này áp cho phản hồi bốn trường của `GET /verification-codes/{verification_code}`. Cổng công dân được xem sổ cái công khai đã lọc (C-23, mục 3.13b) với bộ bảy trường `network`, `block_number`, `tx_hash`, `merkle_root`, `event_count`, `chain_id`, `confirmed_at`; vẫn cấm nội dung hồ sơ/PII/người thực hiện.
+
 `event_category` dừng ở mức danh mục chính vì lý do này: giá trị `case_decision` cho biết **có một quyết định về hồ sơ đã được ghi mốc**, nhưng không cho biết hồ sơ nào, của ai, và quyết định là duyệt hay từ chối. Nếu trả thêm một mức chi tiết (ví dụ `case.approve` so với `case.reject`) thì người giữ mã xác minh trên một văn bản sẽ đọc được kết quả duyệt của hồ sơ đó, và mã xác minh biến thành một đường tra cứu kết quả hồ sơ không cần đăng nhập.
 
 | Quy tắc | Nội dung |
@@ -2647,7 +2678,7 @@ Bốn trường, và chỉ bốn trường:
 | QT-VC6 | Mỗi lần tra ghi một bản ghi nhật ký kỹ thuật (thời điểm, băm của địa chỉ IP, kết quả hợp lệ hay không). **Không** ghi địa chỉ IP dạng rõ và **không** ghi vào `audit_log`: tra cứu không phải quyết định hành chính, và `audit_log` là bảng chứa dữ liệu nghiệp vụ. |
 | QT-VC7 | Endpoint phục vụ từ `public-api`, chỉ đọc, đọc trên read replica. Không bao giờ được route từ `admin-api`. Cache CDN **tắt** cho endpoint này, vì bật cache là cách để đếm được mã nào có thật qua thời gian phản hồi. |
 | QT-VC9 | **Khi nào có mã** (đề xuất mặc định, task T2.C10, `CC-103` còn mở). Mỗi bản ghi được ghi mốc (`record_type`, `record_id`) có **nhiều nhất một** mã, lưu ở `blockchain.verification_code` ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2c). `blockchain-service` sinh và gán mã **sau khi** lô chứa bản ghi được lớp primary xác nhận (`blockchain_anchor.status = confirmed`, `anchor_role = primary`), trong cùng giao dịch cập nhật trạng thái lô hoặc bằng tác vụ bù chạy lại được. Chưa xác nhận thì **không có mã nào**, kể cả mã tạm (CLAUDE.md ràng buộc 6); trigger `trg_vc_guard` chặn ở CSDL. Mã đã gán **không đổi** và không xoá (bảng bất biến), kể cả khi đổi pha sổ cái. Trùng mã (`uq_vc_code`) thì sinh lại, không dùng mã khác dạng. |
-| QT-VC10 | **Mã xác minh khác mã giao dịch** (đề xuất mặc định, task T2.C10). Mã xác minh là **khoá tra cứu cho công dân**; `tx_hash`, `merkle_root`, mắt chuỗi băm là **bằng chứng kỹ thuật**, chỉ cán bộ xem (mục 3.13). Tra cứu: tìm mã trong `verification_code` (khớp đúng toàn bộ) → bản ghi (`record_type`, `record_id`) → lô primary hiện tại của bản ghi theo truy vấn mục 10.2a của [mô hình dữ liệu](03-mo-hinh-du-lieu.md) → tính `integrity_status` trên lớp đó qua Adapter. Vì vậy mã giữ nguyên qua các pha còn nguồn đối chiếu đổi theo `ledger_primary_network`, đúng yêu cầu của [bảo mật](09-bao-mat.md) mục 9.6. `anchored_at` là `confirmed_at` của lô primary hiện tại. |
+| QT-VC10 | **Mã xác minh khác mã giao dịch** (đề xuất mặc định, task T2.C10). Mã xác minh là **khoá tra cứu cho công dân**; `tx_hash`, `merkle_root`, mắt chuỗi băm là **bằng chứng kỹ thuật**; API công khai chỉ trả lô `besu` đã `confirmed` theo bộ trường đã lọc ở mục 3.13b (C-23), còn bản ghi đầy đủ vẫn chỉ cán bộ xem (mục 3.13); vẫn cấm công khai nội dung hồ sơ/PII/người thực hiện. Tra cứu: tìm mã trong `verification_code` (khớp đúng toàn bộ) → bản ghi (`record_type`, `record_id`) → lô primary hiện tại của bản ghi theo truy vấn mục 10.2a của [mô hình dữ liệu](03-mo-hinh-du-lieu.md) → tính `integrity_status` trên lớp đó qua Adapter. Vì vậy mã giữ nguyên qua các pha còn nguồn đối chiếu đổi theo `ledger_primary_network`, đúng yêu cầu của [bảo mật](09-bao-mat.md) mục 9.6. `anchored_at` là `confirmed_at` của lô primary hiện tại. |
 | QT-VC8 | Lược đồ phản hồi là **danh sách đóng**: thêm trường vào đây phải qua rà soát của bộ phận an toàn thông tin, không coi là "thêm trường không phá vỡ tương thích" theo mục 1.1. Có một bài kiểm thử cố định so khớp tập khoá của phản hồi với đúng bốn tên trường trên và thất bại khi có khoá thứ năm. |
 
 ---

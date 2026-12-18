@@ -534,7 +534,7 @@ Câu đầu của mục trên ("mã hiển thị cho công dân là mã giao d�
 | | Mã xác minh | Mã giao dịch, mắt chuỗi băm |
 |---|---|---|
 | Là gì | **Khoá tra cứu** cho công dân: 16 byte ngẫu nhiên, base64url 22 ký tự (`QT-VC3`) | **Bằng chứng kỹ thuật**: `blockchain_anchor.tx_hash`, `merkle_root`, `transaction_hash_chain.chain_hash` |
-| Ai thấy | Công dân, in trên biên nhận, nhập ở trang tra cứu công khai | Cán bộ, ở màn hình hồ sơ và nhật ký (mục "Kiểm tra lại tính toàn vẹn về sau") |
+| Ai thấy | Công dân: mã xác minh in trên biên nhận, nhập ở trang tra cứu công khai. Công dân cũng xem được bằng chứng công khai của lô Besu đã xác nhận (mã giao dịch, số khối, gốc Merkle, số bản ghi, chain ID, thời điểm xác nhận) qua màn C-23 `/so-cai` và API `/api/v1/ledger/anchors` (mục "Dữ liệu sổ cái được công khai" dưới đây); vẫn cấm nội dung hồ sơ/PII/người thực hiện | Cán bộ, ở màn hình hồ sơ và nhật ký (mục "Kiểm tra lại tính toàn vẹn về sau") cho bản ghi đầy đủ |
 | Lưu ở | `blockchain.verification_code` ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2c) | `blockchain_anchor`, `anchor_record_link`, `transaction_hash_chain` |
 | Có khi nào | Chỉ sau khi bản ghi đã thuộc lô primary `confirmed`; gán một lần (`QT-VC9`) | Khi lớp đó ghi xong |
 | Khi đổi pha | **Không đổi** | Lớp mới có mã giao dịch mới |
@@ -546,6 +546,24 @@ Yêu cầu cốt lõi của mục trên giữ nguyên: **trang tra cứu đối 
 `[CẦN CHỐT]` (`CC-101`) Xác nhận bốn cơ quan vận hành validator theo bộ máy sau sắp xếp. Bảng topology ở trên đã đổi tên theo bộ máy hiện tại (Sở Nông nghiệp và Môi trường, UBND thành phố Cần Thơ, Chi cục Thuế), vì bản chốt viết tên theo bộ máy trước sắp xếp; cần chủ đầu tư xác nhận đúng bốn cơ quan này hay thay cơ quan khác, và chốt luôn mỗi cơ quan tự vận hành node hay thuê ngoài, ai giữ khoá validator. Ai trả lời: Sở Nông nghiệp và Môi trường, trình UBND thành phố Cần Thơ. Chưa có câu trả lời thì không chốt được cấu hình genesis và danh sách validator.
 
 `[CẦN CHỐT]` (`CC-102`) Văn bản chỉ đạo của UBND thành phố Cần Thơ để các cơ quan tham gia vận hành node, cùng quy chế vận hành chung của mạng Besu cấp thành phố: ai trình, trình khi nào, nội dung gồm những gì. Bản chốt nêu đây là **điều kiện hành chính bắt buộc**, không phải việc kỹ thuật: không có văn bản chỉ đạo thì không có cơ sở để một cơ quan khác bỏ người và hạ tầng ra vận hành một node; không có quy chế vận hành chung thì không có quy tắc cho nâng cấp phiên bản, xử lý sự cố, thay khoá validator, thêm hoặc bớt node, và không phân định được trách nhiệm khi một node ngừng hoạt động làm mạng mất đồng thuận. Ai trả lời: UBND thành phố Cần Thơ, theo đề nghị của Sở Nông nghiệp và Môi trường.
+
+### Dữ liệu sổ cái được công khai
+
+**Đề xuất của tài liệu** (thiết kế Sổ cái minh bạch, 2026-12-18; chủ dự án đã đồng ý mở lại giới hạn cấm công khai `tx_hash` và số khối). Màn C-23 Sổ cái minh bạch (`/so-cai`) đọc API công khai `GET /api/v1/ledger/anchors` và `GET /api/v1/ledger/anchors/{tx_hash}`. Chỉ công bố lô đã xác nhận trên mạng Besu (`network = 'besu'` và `status = 'confirmed'`), đọc từ bảng `blockchain_anchor`, không gọi Besu đồng bộ trên mỗi yêu cầu.
+
+Bộ trường công khai là danh sách đóng đúng bảy trường (khớp lược đồ `PublicLedgerAnchor`):
+
+| Trường | Nội dung công khai |
+|---|---|
+| `network` | Luôn là `besu`. |
+| `block_number` | Số khối Besu chứa giao dịch ghi mốc. |
+| `tx_hash` | Mã giao dịch trên mạng Besu, hex có tiền tố `0x`. |
+| `merkle_root` | Gốc Merkle của lô, hex chữ thường `0x` và 64 chữ số hex. |
+| `event_count` | Số bản ghi trong lô. |
+| `chain_id` | Chain ID của mạng Besu, dạng chuỗi. |
+| `confirmed_at` | Thời điểm lô được xác nhận, ISO 8601 kèm múi giờ. |
+
+**Vẫn cấm tuyệt đối** trên API và giao diện công khai, dưới mọi tên và mọi mức lồng: `id`, `anchor_group_id`, `anchor_mode`, `anchor_role`, `record_hash`, người thực hiện, target/mã hồ sơ, nội dung hồ sơ, PII; không trả lô `pending`, `submitted` hay `failed`. Không có liên kết nội bộ tới hồ sơ từ màn C-23. Giới hạn tần suất theo nhóm tra cứu công khai (docs/04 mục 1.7); chỉ GET và chỉ trên cụm gateway công khai.
 
 ### Ghi mốc cái gì
 
@@ -832,6 +850,8 @@ Trang này là **trang công khai, không cần đăng nhập**, cho phép nhậ
 - **Tuyệt đối không trả nội dung hồ sơ.** Kết quả chỉ gồm: mã ghi mốc có hợp lệ hay không, thời điểm ghi mốc, loại sự kiện ở mức danh mục chung, và trạng thái toàn vẹn. **Không** trả mã hồ sơ, không trả số thửa, không trả tên người, không trả số định danh, không trả kết quả duyệt hay từ chối, không trả số tiền. Nếu kết quả tra cứu cho biết được điều gì về một hồ sơ cụ thể thì thiết kế sai.
 - Mã ghi mốc phải đủ dài và không đoán được theo quy luật (không phải số tăng dần), nếu không thì giới hạn tần suất cũng không đủ.
 - Không phân biệt "mã không tồn tại" với "mã tồn tại nhưng không được tra cứu": cùng một câu trả lời, cùng một thời gian phản hồi.
+
+**Màn C-23 Sổ cái minh bạch (`/so-cai`)** là trang công khai riêng, chỉ đọc các lô Besu đã xác nhận và chỉ trả bảy trường công khai ở mục 9.6 (bộ trường đã lọc); vẫn cấm nội dung hồ sơ, PII và người thực hiện. Trang không liệt kê liên kết tới hồ sơ nào.
 
 ### Quản lý bản đồ chuyển đổi địa chỉ
 
