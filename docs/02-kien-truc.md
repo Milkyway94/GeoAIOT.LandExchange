@@ -150,7 +150,7 @@ Bốn chức năng mà bản chốt giao cho tầng API Gateway — xác thực,
 | Hai ingress, hai đơn vị web | `api-gateway-public` là ingress của `citizen-web`; `api-gateway-internal` là ingress của `admin-web` (hai đơn vị triển khai ở mục 7). Trình duyệt chỉ thấy origin của gateway; container web không mở cổng ra máy chủ. Trang công dân, `/api/v1` và `/realms/citizens` cùng một origin; trang quản trị `/admin`, `/api/v1/admin` và `/realms/officers` cùng một origin. |
 | Chia đường dẫn | Tiền tố `/api`, `/realms`, `/resources` thuộc gateway (API của sàn và trang của Keycloak); mọi đường dẫn còn lại (`/`, trang, `/_next/*`, route xử lý của web như `/dang-nhap/phien`) tới web qua một tuyến bắt rộng nhất, ưu tiên thấp nhất. Đường dẫn dưới ba tiền tố trên không khớp tuyến nào thì 404 vỏ lỗi JSON do gateway sinh, không rơi xuống web. |
 | Cổng quản trị không có mặt trên ingress công khai | Ingress công khai loại thêm tiền tố `/admin`: `/admin/**` trả 404 do gateway sinh, không tới `citizen-web` (mục 7, "cổng quản trị không được có mặt trên ingress công khai"). Giới hạn dải IP của cụm quản trị áp cả cho tuyến web quản trị. |
-| `X-Forwarded-Host`, `X-Forwarded-Proto` | Gateway là proxy đầu tiên do sàn kiểm soát nên **ghi đè** hai header này (không chuyển tiếp giá trị client gửi) và bỏ `Forwarded` của client. Với tuyến web: `X-Forwarded-Host` là `Host` nguyên dạng `host:port` trình duyệt đã gọi, `X-Forwarded-Proto` là lược đồ của kết nối tới gateway. Web dựng origin công khai từ hai header này rồi tới `Host` (`web/src/lib/publicOrigin.ts`) để dựng chuyển hướng, kiểm cùng nguồn (chống CSRF ở route đăng nhập) và đặt cờ `Secure` của cookie. Môi trường có TLS kết thúc trước gateway (cân bằng tải) thì thành phần đó phải ghi đè hai header theo cùng quy tắc và gateway chỉ tin giá trị từ nó. |
+| `X-Forwarded-Host`, `X-Forwarded-Proto` | Gateway là proxy đầu tiên do sàn kiểm soát nên **ghi đè** hai header này (không chuyển tiếp giá trị client gửi) và bỏ `Forwarded` của client. Với tuyến web: `X-Forwarded-Host` là `Host` nguyên dạng `host:port` trình duyệt đã gọi, `X-Forwarded-Proto` là lược đồ của kết nối tới gateway. Web dựng origin công khai từ hai header này rồi tới `Host` (`GeoAIOT.LandExchange.Frontend/src/lib/publicOrigin.ts`) để dựng chuyển hướng, kiểm cùng nguồn (chống CSRF ở route đăng nhập) và đặt cờ `Secure` của cookie. Môi trường có TLS kết thúc trước gateway (cân bằng tải) thì thành phần đó phải ghi đè hai header theo cùng quy tắc và gateway chỉ tin giá trị từ nó. |
 | `API_INTERNAL_URL` theo cụm | Lời gọi API phía máy chủ web (route làm mới phiên) đi tới gateway **đúng cụm** trong mạng nội bộ: `citizen-web` tới gateway công khai, `admin-web` tới gateway quản trị; không gọi qua địa chỉ trình duyệt thấy. |
 | CORS không bật credentials | Web gọi API cùng nguồn nên không cần CORS. CORS của gateway giữ `allow_credential: false`; danh sách nguồn CORS chỉ để thử `next dev` khác nguồn với API không cần đăng nhập. `next dev` chạy độc lập ở cổng 3000 không đăng nhập được qua gateway ([API](04-api.md) `QT-VR1`). |
 | CSP của trang web | Gateway đặt CSP riêng cho phản hồi của web (`web_csp`), khác CSP `default-src 'none'` của API, kèm `X-Frame-Options: DENY`; trang lỗi HTML của web giữ nguyên. `script-src` hiện có `'unsafe-inline'` vì Next.js 14 chèn script nội tuyến: `[CẦN CHỐT]` `CC-196`. Tuyến web chưa giới hạn tần suất: `[CẦN CHỐT]` `CC-197`. |
@@ -571,9 +571,11 @@ Phải phân biệt rõ ba loại thứ, và kỷ luật này phải giữ bằn
 
 | Loại | Gồm những gì | Nằm ở đâu |
 |---|---|---|
-| **Mã nguồn dùng chung** | Toàn bộ `services/`, `services-go/`, `contracts/`, `db/`, `libs/`, `web/`, `mobile/`, phần dùng chung của `infra/`, định nghĩa máy trạng thái, quy tắc tính thời hạn, quy tắc kiểm điều kiện Điều 55, quy tắc che dữ liệu, lược đồ cơ sở dữ liệu | Một monorepo, một ảnh container cho mọi tỉnh. Không có nhánh riêng theo tỉnh |
+| **Mã nguồn dùng chung** | Toàn bộ `services/`, `services-go/`, `contracts/`, `db/`, `libs/`, `mobile/`, phần dùng chung của `infra/`, định nghĩa máy trạng thái, quy tắc tính thời hạn, quy tắc kiểm điều kiện Điều 55, quy tắc che dữ liệu, lược đồ cơ sở dữ liệu; mã nguồn frontend web ở repo riêng `Milkyway94/GeoAIOT.LandExchange.Frontend` (tách ngày 21/12/2026) | Monorepo (backend, hợp đồng, lược đồ, hạ tầng, tài liệu, `mobile/`) cộng repo frontend riêng; một ảnh container cho mọi tỉnh. Không có nhánh riêng theo tỉnh |
 | **Dữ liệu và cấu hình theo tỉnh** | Danh mục hành chính theo phiên bản, bản đồ chuyển đổi địa chỉ, cơ cấu đơn vị nghiệp vụ và quan hệ phường xã với chi nhánh, bảng giá đất và hệ số K theo kỳ, thời hạn từng bước, ngưỡng kiểm soát, biểu mẫu và mẫu thông báo, danh mục lý do từ chối, danh mục thời hạn lưu trữ, nhận diện và nội dung giới thiệu, điều khoản sử dụng, dải IP mạng cơ quan, chính sách mật khẩu, địa chỉ và khoá của từng đầu nối, số tài khoản Kho bạc và cơ cấu khoản thu | Trong cơ sở dữ liệu của bản triển khai, nhập được qua màn hình Cài đặt; phần hạ tầng nằm trong cấu hình triển khai và hệ quản lý khoá |
 | **Cấu hình hạ tầng theo bản triển khai** | Tên miền, chứng thư, kích thước cụm, dung lượng, chính sách sao lưu, địa chỉ hệ quản lý khoá, điểm nối trục liên thông | Tệp giá trị Helm riêng của bản triển khai trong `infra/helm/` và ứng dụng ArgoCD trong `infra/argocd/` (đề xuất cách tổ chức ở mục 6.3), không trong cơ sở dữ liệu |
+
+> **Từ 21/12/2026**: frontend web (React 18 + Next.js 14) tách sang repo riêng `https://github.com/Milkyway94/GeoAIOT.LandExchange.Frontend` (giữ lịch sử git của `web/`). Gốc repo frontend gồm `src/`, `public/`, `tests/`, `scripts/`, ảnh chụp `contracts/openapi/`, `Dockerfile` ở gốc (build arg `PORTAL` cho `citizen-web`/`admin-web`), `.dockerignore`, CI và `README`. Monorepo giữ backend, `contracts/`, `db/`, `infra/`, `docs/`, `mobile/`; compose dựng hai ảnh web từ repo frontend qua `FRONTEND_DIR` (mặc định thư mục `GeoAIOT.LandExchange.Frontend` cạnh repo này).
 
 Quy tắc kèm theo: **không một giá trị nào của một tỉnh cụ thể xuất hiện trong mã nguồn**, kể cả làm giá trị mặc định, kể cả trong dữ liệu mẫu của môi trường phát triển. Tên tỉnh, số đơn vị cấp xã, số chi nhánh, hệ số K, ngưỡng tiền, tên cơ quan chủ quản đều là dữ liệu nạp vào. Bộ kiểm thử dùng bộ dữ liệu địa phương thứ hai để chứng minh điều đó, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.8.
 
@@ -910,9 +912,9 @@ Hai điều phải giữ xuyên suốt quy trình: ảnh container là **cùng m
 
 ## 7. Cấu trúc mã nguồn
 
-Một monorepo cho chín service (lý do giữ một kho: `ADR-001` hệ quả 5 và `ADR-013`). Phân chia thư mục cấp một theo ngôn ngữ và vai trò lấy **theo bản Technical Design** như tóm tắt ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3: service .NET trong `services/`, service Go trong `services-go/`, hợp đồng trong `contracts/`, lược đồ trong `db/<schema>/migrations/`, web trong `web/`, di động trong `mobile/`. Cây chi tiết bên trong từng thư mục là **đề xuất của tài liệu này**.
+Một monorepo cho chín service (lý do giữ một kho: `ADR-001` hệ quả 5 và `ADR-013`). Phân chia thư mục cấp một theo ngôn ngữ và vai trò lấy **theo bản Technical Design** như tóm tắt ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3: service .NET trong `services/`, service Go trong `services-go/`, hợp đồng trong `contracts/`, lược đồ trong `db/<schema>/migrations/`, di động trong `mobile/`. Cây chi tiết bên trong từng thư mục là **đề xuất của tài liệu này**. **Từ 21/12/2026**, frontend web (React 18 + Next.js 14) nằm ở repo riêng `Milkyway94/GeoAIOT.LandExchange.Frontend` (gốc repo: `src/`, `public/`, `tests/`, `scripts/`, ảnh chụp `contracts/openapi/`, `Dockerfile` ở gốc, CI riêng; hai đơn vị build `citizen-web`/`admin-web` theo build arg `PORTAL`), không còn trong monorepo; monorepo giữ backend, `contracts/`, `db/`, `infra/`, `docs/` và `mobile/`.
 
-Mỗi phần build bằng công cụ của ngôn ngữ đó (đề xuất): .NET dùng một solution chung kèm cấu hình build dùng chung; Go dùng Go workspace; phần TypeScript (`web/`, `mobile/`) dùng pnpm workspace, có thể kèm Turborepo nếu số gói TypeScript tăng. pnpm và Turborepo **chỉ áp cho phần TypeScript**; đường dẫn hợp đồng chuẩn là `contracts/`, không phải một gói npm.
+Mỗi phần build bằng công cụ của ngôn ngữ đó (đề xuất): .NET dùng một solution chung kèm cấu hình build dùng chung; Go dùng Go workspace; phần TypeScript (repo frontend `GeoAIOT.LandExchange.Frontend` và `mobile/`) dùng pnpm workspace, có thể kèm Turborepo nếu số gói TypeScript tăng. pnpm và Turborepo **chỉ áp cho phần TypeScript**; đường dẫn hợp đồng chuẩn là `contracts/`, không phải một gói npm.
 
 ```
 gddd-cantho/
@@ -951,12 +953,6 @@ gddd-cantho/
 ├── libs/
 │   ├── dotnet/                       # outbox, mã lỗi, bộ lọc phạm vi dữ liệu, OpenTelemetry, client gRPC sinh từ contracts/proto
 │   └── go/                           # cấu hình, log, OpenTelemetry, Kafka, RabbitMQ, server gRPC
-├── web/                              # React 18 + Next.js 14 — theo bản Technical Design
-│   └── src/
-│       ├── app/(public)/             # trang không cần đăng nhập: tra cứu, bản đồ, giá đất, hướng dẫn
-│       ├── app/(citizen)/            # trang cần VNeID: hồ sơ, thửa đất, thanh toán, tài khoản
-│       ├── app/(admin)/              # cổng quản trị
-│       └── design/                   # token và thành phần theo design system chương 08
 ├── mobile/                           # React Native — theo bản Technical Design
 ├── infra/
 │   ├── compose/                      # môi trường phát triển trên máy
@@ -973,7 +969,24 @@ gddd-cantho/
 └── docs/
 ```
 
-`web/` là một ứng dụng Next.js chứa cả ba nhóm route. Đề xuất của tài liệu này: build thành hai đơn vị triển khai `citizen-web` (nhóm `(public)` và `(citizen)`) và `admin-web` (nhóm `(admin)`) để giữ tách mạng ở mục 2.1 — cổng quản trị không được có mặt trên ingress công khai.
+Repo frontend `GeoAIOT.LandExchange.Frontend` (trước là `web/`) là một ứng dụng Next.js chứa cả ba nhóm route. Gốc repo:
+
+```
+GeoAIOT.LandExchange.Frontend/
+├── src/                              # React 18 + Next.js 14 — theo bản Technical Design
+│   ├── app/(public)/                 # trang không cần đăng nhập: tra cứu, bản đồ, giá đất, hướng dẫn
+│   ├── app/(citizen)/                # trang cần VNeID: hồ sơ, thửa đất, thanh toán, tài khoản
+│   ├── app/(admin)/                  # cổng quản trị
+│   └── design/                       # token và thành phần theo design system chương 08
+├── public/
+├── tests/
+├── scripts/
+├── contracts/openapi/                # ảnh chụp hợp đồng OpenAPI
+├── Dockerfile                        # build arg PORTAL: citizen-web hoặc admin-web
+└── .dockerignore, CI, README
+```
+
+Đề xuất của tài liệu này: build thành hai đơn vị triển khai `citizen-web` (nhóm `(public)` và `(citizen)`) và `admin-web` (nhóm `(admin)`) để giữ tách mạng ở mục 2.1 — cổng quản trị không được có mặt trên ingress công khai.
 
 Quy ước đặt tên (đề xuất của tài liệu này, trừ chỗ ghi khác):
 
@@ -1009,7 +1022,7 @@ Nguồn: bản Technical Design (bản 05/12/2026, chủ đầu tư xác nhận 
 
 | Tầng | Công nghệ | Nguồn | Chỗ còn để mở |
 |---|---|---|---|
-| Presentation — web | React 18 + Next.js 14, thư mục `web/` | Bản Technical Design | — |
+| Presentation — web | React 18 + Next.js 14, repo `GeoAIOT.LandExchange.Frontend` (tách 21/12/2026) | Bản Technical Design | — |
 | Presentation — di động | React Native, thư mục `mobile/` | Bản Technical Design (bản chốt nêu React Native hoặc Flutter) | — |
 | API Gateway | Kong **hoặc** Apache APISIX, làm xác thực, rate limiting, routing, logging; OpenAPI tách theo service ở `contracts/openapi/` | Bản chốt; bản Technical Design giữ hai lựa chọn | Kong hay APISIX — `[CẦN CHỐT]` mục 2.1 |
 | Application — service nghiệp vụ | .NET 10, C# 14, NativeAOT, EF Core 10, mẫu CQRS cho `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `reporting-service`, `document-service`; thư mục `services/<tên>/` | Bản Technical Design | — |
@@ -1054,9 +1067,9 @@ Argon2id cho mật khẩu cán bộ lưu trong cơ sở dữ liệu của sàn, 
 | Go | 1.23 trở lên | Đề xuất | `blockchain-service`, `notification-service`, `integration-gateway`: mức dùng bộ nhớ ổn định, nhiều kết nối ra ngoài, dễ đóng gói tĩnh |
 | go-ethereum | bản hiện hành tương thích Besu v24.x | Đề xuất D-04, chờ xác nhận | Client JSON-RPC và ABI cho adapter Besu |
 | gRPC, Protocol Buffers | proto3; `buf` cho lint và kiểm phá tương thích | Đề xuất (gRPC theo bản Technical Design) | Hợp đồng ở `contracts/proto/` |
-| Node.js | 22 LTS | Đề xuất | Chỉ cho build và chạy `web/`, công cụ của `mobile/`; không còn service nghiệp vụ nào chạy Node.js |
-| TypeScript | 5.6 | Đề xuất | `web/` và `mobile/` |
-| React | 18 | Bản Technical Design | `web/` |
+| Node.js | 22 LTS | Đề xuất | Chỉ cho build và chạy repo `GeoAIOT.LandExchange.Frontend`, công cụ của `mobile/`; không còn service nghiệp vụ nào chạy Node.js |
+| TypeScript | 5.6 | Đề xuất | `GeoAIOT.LandExchange.Frontend` và `mobile/` |
+| React | 18 | Bản Technical Design | `GeoAIOT.LandExchange.Frontend` |
 | Next.js | 14 | Bản Technical Design | Render phía server cho trang công khai (tra cứu, chi tiết thửa) để tra cứu được bằng công cụ tìm kiếm và tải nhanh trên mạng chậm |
 | React Native | bản hiện hành | Đề xuất (React Native theo bản Technical Design) | `mobile/` |
 | PostgreSQL | 16 | Bản Technical Design | `ADR-003`. Có `MERGE`, phân vùng tốt, replica logic cho CDC |
@@ -1096,7 +1109,7 @@ Yêu cầu an toàn theo TCVN 11930:2017 và ISO/IEC 27001 được cụ thể h
 
 Cổng quản trị dùng cỡ chữ 11px ở các bảng dày. Đây là **quyết định có chủ ý**: cán bộ xác thực xử lý hàng trăm hồ sơ mỗi ngày trên màn hình lớn, và việc thấy nhiều dòng cùng lúc giảm số lần cuộn và số lần mở lại hồ sơ.
 
-Rủi ro phải nêu rõ: nếu thành phố áp chuẩn tiếp cận chung (ví dụ yêu cầu cỡ chữ tối thiểu theo WCAG 2.1 AA cho mọi hệ thống dùng ngân sách nhà nước) thì cổng quản trị không đạt. Phương án dự phòng đã tính trong kiến trúc giao diện: `web/src/design/` khai báo mật độ bảng bằng biến `--table-density` với ba mức (`compact` 11px, `default` 13px, `comfortable` 15px), lưu theo từng tài khoản cán bộ trong `officer.ui_preferences`. Đổi chuẩn thì đổi giá trị mặc định, không phải viết lại giao diện.
+Rủi ro phải nêu rõ: nếu thành phố áp chuẩn tiếp cận chung (ví dụ yêu cầu cỡ chữ tối thiểu theo WCAG 2.1 AA cho mọi hệ thống dùng ngân sách nhà nước) thì cổng quản trị không đạt. Phương án dự phòng đã tính trong kiến trúc giao diện: `GeoAIOT.LandExchange.Frontend/src/design/` khai báo mật độ bảng bằng biến `--table-density` với ba mức (`compact` 11px, `default` 13px, `comfortable` 15px), lưu theo từng tài khoản cán bộ trong `officer.ui_preferences`. Đổi chuẩn thì đổi giá trị mặc định, không phải viết lại giao diện.
 
 `[CẦN CHỐT]` Thành phố có áp chuẩn tiếp cận cho cổng quản trị nội bộ hay chỉ cho cổng công dân? Ai trả lời: Sở Nông nghiệp và Môi trường, tham chiếu quy định về tiếp cận thông tin của thành phố.
 
@@ -1112,3 +1125,4 @@ Rủi ro phải nêu rõ: nếu thành phố áp chuẩn tiếp cận chung (ví
 | 10/12/2026 | Ứng dụng di động chốt React Native; web React 18 + Next.js 14; thêm Helm và Harbor | Theo bản Technical Design |
 | 10/12/2026 | Cây mã nguồn mục 7 đổi sang `services/`, `services-go/`, `contracts/`, `db/<schema>/migrations/`, `libs/`, `infra/`, `web/`, `mobile/`; bỏ `apps/`, `platform/`, `packages/`, `deploy/` và công cụ di chuyển lược đồ chạy trên Node.js | Thư mục cấp một theo [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3; cây chi tiết là đề xuất |
 | 10/12/2026 | Ghi kết quả D-02, D-03 vào `ADR-009`, `ADR-001`; ghi D-04, D-05, D-06 là đề xuất chờ xác nhận | [Kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 |
+| 21/12/2026 | Frontend web tách sang repo riêng `Milkyway94/GeoAIOT.LandExchange.Frontend` (giữ lịch sử git); `web/` và `infra/web/` rời monorepo. Gốc repo frontend gồm `src/`, `public/`, `tests/`, `scripts/`, ảnh chụp `contracts/openapi/`, `Dockerfile` (build arg `PORTAL` cho `citizen-web`/`admin-web`), `.dockerignore`, CI, `README`; compose dựng web từ repo đó qua `FRONTEND_DIR`. Các mục 10/12/2026 ở trên giữ nguyên làm bản ghi lịch sử | Tách repo ngày 21/12/2026 (quyết định vận hành; không đổi nội dung thiết kế) |

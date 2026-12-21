@@ -64,6 +64,8 @@ Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời p
 
 ## 13.3. Stack và phân công ngôn ngữ (theo bản Technical Design)
 
+Từ 21/12/2026 frontend web tách sang repo `Milkyway94/GeoAIOT.LandExchange.Frontend`; các đường dẫn `web/...` trong tài liệu (bảng stack, bảng subagent, bảng task) tương ứng gốc repo frontend (bỏ tiền tố `web/`). Gốc repo frontend gồm `src/`, `public/`, `tests/`, `scripts/`, ảnh chụp `contracts/openapi/`, `Dockerfile` (build arg `PORTAL` cho `citizen-web`/`admin-web`), `.dockerignore`, CI và `README`; monorepo giữ backend, `contracts/`, `db/`, `infra/`, `docs/`, `mobile/`.
+
 | Thành phần | Công nghệ | Thư mục |
 |---|---|---|
 | `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `reporting-service`, `document-service` | .NET 10, C# 14, NativeAOT, EF Core 10, CQRS | `services/<tên>/` |
@@ -73,7 +75,7 @@ Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời p
 | API công khai | Kong hoặc APISIX, OpenAPI tách theo service | `contracts/openapi/`, `infra/gateway/` |
 | Dữ liệu | PostgreSQL 16 + PostGIS + Patroni, Redis 7, Elasticsearch 8, MinIO, ClickHouse 24 | `db/<schema>/migrations/` |
 | Xác thực | Keycloak tự host; VNeID là IdP môi giới cho công dân | `infra/keycloak/` |
-| Web | React 18 + Next.js 14 | `web/` |
+| Web | React 18 + Next.js 14 | repo `Milkyway94/GeoAIOT.LandExchange.Frontend` (tách 21/12/2026) |
 | Di động | React Native | `mobile/` |
 | Sổ cái | Lớp 1 PostgreSQL; lớp 2 Besu IBFT 2.0 + Solidity; lớp 3 NDAChain | `contracts/solidity/`, `infra/besu/` |
 | Triển khai | Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor | `infra/helm/`, `infra/argocd/`, `.github/` |
@@ -98,7 +100,7 @@ Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời p
 | `contract-owner` | Tài liệu, lược đồ, migration, `.proto`, OpenAPI, schema sự kiện, Solidity | `docs/`, `specs/`, `contracts/`, `db/` |
 | `dotnet-service` | Một service .NET 10 | `services/<tên>/` của task |
 | `go-service` | Một service Go | `services-go/<tên>/` của task |
-| `web-frontend` | Màn hình Next.js theo artboard | `web/` (phần task giao) |
+| `web-frontend` | Màn hình Next.js theo artboard | repo `Milkyway94/GeoAIOT.LandExchange.Frontend` (phần task giao; trước là `web/`) |
 | `mobile-app` | Ứng dụng React Native | `mobile/` |
 | `platform-infra` | Compose, giả lập, gateway, Keycloak, Helm, ArgoCD, CI, Besu | `infra/`, `.github/`, `libs/` |
 | `verifier` | Chạy build, test, đối chiếu hợp đồng, nghiệm thu đợt | Chỉ `reports/` |
@@ -150,7 +152,7 @@ Module chương 11: M-01, M-02, M-05, M-07, một phần M-17.
 | T1.1 | `platform-infra` | `infra/compose/`, `infra/mocks/ilis/`, `Makefile` | Docker Compose đủ hạ tầng bảng 13.3 cho máy phát triển; giả lập iLIS theo chương 05 |
 | T1.2 | `platform-infra` | `libs/dotnet/` | Building blocks .NET: outbox, mã lỗi chương 04 mục 1.5, bộ lọc phạm vi dữ liệu, OpenTelemetry, client gRPC sinh từ `contracts/proto` |
 | T1.3 | `platform-infra` | `libs/go/` | Building blocks Go: cấu hình, log, OpenTelemetry, Kafka, RabbitMQ, server gRPC |
-| T1.4 | `platform-infra` | `.github/` | CI: build và test .NET, Go, web; `buf breaking`; nạp migration trên PostgreSQL thật |
+| T1.4 | `platform-infra` | `.github/` | CI: build và test .NET, Go; `buf breaking`; nạp migration trên PostgreSQL thật (CI web ở repo `GeoAIOT.LandExchange.Frontend`) |
 | T1.5 | `web-frontend` | `web/` (khung, `web/src/design/`) | Khung Next.js 14; token và class từ chương 08; bố cục cổng công dân và cổng quản trị; client sinh từ OpenAPI; giả lập API bằng MSW |
 
 **Đợt 1b — song song (nghiệp vụ), sau 1a**

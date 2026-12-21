@@ -572,7 +572,7 @@ Yêu cầu với bộ dữ liệu này:
 
 | Thành phần | Khoá | Định dạng | Thiếu thì |
 |---|---|---|---|
-| Web (cổng công dân, cổng quản trị), đọc lúc chạy (`web/src/lib/runtimeConfig.ts`) | `LOCALITY_NAME` | Tên địa phương, ví dụ "thành phố <tên>" | Tên sàn, tên Sở không kèm địa phương |
+| Web (cổng công dân, cổng quản trị), đọc lúc chạy (`GeoAIOT.LandExchange.Frontend/src/lib/runtimeConfig.ts`) | `LOCALITY_NAME` | Tên địa phương, ví dụ "thành phố <tên>" | Tên sàn, tên Sở không kèm địa phương |
 | | `REGISTRY_OFFICE_NAME` | Tên Văn phòng Đăng ký đất đai | "Văn phòng Đăng ký đất đai" ghép `LOCALITY_NAME` nếu có |
 | | `SUPPORT_HOTLINE` | Tổng đài hỗ trợ (`CC-111`) | Không hiển thị |
 | | `SUPPORT_ADDRESS` | Địa chỉ cơ quan, nơi tiếp công dân | Không hiển thị |
