@@ -308,7 +308,7 @@
     padding: 0 var(--sp-6);
   }
   .c-nav__link {
-    padding: var(--sp-2) 10px;
+    padding: var(--sp-2) 4px;
   }
   .c-section,
   .c-page-head {
@@ -325,7 +325,7 @@
   }
 }
 
-/* Máy tính bảng hẹp: sáu mục điều hướng không đủ chỗ trên đầu trang, chuyển sang thanh tab dưới như điện thoại. */
+/* Máy tính bảng hẹp: bảy mục điều hướng không đủ chỗ trên đầu trang, chuyển sang thanh tab dưới như điện thoại. */
 @media (max-width: 1023px) {
   .c-shell {
     padding-bottom: 72px;

@@ -22,11 +22,12 @@ function listFiles(dir: string): string[] {
 }
 
 describe("điều hướng theo docs/07", () => {
-  it("cổng công dân có đúng 6 mục và thanh tab dưới có đúng 5 tab", () => {
+  it("cổng công dân có đúng 7 mục và thanh tab dưới có đúng 5 tab", () => {
     expect(CITIZEN_NAV.map((n) => n.label)).toEqual([
       "Trang chủ",
       "Tra cứu",
       "Bản đồ",
+      "Sổ cái",
       "Thửa đất của tôi",
       "Hồ sơ của tôi",
       "Hướng dẫn",

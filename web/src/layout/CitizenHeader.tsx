@@ -8,7 +8,7 @@ import { localityText } from "@/lib/locality";
 import { BrandMark } from "./BrandMark";
 import { CITIZEN_NAV, isActive } from "./routes";
 
-/** Thanh đầu trang cổng công dân theo Main.dc.html: cao 60px, nav 6 mục, nút đăng nhập. */
+/** Thanh đầu trang cổng công dân theo Main.dc.html: cao 60px, nav 7 mục, nút đăng nhập. */
 export function CitizenHeader() {
   const pathname = usePathname();
   const t = localityText();

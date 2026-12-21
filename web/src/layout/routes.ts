@@ -16,11 +16,12 @@ export interface CitizenNavItem {
   mobileLabel?: string;
 }
 
-/** Thanh ngang 6 mục của cổng công dân (docs/07 mục 2). */
+/** Thanh ngang 7 mục của cổng công dân (docs/07 mục 2). */
 export const CITIZEN_NAV: readonly CitizenNavItem[] = [
   { href: "/", label: "Trang chủ", mobileLabel: "Trang chủ" },
   { href: "/tra-cuu", label: "Tra cứu", mobileLabel: "Tra cứu" },
   { href: "/ban-do", label: "Bản đồ" },
+  { href: "/so-cai", label: "Sổ cái" },
   { href: "/thua-dat-cua-toi", label: "Thửa đất của tôi", mobileLabel: "Thửa đất" },
   // Route /ho-so là đề xuất của tài liệu (docs/07 C-07, task T1.C2); artboard riêng còn CẦN CHỐT: CC-116.
   { href: "/ho-so", label: "Hồ sơ của tôi", mobileLabel: "Hồ sơ" },
@@ -62,6 +63,7 @@ export const CITIZEN_PUBLIC_BUILT: Readonly<Record<string, ScreenInfo>> = {
   "huong-dan": { code: "C-13", title: "Hướng dẫn và thủ tục", artboard: "Guide.dc.html" },
   "dieu-khoan": { code: "C-16", title: "Điều khoản và chính sách", artboard: "Legal.dc.html" },
   "tin-tuc": { code: "C-22", title: "Tin tức và thông báo", artboard: "News.dc.html" },
+  "so-cai": { code: "C-23", title: "Sổ cái minh bạch", artboard: "—" },
 };
 
 /** Màn công khai của cổng công dân chưa dựng — hiển thị trạng thái "chưa dựng". */
