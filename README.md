@@ -59,7 +59,7 @@ Ba điểm dưới đây (kiến trúc, stack, sổ cái) là **quyết định 
 | Sự kiện và hàng đợi | Apache Kafka 3.7 (sự kiện, CDC Debezium); RabbitMQ (tác vụ nền, gửi thông báo) | `contracts/events/` |
 | Dữ liệu | PostgreSQL 16 + PostGIS + Patroni, Redis 7, Elasticsearch 8, MinIO, ClickHouse 24 | `db/<schema>/migrations/` |
 | Xác thực | Keycloak tự host cho cán bộ; công dân chỉ đăng nhập VNeID, Keycloak làm IdP môi giới, không có form mật khẩu | `infra/keycloak/` |
-| Web, di động | React 18 + Next.js 14; React Native | `web/`, `mobile/` |
+| Web, di động | React 18 + Next.js 14; React Native | [GeoAIOT.LandExchange.Frontend](https://github.com/Milkyway94/GeoAIOT.LandExchange.Frontend) (tách repo riêng), `mobile/` |
 | Triển khai | Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor | `infra/helm/`, `infra/argocd/`, `.github/` |
 
 Các điểm bản Technical Design và bộ tài liệu còn khác nhau, cùng kết quả đã quyết và đề xuất chờ xác nhận, ở `docs/13-ke-hoach-thuc-thi.md` mục 13.2. Chi tiết kiến trúc, ADR và phần nào là đề xuất của tài liệu: `docs/02-kien-truc.md`.

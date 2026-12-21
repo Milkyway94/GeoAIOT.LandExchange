@@ -986,16 +986,18 @@ services:
       test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
 
   # ---------------------------------------------------------------------------------------------
-  # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của web/ (docs/02 dòng 960, đề xuất của tài liệu),
-  # build từ infra/web/Dockerfile. Không lộ cổng máy chủ: trình duyệt vào qua gateway, gateway là ingress cùng nguồn
+  # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của repo frontend riêng
+  # `GeoAIOT.LandExchange.Frontend` (docs/02 dòng 960, đề xuất của tài liệu), build từ Dockerfile ở gốc repo đó
+  # qua biến FRONTEND_DIR (mặc định thư mục cạnh repo này; tính từ infra/compose). Không lộ cổng máy chủ:
+  # trình duyệt vào qua gateway, gateway là ingress cùng nguồn
   # (docs/02 mục 2.1, dòng 843–844): http://localhost:<GATEWAY_PUBLIC_HOST_PORT>/ là cổng công dân (cùng nguồn với
   # /api/v1 và /realms/citizens), http://localhost:<GATEWAY_ADMIN_HOST_PORT>/admin là cổng quản trị (cùng nguồn với
   # /api/v1/admin và /realms/officers). Cổng quản trị không có tuyến trên gateway công khai.
   # Không dùng env_file chung (x-env): web không cần bí mật nào của .env.example. URL công khai của bản triển khai là
-  # biến lúc chạy (task T4.20, web/src/lib/runtimeConfig.ts), không phải build arg: cùng một ảnh cho mọi bản triển khai.
+  # biến lúc chạy (task T4.20, Frontend: src/lib/runtimeConfig.ts), không phải build arg: cùng một ảnh cho mọi bản triển khai.
   # NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
   # ---------------------------------------------------------------------------------------------
-  # Giá trị hiển thị riêng địa phương (task T4.27, M-22; web/src/lib/locality.ts): bản triển khai can-tho, môi trường dev.
+  # Giá trị hiển thị riêng địa phương (task T4.27, M-22; Frontend: src/lib/locality.ts): bản triển khai can-tho, môi trường dev.
   # Đặt lúc chạy, cùng ảnh web dùng cho bản triển khai khác. Ghi đè bằng biến môi trường cùng tên khi chạy compose.
   citizen-web:
     x-web-locality: &web_locality
@@ -1011,8 +1013,8 @@ services:
       MAP_INITIAL_BOUNDS: "${MAP_INITIAL_BOUNDS-105.3,9.5,106.2,10.35}"
     profiles: [v2]
     build:
-      context: ../../web
-      dockerfile: ../infra/web/Dockerfile
+      context: ${FRONTEND_DIR:-../../../GeoAIOT.LandExchange.Frontend}
+      dockerfile: Dockerfile
       args:
         PORTAL: citizen
     image: registry.fourier.group/geo/citizen-web:${GEO_IMAGE_TAG:-dev1}
@@ -1022,10 +1024,10 @@ services:
       # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
       # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
       ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
-      # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
+      # Route làm mới phiên (Frontend: src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
       # địa chỉ trình duyệt thấy (localhost của máy chủ không tới được từ container). Đúng cụm: công khai.
       API_INTERNAL_URL: http://gateway-public:9080/api/v1
-      # URL gốc Blockscout cho màn C-23 “Sổ cái minh bạch” (/so-cai, web/src/lib/runtimeConfig.ts); trống
+      # URL gốc Blockscout cho màn C-23 “Sổ cái minh bạch” (/so-cai, Frontend: src/lib/runtimeConfig.ts); trống
       # thì ẩn mọi liên kết Blockscout. Đặt lúc chạy khi subdomain explorer sẵn sàng (Task 7/8).
       EXPLORER_BASE_URL: "${EXPLORER_BASE_URL:-}"
       <<: *web_locality
@@ -1037,8 +1039,8 @@ services:
   admin-web:
     profiles: [v2]
     build:
-      context: ../../web
-      dockerfile: ../infra/web/Dockerfile
+      context: ${FRONTEND_DIR:-../../../GeoAIOT.LandExchange.Frontend}
+      dockerfile: Dockerfile
       args:
         PORTAL: admin
     image: registry.fourier.group/geo/admin-web:${GEO_IMAGE_TAG:-dev1}

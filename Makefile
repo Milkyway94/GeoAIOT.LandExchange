@@ -30,7 +30,7 @@ PY_IMAGE := python:3.12-alpine
 # Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, Kho bạc (T2.15), SMS, Zalo, hộp thư mailpit.
 COMPOSE_V2 := $(COMPOSE) --profile v2
 V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit payment-gateway-mock tax-mock notary-mock
-# Cổng web (T2.23): citizen-web, admin-web build từ infra/web/Dockerfile, sau gateway (ingress cùng nguồn).
+# Cổng web (T2.23): citizen-web, admin-web build từ Dockerfile của repo GeoAIOT.LandExchange.Frontend (FRONTEND_DIR), sau gateway.
 V2_WEB := citizen-web admin-web
 # Init của hồ sơ v2: trust-init (gốc CA, TSA) và reporting-init (database ClickHouse reporting, T4.25 V4 lần 1 L1).
 # Chạy trước V2_SERVICES vì service dựng với --no-deps, depends_on service_completed_successfully không có hiệu lực.
@@ -64,7 +64,7 @@ help:
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
 	@echo "make up-v2            make up, bảo đảm mạng ngoài Besu tồn tại, rồi dựng thêm service nghiệp vụ, giả lập và cổng web (hồ sơ v2), chờ healthcheck"
-	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (sau khi sửa web/)"
+	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (từ repo GeoAIOT.LandExchange.Frontend cạnh repo này)"
 	@echo "make web-smoke        kiểm cổng web qua hai gateway (trang, /_next/static, API cùng nguồn, /admin không có ở cụm công khai)"
 	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
 	@echo "make besu-<việc>      mạng thử Besu tách riêng (infra/besu): keygen, up, health, drill, backup, down, reset; xem make besu-help"

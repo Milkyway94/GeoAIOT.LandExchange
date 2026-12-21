@@ -1,5 +1,5 @@
 # Cổng web (task T4.8): một chart, hai bản phát hành citizen-web (portal=citizen) và admin-web (portal=admin),
-# hai đơn vị triển khai của web/ (docs/02 mục 7). Ảnh dựng từ infra/web/Dockerfile với build arg PORTAL.
+# hai đơn vị triển khai của repo frontend GeoAIOT.LandExchange.Frontend (docs/02 mục 7). Ảnh dựng từ Dockerfile ở gốc repo đó với build arg PORTAL.
 # Không có Ingress riêng: trình duyệt vào qua gateway đúng cụm (ingress cùng nguồn, docs/02 mục 2.1).
 # Một ảnh cho mọi bản triển khai (task T4.20, docs/02 mục 6.4, M-22): URL phụ thuộc tên miền là biến lúc chạy (env dưới),
 # web/src/lib/runtimeConfig.ts đọc mỗi request. Mặc định suy từ global.domains của bản triển khai; muốn khác thì đặt

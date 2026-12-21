@@ -58,7 +58,7 @@ upstreams:
     type: roundrobin
     # Bí danh trên mạng keycloak-edge (T2.17): Keycloak chỉ tin X-Forwarded-For đến từ mạng này.
     nodes: { "keycloak-edge:8080": 1 }
-  # Cổng web công dân (infra/web/Dockerfile, task T2.23): gateway là ingress cùng nguồn của web (docs/02 mục 2.1).
+  # Cổng web công dân (Dockerfile repo GeoAIOT.LandExchange.Frontend, task T2.23): gateway là ingress cùng nguồn của web (docs/02 mục 2.1).
   - id: citizen-web
     type: roundrobin
     nodes: { "citizen-web:3000": 1 }

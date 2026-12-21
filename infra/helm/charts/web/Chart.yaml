@@ -1,6 +1,6 @@
 apiVersion: v2
 name: web
-description: Cổng web (citizen-web hoặc admin-web theo giá trị portal), dựng từ infra/web/Dockerfile.
+description: Cổng web (citizen-web hoặc admin-web theo giá trị portal), dựng từ Dockerfile ở repo GeoAIOT.LandExchange.Frontend.
 type: application
 # Phiên bản chart và appVersion (thẻ ảnh) của riêng workload này: mỗi workload một đường phát hành.
 version: 0.1.0

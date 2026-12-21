@@ -85,7 +85,7 @@ make up-v2   COMPOSE_PROJECT=x   # make up, bảo đảm mạng ngoài Besu, gi�
 make seed-templates-dev COMPOSE_PROJECT=x  # CHỈ cụm dev: soạn + phát hành mẫu thông báo khởi tạo (up-v2 tự gọi)
 make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
 make web-smoke                   # kiểm cổng web qua hai gateway (scripts/web-smoke.py, T2.23)
-make up-web  COMPOSE_PROJECT=x   # build lại riêng citizen-web, admin-web sau khi sửa web/
+make up-web  COMPOSE_PROJECT=x   # build lại riêng citizen-web, admin-web từ repo frontend (FRONTEND_DIR, mặc định ../../../GeoAIOT.LandExchange.Frontend)
 make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
 ```
 
@@ -96,8 +96,9 @@ Besu. `up-v2` cũng tạo thư mục rỗng `infra/compose/secrets/` (755) vì `
 đường dẫn nguồn. Đặt khoá theo `infra/besu/README.md` mục triển khai demo (`infra/compose/secrets/signer.key`,
 mode 400, uid 65532).
 
-Cổng web (T2.23, V2 lần 4 L11): `up-v2` dựng thêm `citizen-web`, `admin-web` (build `infra/web/Dockerfile`,
-Node 22 alpine, chạy người dùng `node`, không cổng máy chủ). Gateway là ingress cùng nguồn: mở
+Cổng web (T2.23, V2 lần 4 L11): `up-v2` dựng thêm `citizen-web`, `admin-web` (build `Dockerfile` của repo `GeoAIOT.LandExchange.Frontend` qua
+`FRONTEND_DIR`, mặc định `../../../GeoAIOT.LandExchange.Frontend` tính từ `infra/compose`; Node 22 alpine, chạy
+người dùng `node`, không cổng máy chủ). Gateway là ingress cùng nguồn: mở
 `http://localhost:15485/` (cổng công dân, cùng nguồn với `/api/v1`, `/realms/citizens`) và
 `http://localhost:15486/admin` (cổng quản trị, cùng nguồn với `/api/v1/admin`, `/realms/officers`). Vì vậy
 `KC_WEB_ORIGIN`, `KC_ADMIN_WEB_ORIGIN` trong `.env.example` là địa chỉ hai gateway; redirect URI công dân là
@@ -105,7 +106,7 @@ Node 22 alpine, chạy người dùng `node`, không cổng máy chủ). Gateway
 `http://localhost:15486/admin` (QT-VR5), quay về sau đăng xuất công dân `http://localhost:15485/` (QT-VR6). Giá trị dự
 phòng khi chưa đặt hai biến là địa chỉ gateway (không còn cổng 3000, T2.24). `citizen-web` chạy với
 `ADMIN_PORTAL_URL=${KC_ADMIN_WEB_ORIGIN}/admin` (liên kết "cổng quản trị nội bộ" ở `/dang-nhap`). Web đọc các URL này lúc chạy
-(biến `environment` trong compose, T4.20); sửa `web/` thì `make up-web`.
+(biến `environment` trong compose, T4.20); sửa mã frontend ở repo `GeoAIOT.LandExchange.Frontend` rồi `make up-web`.
 
 `smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm
 `citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`

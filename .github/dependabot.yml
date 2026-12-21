@@ -1,6 +1,6 @@
 # Dependabot: đề xuất nâng phiên bản theo tuần, gộp bản vá và bản nhỏ thành một PR
-# mỗi hệ. Thư mục chưa tồn tại (libs/, services/, services-go/, web/ đang dựng ở
-# Mốc 1) thì Dependabot bỏ qua cho đến khi có.
+# mỗi hệ. Thư mục chưa tồn tại thì Dependabot bỏ qua cho đến khi có. Frontend (npm) đã tách sang
+# repo GeoAIOT.LandExchange.Frontend.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -29,14 +29,6 @@ updates:
       interval: weekly
     groups:
       gomod-minor-patch:
-        update-types: [minor, patch]
-
-  - package-ecosystem: npm
-    directory: "/web"
-    schedule:
-      interval: weekly
-    groups:
-      npm-minor-patch:
         update-types: [minor, patch]
 
   - package-ecosystem: pip
