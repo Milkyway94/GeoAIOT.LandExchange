@@ -79,6 +79,76 @@ public sealed class PublicQueries(ITransactionDb db, ISystemScope system, IParce
         return new PageResult([.. rows.Where(r => cases.ContainsKey(r.Id)).Select(r => (JsonNode)Summary(r, parcelMap.GetValueOrDefault(r.ParcelId), cases[r.Id]))], total);
     }
 
+    /// <summary>
+    /// GET /listings/{id}/similar: tin cùng phường, xã và loại đất, diện tích lệch không quá 30%, mới trước.
+    /// </summary>
+    public async Task<PageResult> SimilarAsync(Guid id, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var source = await db.PublicListings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, cancellationToken)
+            ?? throw Errors.NotFound();
+        var minArea = source.AreaM2 * 0.7m;
+        var maxArea = source.AreaM2 * 1.3m;
+        var query = db.PublicListings.AsNoTracking()
+            .Where(l => l.Id != id && l.AdminUnitCode == source.AdminUnitCode && l.LandTypeCode == source.LandTypeCode
+                && l.AreaM2 >= minArea && l.AreaM2 <= maxArea);
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query.OrderByDescending(l => l.PublishedAt).ThenBy(l => l.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        var parcelIds = rows.Select(r => r.ParcelId).Distinct().ToList();
+        var parcelMap = await db.PublicParcels.AsNoTracking().Where(p => parcelIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
+        var cases = await CaseInfoAsync([.. rows.Select(r => r.Id)]);
+        return new PageResult(
+            [.. rows.Where(r => cases.ContainsKey(r.Id)).Select(r => (JsonNode)Summary(r, parcelMap.GetValueOrDefault(r.ParcelId), cases[r.Id]))],
+            total);
+    }
+
+    /// <summary>
+    /// POST /listings/{id}/views: ghi lượt xem cho tin đã công bố, không lưu IP; người đã đăng nhập ghi kèm citizen_id.
+    /// Ghi dưới tài khoản dịch vụ vì đường công khai chỉ đọc view (gddd_public_read).
+    /// </summary>
+    public async Task RecordViewAsync(Guid id, string? source, Guid? citizenId, CancellationToken cancellationToken)
+    {
+        await system.RunAsync("transaction-public-listing-view", async sp =>
+        {
+            var sdb = sp.GetRequiredService<ITransactionDb>();
+            var exists = await sdb.Listings.AsNoTracking()
+                .AnyAsync(l => l.Id == id && l.Status == ListingStatus.Published && l.DeletedAt == null, cancellationToken);
+            if (!exists)
+            {
+                throw Errors.NotFound();
+            }
+
+            await using var tx = await sdb.Context.Database.BeginTransactionAsync(cancellationToken);
+            await InsertViewAsync(sdb, id, citizenId, source, cancellationToken);
+            await sdb.Context.Database.ExecuteSqlRawAsync(
+                "UPDATE transaction.listing SET view_count = view_count + 1 WHERE id = {0}::uuid",
+                new object[] { id }, cancellationToken);
+            await tx.CommitAsync(cancellationToken);
+            return true;
+        });
+    }
+
+    private static Task<int> InsertViewAsync(ITransactionDb sdb, Guid id, Guid? citizenId, string? source, CancellationToken cancellationToken)
+    {
+        const string columns = "INSERT INTO transaction.listing_view (listing_id, citizen_id, source) VALUES ({0}::uuid, ";
+        if (citizenId is { } citizen && source is not null)
+        {
+            return sdb.Context.Database.ExecuteSqlRawAsync(columns + "{1}::uuid, {2}::text)", new object[] { id, citizen, source }, cancellationToken);
+        }
+
+        if (citizenId is { } citizenOnly)
+        {
+            return sdb.Context.Database.ExecuteSqlRawAsync(columns + "{1}::uuid, NULL)", new object[] { id, citizenOnly }, cancellationToken);
+        }
+
+        if (source is not null)
+        {
+            return sdb.Context.Database.ExecuteSqlRawAsync(columns + "NULL, {1}::text)", new object[] { id, source }, cancellationToken);
+        }
+
+        return sdb.Context.Database.ExecuteSqlRawAsync(columns + "NULL, NULL)", new object[] { id }, cancellationToken);
+    }
+
     /// <summary>GET /listings/{id}.</summary>
     public async Task<JsonObject> DetailAsync(Guid id, CancellationToken cancellationToken)
     {

@@ -93,6 +93,12 @@ public sealed class CaseFlowTests(ServiceFixture fixture)
         Assert.True(listing.Status == 200, listing.Body);
         OpenApiContract.AssertResponse("/listings/{id}", "get", 200, listing.Body);
 
+        var similar = await Api.GetAsync(fixture.Client(), $"/api/v1/listings/{listingId}/similar?page_size=3");
+        Assert.True(similar.Status == 200, similar.Body);
+        OpenApiContract.AssertResponse("/listings/{id}/similar", "get", 200, similar.Body);
+        var view = await Api.SendAsync(fixture.Client(), HttpMethod.Post, $"/api/v1/listings/{listingId}/views", new JsonObject { ["source"] = "search" });
+        Assert.Equal(204, view.Status);
+
         // Ghi mốc tức thời cho quyết định duyệt: bản ghi kiểm toán case_approval cùng giao dịch, phát qua outbox.
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'target_id' = @id AND payload->'ledger_record'->>'record_type' = 'case_approval'",
