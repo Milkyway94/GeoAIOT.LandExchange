@@ -84,6 +84,12 @@ public sealed class ClickHouseSeed(Uri endpoint, string user, string password) :
         await ExecuteAsync("INSERT INTO fact_published_price VALUES ('GL001', 'ODT', 100.00, 10000000, '2026-11-25 03:00:00', now64(6))");
         await ExecuteAsync("INSERT INTO agg_digitization_by_unit VALUES ('GL001', 2), ('GL002', 1)");
         await ExecuteAsync("INSERT INTO etl_run VALUES ('lan-chay-gia-lap', '2026-12-01 00:00:00')");
+        await ExecuteAsync($"""
+            INSERT INTO fact_sync_error VALUES
+            ('00000000-0000-4000-8000-000000110001', 'e_area_diff', 'GL001', 'GL-0001', 'open', 2, '2026-11-25 02:00:00', '2026-11-26 03:00:00', 1, now64(6)),
+            ('00000000-0000-4000-8000-000000110002', 'e_cert_not_found', 'GL002', 'GL-0002', 'open', 1, '2026-10-15 02:00:00', '2026-10-15 02:00:00', 0, now64(6)),
+            ('00000000-0000-4000-8000-000000110003', 'e_other', 'GL001', 'GL-0001', 'resolved', 1, '2026-11-02 02:00:00', '2026-11-03 02:00:00', 0, now64(6))
+            """);
     }
 
     public void Dispose() => _http.Dispose();

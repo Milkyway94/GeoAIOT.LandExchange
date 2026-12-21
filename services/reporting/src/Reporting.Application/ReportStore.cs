@@ -164,6 +164,40 @@ public sealed record PublishedPrice(string CompletedMonth, string AdminUnitCode,
 /// <param name="LegacyProvinceCode">Địa bàn cũ (với phường, xã).</param>
 public sealed record DimensionRef(string Code, string Name, string? Level, string? LegacyProvinceCode);
 
+/// <summary>Bộ lọc danh sách bản ghi lệch (docs/04 mục 3.23; rỗng là mọi giá trị).</summary>
+/// <param name="IssueCodes">Mã lỗi đồng bộ cần lấy (đã gồm lọc severity nếu có); rỗng là mọi mã.</param>
+/// <param name="AdminUnitCode">Mã phường, xã; null là mọi địa bàn trong phạm vi.</param>
+/// <param name="Status">Trạng thái sync_error_status; null là mọi trạng thái.</param>
+public sealed record DataQualityIssueFilter(IReadOnlyList<string> IssueCodes, string? AdminUnitCode, string? Status);
+
+/// <summary>Một dòng fact_sync_error đã đọc từ kho báo cáo.</summary>
+/// <param name="Id">sync_error_queue.id.</param>
+/// <param name="IssueCode">error_code.</param>
+/// <param name="AdminUnitCode">admin_unit_code; null khi chưa gắn địa bàn.</param>
+/// <param name="ParcelCode">Mã thửa lấy từ shared.land_parcel; null khi không tra được.</param>
+/// <param name="Status">sync_error_status.</param>
+/// <param name="OccurrenceCount">Số lần gặp.</param>
+/// <param name="DetectedAt">first_seen_at.</param>
+/// <param name="LastSeenAt">last_seen_at.</param>
+/// <param name="LockedParcel">locked_parcel (đang khoá giao dịch thửa).</param>
+public sealed record DataQualityIssueRow(
+    Guid Id, string IssueCode, string? AdminUnitCode, string? ParcelCode, string Status, int OccurrenceCount,
+    DateTimeOffset DetectedAt, DateTimeOffset LastSeenAt, bool LockedParcel);
+
+/// <summary>Đếm bản ghi lệch còn mở theo mã lỗi.</summary>
+/// <param name="IssueCode">error_code.</param>
+/// <param name="OpenCount">Số bản ghi status open/investigating.</param>
+/// <param name="BlockingCount">Số bản ghi còn mở đang khoá giao dịch thửa.</param>
+public sealed record DataQualityCodeCount(string IssueCode, long OpenCount, long BlockingCount);
+
+/// <summary>Tổng hợp chất lượng dữ liệu trong phạm vi.</summary>
+/// <param name="OpenIssueCount">Tổng bản ghi lệch còn mở.</param>
+/// <param name="BlockingIssueCount">Tổng bản ghi còn mở đang khoá giao dịch thửa.</param>
+/// <param name="ByIssueCode">Đếm theo mã lỗi (chỉ mã có dòng).</param>
+/// <param name="Trend">Số bản ghi phát hiện theo tháng yyyy-MM (giờ Việt Nam).</param>
+public sealed record DataQualitySummaryTotals(
+    long OpenIssueCount, long BlockingIssueCount, IReadOnlyList<DataQualityCodeCount> ByIssueCode, IReadOnlyList<(string Month, long DetectedCount)> Trend);
+
 /// <summary>
 /// Truy vấn kho báo cáo ClickHouse (QT-RP1). Mọi phương thức nhận <see cref="DataScopeContext"/> và lọc phạm vi dữ liệu
 /// ngay trong câu truy vấn (ràng buộc 10): ngữ cảnh không phải cán bộ, tiến trình nền thì không trả dòng nào; cán bộ
@@ -225,4 +259,14 @@ public interface IReportStore
 
     /// <summary>Giao dịch đã công bố, mới nhất trước.</summary>
     Task<IReadOnlyList<PublishedPrice>> PublishedPricesAsync(string? adminUnitCode, string? landTypeCode, TimeRange range, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Danh sách bản ghi lệch trong phạm vi, mới phát hiện trước.</summary>
+    Task<PageResult<DataQualityIssueRow>> ListDataQualityIssuesAsync(
+        DataScopeContext scope, DataQualityIssueFilter filter, PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>Một bản ghi lệch trong phạm vi; null khi không có hoặc ngoài phạm vi.</summary>
+    Task<DataQualityIssueRow?> FindDataQualityIssueAsync(DataScopeContext scope, Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Tổng hợp bản ghi lệch còn mở và xu hướng theo tháng trong phạm vi.</summary>
+    Task<DataQualitySummaryTotals> DataQualitySummaryAsync(DataScopeContext scope, CancellationToken cancellationToken);
 }

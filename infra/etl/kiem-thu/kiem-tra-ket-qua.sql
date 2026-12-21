@@ -37,3 +37,10 @@ WHERE (SELECT count() FROM reporting.dim_admin_unit) != 4
 UNION ALL
 SELECT 'etl_run: lần build đạt phải ghi mốc tổng hợp'
 WHERE (SELECT count() FROM reporting.etl_run) < 1
+UNION ALL
+SELECT 'fact_sync_error: cần 3 bản ghi lệch, 2 đang mở, 1 đã xử lý; giữ mã thửa và đơn vị'
+WHERE (SELECT count() FROM reporting.fact_sync_error) != 3
+   OR (SELECT countIf(status IN ('open', 'investigating')) FROM reporting.fact_sync_error) != 2
+   OR (SELECT countIf(locked_parcel = 1) FROM reporting.fact_sync_error) != 1
+   OR (SELECT countIf(parcel_code IS NULL OR admin_unit_code IS NULL) FROM reporting.fact_sync_error) != 0
+   OR (SELECT countIf(issue_code = 'e_area_diff' AND parcel_code = 'GL-0001' AND admin_unit_code = 'GL001') FROM reporting.fact_sync_error) != 1

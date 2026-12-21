@@ -9,7 +9,7 @@ namespace Gddd.Reporting.Infrastructure.ClickHouse;
 /// <c>admin_unit_code IN</c> danh sách đó; mọi ngữ cảnh khác (không phải cán bộ hoặc tiến trình nền, quản trị hệ thống
 /// không có địa bàn) thì điều kiện luôn sai, không trả dòng nào.
 /// </summary>
-public sealed class ClickHouseReportStore(ClickHouseClient client) : IReportStore
+public sealed partial class ClickHouseReportStore(ClickHouseClient client) : IReportStore
 {
     /// <summary>Bốn điều kiện Điều 55 (enum verification_condition_code), luôn đủ bốn dòng.</summary>
     public static IReadOnlyList<string> Article55Conditions { get; } = ["has_certificate", "no_dispute", "no_seizure", "within_term"];

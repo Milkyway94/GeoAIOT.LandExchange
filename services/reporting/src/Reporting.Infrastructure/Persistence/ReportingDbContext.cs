@@ -135,6 +135,10 @@ public sealed class ReportingDbContext(DbContextOptions<ReportingDbContext> opti
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<DataQualityThreshold>> ListAllThresholdsAsync(CancellationToken cancellationToken) =>
+        await Thresholds.AsNoTracking().OrderBy(e => e.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt) =>
         AuditRecorder.Record(this, entry, actor, requestId, occurredAt);
 

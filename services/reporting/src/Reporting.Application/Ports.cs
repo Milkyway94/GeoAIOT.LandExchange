@@ -179,6 +179,9 @@ public interface IReportingRepository
     /// <summary>Danh sách ngưỡng.</summary>
     Task<PageResult<DataQualityThreshold>> ListThresholdsAsync(PageRequest page, CancellationToken cancellationToken);
 
+    /// <summary>Toàn bộ ngưỡng (để ánh xạ severity theo mã lỗi khi đọc chất lượng dữ liệu).</summary>
+    Task<IReadOnlyList<DataQualityThreshold>> ListAllThresholdsAsync(CancellationToken cancellationToken);
+
     /// <summary>
     /// Ghi một bản ghi kiểm toán vào outbox (sự kiện audit.entry_recorded) trong cùng giao dịch với thay đổi nghiệp vụ
     /// của lần <see cref="SaveAsync"/> kế tiếp. Không có tham số nào bỏ qua được bước này (ràng buộc 6).

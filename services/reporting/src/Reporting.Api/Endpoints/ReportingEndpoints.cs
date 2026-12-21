@@ -221,15 +221,27 @@ public static class ReportingEndpoints
 
     private static void MapDataQuality(IEndpointRouteBuilder app)
     {
-        // Bản ghi lệch nằm ở land-parcel-service (sync_error_queue). Kho báo cáo chưa có bảng từ CDC (QT-DQ7: dbt model
-        // trong infra/etl chưa dựng), nên ba đường đọc trả 503 sau khi kiểm quyền; resolve giữ 503 (CẦN CHỐT: CC-234).
-        app.MapGet("/admin/data-quality/issues", IResult () => throw DataQualityCommands.IssuesNotConnected())
+        // Ba đường đọc đọc fact_sync_error từ CDC/dbt (QT-DQ7), lọc phạm vi ở tầng truy vấn; role thống kê chỉ đọc
+        // tổng hợp (QT-DQ3). Resolve vẫn 503 tới khi CC-234 chốt kênh chuyển tiếp.
+        app.MapGet("/admin/data-quality/issues", async (HttpContext http, DataQualityCommands c) =>
+        {
+            var query = new DataQualityIssueQuery(
+                Page(http), Text(http, "issue_code"), Text(http, "admin_unit_code"), Text(http, "severity"), Text(http, "status"));
+            return Ok(await c.ListIssuesAsync(
+                OfficerPermissionFilter.Scope(http), OfficerPermissionFilter.Actor(http), query, http.RequestAborted));
+        }).RequireOfficerPermission(ReportingPermissions.DataQualityRead);
+
+        app.MapGet("/admin/data-quality/issues/{id:guid}", async (Guid id, HttpContext http, DataQualityCommands c) =>
+            Ok(await c.GetIssueAsync(
+                OfficerPermissionFilter.Scope(http), OfficerPermissionFilter.Actor(http), id, http.RequestAborted)))
             .RequireOfficerPermission(ReportingPermissions.DataQualityRead);
-        app.MapGet("/admin/data-quality/issues/{id:guid}", IResult (Guid id) => throw DataQualityCommands.IssuesNotConnected())
-            .RequireOfficerPermission(ReportingPermissions.DataQualityRead);
+
         app.MapPost("/admin/data-quality/issues/{id:guid}/resolve", IResult (Guid id) => throw DataQualityCommands.IssuesNotConnected())
             .RequireOfficerPermission(ReportingPermissions.DataQualityResolve);
-        app.MapGet("/admin/data-quality/summary", IResult () => throw DataQualityCommands.IssuesNotConnected())
+
+        app.MapGet("/admin/data-quality/summary", async (HttpContext http, DataQualityCommands c) =>
+            Ok(await c.SummaryAsync(
+                OfficerPermissionFilter.Scope(http), OfficerPermissionFilter.Actor(http), http.RequestAborted)))
             .RequireOfficerPermission(ReportingPermissions.DataQualityRead);
 
         app.MapGet("/admin/data-quality/thresholds", async (HttpContext http, DataQualityCommands c) =>

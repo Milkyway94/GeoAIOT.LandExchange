@@ -130,6 +130,38 @@ def build():
     c4 = "00000000-0000-4000-8000-0000000c0004"
     c5 = "00000000-0000-4000-8000-0000000c0005"
     c6 = "00000000-0000-4000-8000-0000000c0006"
+
+    sync_errors = topic("gddd.land_parcel.sync_error_queue")
+    sync_errors.emit("r", {
+        "id": "00000000-0000-4000-8000-000000110001", "endpoint_code": "ilis", "sync_job_id": None,
+        "error_code": "e_area_diff", "parcel_id": p1, "case_id": c1, "payment_transaction_id": None,
+        "occurrence_count": 2, "first_seen_at": ts("2026-11-25T09:00:00+07:00"),
+        "last_seen_at": ts("2026-11-26T10:00:00+07:00"), "status": "open",
+        "resolution_action": None, "resolved_by": None, "resolved_at": None,
+        "locked_parcel": True, "created_at": ts("2026-11-25T09:00:00+07:00"),
+        "updated_at": ts("2026-11-26T10:00:00+07:00"), "version": 2,
+        "admin_unit_code": "GL001", "treasury_reconciliation_id": None,
+    }, next_lsn())
+    sync_errors.emit("r", {
+        "id": "00000000-0000-4000-8000-000000110002", "endpoint_code": "ilis", "sync_job_id": None,
+        "error_code": "e_cert_not_found", "parcel_id": p2, "case_id": c2, "payment_transaction_id": None,
+        "occurrence_count": 1, "first_seen_at": ts("2026-10-15T09:00:00+07:00"),
+        "last_seen_at": ts("2026-10-15T09:00:00+07:00"), "status": "open",
+        "resolution_action": None, "resolved_by": None, "resolved_at": None,
+        "locked_parcel": False, "created_at": ts("2026-10-15T09:00:00+07:00"),
+        "updated_at": ts("2026-10-15T09:00:00+07:00"), "version": 1,
+        "admin_unit_code": "GL002", "treasury_reconciliation_id": None,
+    }, next_lsn())
+    sync_errors.emit("r", {
+        "id": "00000000-0000-4000-8000-000000110003", "endpoint_code": "ilis", "sync_job_id": None,
+        "error_code": "e_other", "parcel_id": p1, "case_id": c1, "payment_transaction_id": None,
+        "occurrence_count": 1, "first_seen_at": ts("2026-11-02T09:00:00+07:00"),
+        "last_seen_at": ts("2026-11-02T09:00:00+07:00"), "status": "resolved",
+        "resolution_action": "confirm_platform", "resolved_by": BRANCH, "resolved_at": ts("2026-11-03T09:00:00+07:00"),
+        "locked_parcel": False, "created_at": ts("2026-11-02T09:00:00+07:00"),
+        "updated_at": ts("2026-11-03T09:00:00+07:00"), "version": 2,
+        "admin_unit_code": "GL001", "treasury_reconciliation_id": None,
+    }, next_lsn())
     tc = topic("gddd.shared.transaction_case")
     tc.emit("r", case(c1, "transfer", "completed", p1, "GL001", "2026-11-05T09:00:00+07:00",
                       "2026-11-25T10:00:00+07:00", "1000000000", True, 8), next_lsn())

@@ -196,7 +196,7 @@ public sealed class WorkflowApiTests(ReportingAppFixture app)
     }
 
     [Fact]
-    public async Task Data_quality_thresholds_need_if_match_and_issue_queue_is_not_connected()
+    public async Task Data_quality_thresholds_need_if_match_and_reads_use_cdc_queue()
     {
         var (listStatus, list) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/thresholds", TestData.StatsCity));
         Assert.True(listStatus == HttpStatusCode.OK, list);
@@ -206,9 +206,63 @@ public sealed class WorkflowApiTests(ReportingAppFixture app)
         var (noMatch, _) = await ReadAsync(await app.SendAsync(HttpMethod.Put, "/api/v1/admin/data-quality/thresholds/area_diff_pct", TestData.StatsCity, JsonContent.Create(change)));
         Assert.Equal(HttpStatusCode.BadRequest, noMatch);
 
-        var (issues, error) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues", TestData.StatsCity));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, issues);
-        OpenApiContract.AssertError(error, "INTEGRATION_NOT_CONNECTED");
+        // QT-DQ3: role thống kê chỉ đọc tổng hợp; danh sách bản ghi lệch bị từ chối.
+        var (statsIssues, statsError) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues", TestData.StatsCity));
+        Assert.Equal(HttpStatusCode.Forbidden, statsIssues);
+        OpenApiContract.AssertError(statsError, "PERMISSION_DENIED");
+
+        var (status, body) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues", TestData.DataQuality));
+        Assert.True(status == HttpStatusCode.OK, body + CapturedLog.Dump());
+        OpenApiContract.AssertResponse("/admin/data-quality/issues", "get", 200, body);
+        var json = JsonNode.Parse(body)!;
+        var rows = json["data"]!.AsArray();
+        Assert.Equal(3, rows.Count);
+        Assert.Equal(3, (int)json["meta"]!["total_items"]!);
+        Assert.NotNull(json["meta"]!["aggregated_at"]);
+        var newest = rows[0]!;
+        Assert.Equal("00000000-0000-4000-8000-000000110001", newest["id"]!.GetValue<string>());
+        Assert.Equal(newest["id"]!.GetValue<string>(), newest["sync_error_id"]!.GetValue<string>());
+        Assert.Equal("e_area_diff", newest["issue_code"]!.GetValue<string>());
+        Assert.Equal("high", newest["severity"]!.GetValue<string>());
+        Assert.Equal("GL-0001", newest["parcel_code"]!.GetValue<string>());
+        Assert.Equal("GL001", newest["admin_unit"]!["code"]!.GetValue<string>());
+        Assert.Equal("ward", newest["admin_unit"]!["level"]!.GetValue<string>());
+        Assert.True(newest["blocks_transaction"]!.GetValue<bool>());
+        Assert.Null(newest["platform_value"]);
+        Assert.Null(newest["external_value"]);
+
+        var (filteredStatus, filtered) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues?issue_code=e_area_diff&severity=high&status=open", TestData.DataQuality));
+        Assert.Equal(HttpStatusCode.OK, filteredStatus);
+        Assert.Single(JsonNode.Parse(filtered)!["data"]!.AsArray());
+        var (byUnitStatus, byUnit) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues?admin_unit_code=GL002", TestData.DataQuality));
+        Assert.Equal(HttpStatusCode.OK, byUnitStatus);
+        Assert.Single(JsonNode.Parse(byUnit)!["data"]!.AsArray());
+        var (badStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues?status=khong-ton-tai", TestData.DataQuality));
+        Assert.Equal(HttpStatusCode.BadRequest, badStatus);
+
+        var detailUrl = "/api/v1/admin/data-quality/issues/00000000-0000-4000-8000-000000110001";
+        var (detailStatus, detail) = await ReadAsync(await app.SendAsync(HttpMethod.Get, detailUrl, TestData.DataQuality));
+        Assert.True(detailStatus == HttpStatusCode.OK, detail);
+        OpenApiContract.AssertResponse("/admin/data-quality/issues/{id}", "get", 200, detail);
+        Assert.Equal("e_area_diff", JsonNode.Parse(detail)!["data"]!["issue_code"]!.GetValue<string>());
+        var (statsDetail, _) = await ReadAsync(await app.SendAsync(HttpMethod.Get, detailUrl, TestData.StatsCity));
+        Assert.Equal(HttpStatusCode.Forbidden, statsDetail);
+        var (notFound, _) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues/00000000-0000-4000-8000-000000119999", TestData.DataQuality));
+        Assert.Equal(HttpStatusCode.NotFound, notFound);
+
+        var (summaryStatus, summary) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/summary", TestData.StatsCity));
+        Assert.True(summaryStatus == HttpStatusCode.OK, summary);
+        OpenApiContract.AssertResponse("/admin/data-quality/summary", "get", 200, summary);
+        var sum = JsonNode.Parse(summary)!;
+        Assert.Equal(2, (int)sum["data"]!["open_issue_count"]!);
+        Assert.Equal(1, (int)sum["data"]!["blocking_issue_count"]!);
+        Assert.Equal(6, sum["data"]!["by_issue_code"]!.AsArray().Count);
+        Assert.Contains(sum["data"]!["trend"]!.AsArray(), t => t!["month"]!.GetValue<string>() == "2026-11" && (int)t["detected_count"]! == 2);
+        Assert.NotNull(sum["meta"]!["aggregated_at"]);
+
+        var (resolveStatus, resolveError) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/data-quality/issues/00000000-0000-4000-8000-000000110001/resolve", TestData.DataQuality, JsonContent.Create(new JsonObject())));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, resolveStatus);
+        OpenApiContract.AssertError(resolveError, "INTEGRATION_NOT_CONNECTED");
     }
 
     [Fact]

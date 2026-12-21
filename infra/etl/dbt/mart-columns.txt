@@ -39,6 +39,16 @@ fact_revenue	admin_unit_code	String
 fact_revenue	amount_vnd	Int64
 fact_revenue	settled_at	DateTime64(6, 'UTC')
 fact_revenue	updated_at	DateTime64(6, 'UTC')
+fact_sync_error	sync_error_id	UUID
+fact_sync_error	issue_code	LowCardinality(String)
+fact_sync_error	admin_unit_code	Nullable(String)
+fact_sync_error	parcel_code	Nullable(String)
+fact_sync_error	status	LowCardinality(String)
+fact_sync_error	occurrence_count	UInt32
+fact_sync_error	detected_at	DateTime64(6, 'UTC')
+fact_sync_error	last_seen_at	DateTime64(6, 'UTC')
+fact_sync_error	locked_parcel	UInt8
+fact_sync_error	updated_at	DateTime64(6, 'UTC')
 fact_transaction_case	case_id	UUID
 fact_transaction_case	case_type	LowCardinality(String)
 fact_transaction_case	state	LowCardinality(String)

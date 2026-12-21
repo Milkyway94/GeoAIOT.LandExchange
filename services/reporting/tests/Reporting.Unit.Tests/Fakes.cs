@@ -77,6 +77,9 @@ internal sealed class FakeRepository : IReportingRepository
     public Task<PageResult<DataQualityThreshold>> ListThresholdsAsync(PageRequest page, CancellationToken cancellationToken) =>
         Task.FromResult(new PageResult<DataQualityThreshold>([.. Thresholds], Thresholds.Count));
 
+    public Task<IReadOnlyList<DataQualityThreshold>> ListAllThresholdsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DataQualityThreshold>>([.. Thresholds]);
+
     public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt)
     {
         Audits.Add(entry);
@@ -167,6 +170,26 @@ internal sealed class FakeReportStore : IReportStore
 
     public Task<IReadOnlyList<PublishedPrice>> PublishedPricesAsync(string? adminUnitCode, string? landTypeCode, TimeRange range, int limit, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<PublishedPrice>>([new PublishedPrice("2026-11", "GL001", "ODT", null, 100m, 10)]);
+
+    public DataQualityIssueRow? Issue { get; set; }
+
+    public Task<PageResult<DataQualityIssueRow>> ListDataQualityIssuesAsync(DataScopeContext scope, DataQualityIssueFilter filter, PageRequest page, CancellationToken cancellationToken)
+    {
+        Scopes.Add(scope);
+        return Task.FromResult(new PageResult<DataQualityIssueRow>(Issue is null ? [] : [Issue], Issue is null ? 0 : 1));
+    }
+
+    public Task<DataQualityIssueRow?> FindDataQualityIssueAsync(DataScopeContext scope, Guid id, CancellationToken cancellationToken)
+    {
+        Scopes.Add(scope);
+        return Task.FromResult(Issue is not null && Issue.Id == id ? Issue : null);
+    }
+
+    public Task<DataQualitySummaryTotals> DataQualitySummaryAsync(DataScopeContext scope, CancellationToken cancellationToken)
+    {
+        Scopes.Add(scope);
+        return Task.FromResult(new DataQualitySummaryTotals(1, 1, [new DataQualityCodeCount("e_area_diff", 1, 1)], [("2026-11", 1)]));
+    }
 }
 
 internal sealed class FakeStorage : IExportFileStorage

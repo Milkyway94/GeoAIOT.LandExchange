@@ -19,8 +19,10 @@ không vào Kafka, Data Lake hay ClickHouse. Bảng báo cáo không có khoá n
 
 Cột và kiểu của từng bảng ghi ở `dbt/mart-columns.txt`: hợp đồng giữa dbt và reporting-service. `kiem-thu/kiem-thu.sh` so
 bảng dbt sinh ra với tệp này; kiểm thử tích hợp của reporting-service dựng bảng ClickHouse từ chính tệp này.
-`agg_digitization_by_unit` và `etl_run` là đề xuất của task (chưa có trong docs/03 mục 14.2); `fact_officer_workload`,
-`agg_dashboard_daily` chưa dựng vì chưa endpoint nào dùng.
+`agg_digitization_by_unit`, `etl_run` và `fact_sync_error` (đọc cho màn chất lượng dữ liệu, QT-DQ7) là bổ sung theo
+đề xuất của task; `fact_officer_workload`, `agg_dashboard_daily` chưa dựng vì chưa endpoint nào dùng. `fact_sync_error` chỉ
+chứa các cột đã công bố CDC của `land_parcel.sync_error_queue` cộng `parcel_code` tra từ `shared.land_parcel`; không có
+`platform_value`, `external_value`, ghi chú xử lý hay định danh yêu cầu (các cột đó bị loại ở Debezium).
 
 `etl_run` ghi mốc mỗi lần `dbt build` đạt; reporting-service trả `meta.aggregated_at` từ đây và trả 502 `INTEGRATION_UNAVAILABLE` khi
 chưa có lần nào. Lần chạy lỗi không ghi mốc.
@@ -58,5 +60,5 @@ lần hai để kiểm idempotent.
   chỉ được công bố và cấp SELECT theo danh sách cột, nên `column.exclude.list` loại đúng mười cột ngoài danh sách
   (`error_message`, `platform_value`, `external_value`, `resolution_note`, `ilis_parcel_id`, `admin_unit_candidate_codes`,
   `reconcile_request_id`, `requested_by_citizen_id`, `request_payload_sha256`, `resolution_audit_log_id`); thiếu cột nào
-  thì bản chụp ban đầu của Debezium lỗi quyền. Model dbt cho hai bảng này (tên chi nhánh trong báo cáo, màn chất lượng
-  dữ liệu) chưa dựng.
+  thì bản chụp ban đầu của Debezium lỗi quyền. Model `stg_sync_error_queue`/`fact_sync_error` cho màn chất lượng dữ liệu
+  đã dựng; model dbt cho `identity.registry_branch` (tên chi nhánh trong báo cáo) chưa dựng.

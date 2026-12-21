@@ -36,6 +36,7 @@ internal static class TestData
     public static readonly Guid Admin = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d4");
     public static readonly Guid NoPermission = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d5");
     public static readonly Guid Locked = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d6");
+    public static readonly Guid DataQuality = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d7");
     public static readonly Guid Branch = Guid.Parse("00000000-0000-4000-8000-0000000b0001");
 }
 
@@ -162,6 +163,7 @@ public sealed class ReportingAppFixture : IAsyncLifetime
         Add(new FakeOfficer(TestData.Admin, "system_admin", false, [], false, [.. read]));
         Add(new FakeOfficer(TestData.NoPermission, "receiving_officer", false, [TestData.WardA], true, ["case.read"]));
         Add(new FakeOfficer(TestData.Locked, "locked", true, [], false, [.. read]));
+        Add(new FakeOfficer(TestData.DataQuality, "verification_officer", true, [], false, [.. read, "data_quality.read", "data_quality.resolve", "export.small"]));
     }
 
     private void Add(FakeOfficer officer) => Access.Officers[officer.Id] = officer;

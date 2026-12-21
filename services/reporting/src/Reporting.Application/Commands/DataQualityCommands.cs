@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Gddd.DataScope;
 using Gddd.Errors;
 using Gddd.Outbox;
 using Gddd.Reporting.Application.Queries;
@@ -15,12 +16,11 @@ namespace Gddd.Reporting.Application.Commands;
 public sealed record ThresholdChange(decimal Value, DataQualitySeverity? Severity, bool? BlocksTransaction, bool? IsActive, string? BasisNote);
 
 /// <summary>
-/// Chất lượng dữ liệu (docs/04 mục 3.23). Ngưỡng (QT-DQ4) đọc, sửa đầy đủ trên reporting.data_quality_threshold.
-/// Danh sách bản ghi lệch, tổng hợp và xử lý (QT-DQ1–QT-DQ3, QT-DQ5, QT-DQ6) cần land_parcel.sync_error_queue: bảng này
-/// không thuộc publication CDC và không có RPC đọc, nên các đường đó trả 503 INTEGRATION_NOT_CONNECTED sau khi kiểm quyền
-/// (Cần sửa hợp đồng, báo cáo T4.1).
+/// Chất lượng dữ liệu (docs/04 mục 3.23). Ngưỡng (QT-DQ4) đọc, sửa trên reporting.data_quality_threshold; ba đường
+/// đọc (danh sách, chi tiết, tổng hợp) đọc fact_sync_error từ kho báo cáo qua đường CDC/dbt (QT-DQ7), lọc phạm vi ở
+/// tầng truy vấn. Đường resolve vẫn trả 503 INTEGRATION_NOT_CONNECTED tới khi CC-234 chốt.
 /// </summary>
-public sealed class DataQualityCommands(IReportingRepository repository, TimeProvider time)
+public sealed partial class DataQualityCommands(IReportingRepository repository, IReportStore store, LegacyProvinceNameOptions legacyNames, TimeProvider time)
 {
     /// <summary>GET /admin/data-quality/thresholds.</summary>
     public async Task<JsonObject> ListThresholdsAsync(PageRequest page, CancellationToken cancellationToken)

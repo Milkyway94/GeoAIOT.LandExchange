@@ -24,6 +24,21 @@ models:
       - name: code
         tests: [not_null, unique]
 
+  - name: fact_sync_error
+    columns:
+      - name: sync_error_id
+        tests: [not_null, unique]
+      - name: issue_code
+        tests:
+          - accepted_values: { arguments: { values: ['e_mismatch_owner', 'e_area_diff', 'e_addr_unresolved', 'e_treasury_ref', 'e_cert_not_found', 'e_other'] } }
+      - name: status
+        tests:
+          - accepted_values: { arguments: { values: ['open', 'investigating', 'resolved', 'ignored'] } }
+      - name: occurrence_count
+        tests: [not_null]
+      - name: detected_at
+        tests: [not_null]
+
   - name: fact_transaction_case
     columns:
       - name: case_id

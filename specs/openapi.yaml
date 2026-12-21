@@ -9153,12 +9153,47 @@ paths:
     get:
       tags:
       - data-quality
-      summary: Danh sách bản ghi lệch, lọc theo loại lệch, đơn vị, mức độ
+      summary: Danh sách bản ghi lệch, lọc theo loại lệch, đơn vị, mức độ, trạng thái
+      description: |
+        Mã quyền data_quality.read, đọc từ kho báo cáo ClickHouse (`fact_sync_error`, nạp qua CDC → dbt từ
+        `land_parcel.sync_error_queue`; docs/04-api.md QT-DQ7). Phạm vi dữ liệu của cán bộ được thực thi ở tầng
+        truy vấn, kể cả khi có tham số admin_unit_code. `role_statistics_officer` gọi đường này nhận `403
+        PERMISSION_DENIED` (QT-DQ3): vai trò đó chỉ được đọc số liệu tổng hợp ở /summary. Mọi dòng là
+        DataQualityIssue; `platform_value` và `external_value` trả `null` vì hai cột không qua CDC, màn hình mở
+        chi tiết từ `GET /admin/sync-errors/{id}` của integration-gateway. `meta` là DataQualityPageMeta kèm
+        `aggregated_at` (QT-RP2).
       security:
       - officerToken: []
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
+      - name: issue_code
+        in: query
+        description: Lọc theo mã loại lệch (enum sync_error_code).
+        schema:
+          $ref: '#/components/schemas/SyncErrorCode'
+      - name: admin_unit_code
+        in: query
+        description: |
+          Lọc theo mã phường, xã hiện hành. Phạm vi dữ liệu của cán bộ được áp ở tầng truy vấn; đơn vị ngoài
+          phạm vi không làm lộ bản ghi ngoài phạm vi.
+        schema:
+          type: string
+      - name: severity
+        in: query
+        description: Lọc theo mức ảnh hưởng nghiệp vụ (enum data_quality_severity).
+        schema:
+          type: string
+          x-pg-enum: data_quality_severity
+          enum:
+          - low
+          - medium
+          - high
+      - name: status
+        in: query
+        description: Lọc theo trạng thái xử lý lệch (enum sync_error_status).
+        schema:
+          $ref: '#/components/schemas/SyncErrorStatus'
       responses:
         '200':
           description: Thành công
@@ -9166,26 +9201,35 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
                     type: array
                     items:
                       $ref: '#/components/schemas/DataQualityIssue'
                   meta:
-                    $ref: '#/components/schemas/PageMeta'
+                    $ref: '#/components/schemas/DataQualityPageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '502':
           $ref: '#/components/responses/ReportingUpstreamUnavailable'
-        '503':
-          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/issues/{id}:
     get:
       tags:
       - data-quality
-      summary: 'Chi tiết một bản ghi lệch: giá trị theo sàn và theo hệ thống ngoài'
+      summary: 'Chi tiết một bản ghi lệch: dữ liệu hồ sơ và tham chiếu giá trị hai bên'
+      description: |
+        Mã quyền data_quality.read, đọc từ kho báo cáo ClickHouse (`fact_sync_error`, docs/04-api.md QT-DQ7),
+        trong phạm vi dữ liệu của cán bộ. `role_statistics_officer` gọi đường này nhận `403 PERMISSION_DENIED`
+        (QT-DQ3). Bản ghi ngoài phạm vi dữ liệu hoặc không tồn tại trả `404 NOT_FOUND`. `platform_value` và
+        `external_value` trả `null` vì hai cột không qua CDC; giá trị theo sàn và theo hệ thống ngoài đọc từ
+        `GET /admin/sync-errors/{id}` của integration-gateway. `meta.aggregated_at` là mốc tổng hợp (QT-RP2).
       security:
       - officerToken: []
       parameters:
@@ -9197,9 +9241,14 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
+                - meta
                 properties:
                   data:
                     $ref: '#/components/schemas/DataQualityIssue'
+                  meta:
+                    $ref: '#/components/schemas/DataQualityMeta'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -9208,13 +9257,14 @@ paths:
           $ref: '#/components/responses/NotFound'
         '502':
           $ref: '#/components/responses/ReportingUpstreamUnavailable'
-        '503':
-          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/issues/{id}/resolve:
     post:
       tags:
       - data-quality
       summary: Xử lý một bản ghi lệch
+      description: |
+        Vẫn trả `503 INTEGRATION_NOT_CONNECTED` sau khi kiểm quyền (CC-234 còn mở: bỏ đường dẫn khỏi hợp đồng
+        hay để reporting-service chuyển tiếp qua một RPC của integration-gateway; docs/04-api.md QT-DQ7).
       security:
       - officerToken: []
       parameters:
@@ -9257,10 +9307,11 @@ paths:
       - data-quality
       summary: 'Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng'
       description: |
-        Mã quyền data_quality.read, trong phạm vi dữ liệu. Hiện thực T4.1 trả 503 INTEGRATION_NOT_CONNECTED sau khi kiểm
-        quyền (danh sách bản ghi lệch nằm ở land-parcel-service, kênh đọc chưa có; CẦN CHỐT: CC-234). Lược đồ data khai ở
-        task T4.C3 (đề xuất của tài liệu) để client dựng sẵn; số liệu chỉ đếm theo issue_code, severity, status của
-        DataQualityIssue, không có trường nhận dạng thửa hay chủ sử dụng.
+        Mã quyền data_quality.read, đọc từ kho báo cáo ClickHouse (`fact_sync_error`, nạp qua CDC → dbt từ
+        `land_parcel.sync_error_queue`; docs/04-api.md QT-DQ7), trong phạm vi dữ liệu của cán bộ. Chỉ trả số liệu
+        tổng hợp cho mọi vai trò có quyền, kể cả `role_statistics_officer` (QT-DQ3): đếm theo issue_code, severity,
+        status của DataQualityIssue, không có trường nhận dạng thửa đất hay chủ sử dụng và không lộ dữ liệu cá
+        nhân. `meta.aggregated_at` là mốc tổng hợp (QT-RP2).
       security:
       - officerToken: []
       responses:
@@ -9272,17 +9323,18 @@ paths:
                 type: object
                 required:
                 - data
+                - meta
                 properties:
                   data:
                     $ref: '#/components/schemas/DataQualitySummary'
+                  meta:
+                    $ref: '#/components/schemas/DataQualityMeta'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '502':
           $ref: '#/components/responses/ReportingUpstreamUnavailable'
-        '503':
-          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/thresholds:
     get:
       tags:
@@ -12681,8 +12733,8 @@ components:
       description: |
         503 INTEGRATION_NOT_CONNECTED (task T4.C2 phần D, đề xuất): kênh dữ liệu từ service nguồn chưa có. Áp cho
         kết xuất chi tiết audit_trail, case_list, integration_call_log, treasury_reconciliation (CC-180 còn mở) và
-        cho danh sách, chi tiết, xử lý bản ghi lệch của chất lượng dữ liệu khi kho chưa có bảng sync_error_queue
-        từ CDC (docs/04 QT-DQ7). Không thử lại tự động.
+        POST /admin/data-quality/issues/{id}/resolve (CC-234 còn mở; ba đường đọc chất lượng dữ liệu đọc qua
+        CDC → dbt → ClickHouse, docs/04 QT-DQ7). Không thử lại tự động.
       content:
         application/json:
           schema:
@@ -20890,6 +20942,21 @@ components:
               price_per_m2_vnd:
                 type: integer
                 minimum: 0
+    DataQualityMeta:
+      type: object
+      description: Mốc tổng hợp của phản hồi chất lượng dữ liệu (QT-RP2).
+      required:
+      - aggregated_at
+      properties:
+        aggregated_at:
+          type: string
+          format: date-time
+          description: Mốc tổng hợp số liệu, kèm múi giờ
+    DataQualityPageMeta:
+      description: Phân trang danh sách bản ghi lệch kèm mốc tổng hợp (QT-RP2, QT-DQ7).
+      allOf:
+      - $ref: '#/components/schemas/PageMeta'
+      - $ref: '#/components/schemas/DataQualityMeta'
     DataQualityIssue:
       type: object
       description: |
@@ -20905,11 +20972,15 @@ components:
         id:
           type: string
           format: uuid
+          description: Mã bản ghi lệch, cùng giá trị với sync_error_id (land_parcel.sync_error_queue.id).
         sync_error_id:
           type:
           - string
           - 'null'
           format: uuid
+          description: |
+            Mã bản ghi land_parcel.sync_error_queue.id, cùng giá trị với id. Dùng để mở
+            GET /admin/sync-errors/{id} của integration-gateway cho giá trị hai bên.
         issue_code:
           $ref: '#/components/schemas/SyncErrorCode'
         severity:
@@ -20919,29 +20990,43 @@ components:
           - low
           - medium
           - high
+          description: |
+            Mức ảnh hưởng nghiệp vụ lấy từ data_quality_threshold đang hiệu lực có flag_error_code
+            khớp issue_code; không có ngưỡng khớp thì fallback medium.
         parcel_code:
           type:
           - string
           - 'null'
+          description: Mã thửa đất lấy từ shared.land_parcel qua CDC; null khi chưa gắn thửa.
         admin_unit:
           $ref: '#/components/schemas/AdminUnitRef'
         platform_value:
           type:
           - string
           - 'null'
+          description: |
+            Luôn null ở đường đọc báo cáo vì cột platform_value bị loại khỏi CDC (QT-DQ7);
+            giá trị thực đọc từ GET /admin/sync-errors/{id} của integration-gateway.
         external_value:
           type:
           - string
           - 'null'
+          description: |
+            Luôn null ở đường đọc báo cáo vì cột external_value bị loại khỏi CDC (QT-DQ7);
+            giá trị thực đọc từ GET /admin/sync-errors/{id} của integration-gateway.
         detected_at:
           type: string
           format: date-time
+          description: Thời điểm phát hiện lần đầu, lấy từ sync_error_queue.first_seen_at.
         occurrence_count:
           type: integer
+          description: Số lần lặp lại cùng lỗi trên cùng đối tượng.
         status:
           $ref: '#/components/schemas/SyncErrorStatus'
         blocks_transaction:
           type: boolean
+          description: Lấy từ sync_error_queue.locked_parcel; true nghĩa là thửa đang bị tạm khoá giao
+            dịch (QT-DQ4).
     CaseVolumeReport:
       type: object
       description: data của GET /admin/reports/case-volume (task T4.C3, đề xuất của tài liệu, theo hiện
@@ -21128,8 +21213,10 @@ components:
     DataQualitySummary:
       type: object
       description: |
-        data của GET /admin/data-quality/summary (task T4.C3, đề xuất của tài liệu; endpoint còn trả 503 tới khi CC-234
-        chốt kênh đọc). Đếm bản ghi lệch còn mở (status open, investigating) trong phạm vi dữ liệu của cán bộ.
+        data của GET /admin/data-quality/summary (task T4.C3, đề xuất của tài liệu). Đọc từ kho báo cáo ClickHouse
+        (fact_sync_error nạp qua CDC → dbt, QT-DQ7), trả số liệu tổng hợp cho mọi vai trò có data_quality.read kể cả
+        statistics_officer (QT-DQ3); không có trường nhận dạng thửa đất hay chủ sử dụng. Đếm bản ghi lệch còn mở
+        (status open, investigating) trong phạm vi dữ liệu của cán bộ.
       required:
       - open_issue_count
       - blocking_issue_count
