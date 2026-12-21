@@ -59,6 +59,9 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     /// <summary>citizen.</summary>
     public DbSet<Citizen> Citizens => Set<Citizen>();
 
+    /// <summary>delegation (uỷ quyền công dân, docs/06 mục 6).</summary>
+    public DbSet<Delegation> Delegations => Set<Delegation>();
+
     /// <summary>consent.</summary>
     public DbSet<Consent> Consents => Set<Consent>();
 
@@ -94,6 +97,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         npgsql.MapEnum<DataSubjectRequestStatus>("data_subject_request_status", Schema, translator);
         npgsql.MapEnum<DataSubjectRequestDueBasis>("data_subject_request_due_basis", Schema, translator);
         npgsql.MapEnum<DataSubjectRequestActionCode>("data_subject_request_action_code", Schema, translator);
+        npgsql.MapEnum<DelegationStatus>("delegation_status", Schema, translator);
+        npgsql.MapEnum<DocumentSignatureStatus>("document_signature_status", CommonSchema, translator);
         npgsql.MapEnum<NotificationChannel>("notification_channel", CommonSchema, translator);
         npgsql.MapEnum<CaseType>("case_type", CommonSchema, translator);
     }
@@ -124,6 +129,12 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         modelBuilder.Entity<Citizen>(b =>
         {
             b.ToTable("citizen");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Version).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<Delegation>(b =>
+        {
+            b.ToTable("delegation");
             b.HasKey(e => e.Id);
             b.Property(e => e.Version).IsConcurrencyToken();
         });

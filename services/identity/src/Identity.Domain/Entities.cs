@@ -580,3 +580,116 @@ public sealed class PersonalDataField
     /// <summary>shown_to_subject.</summary>
     public bool ShownToSubject { get; set; }
 }
+
+
+/// <summary>
+/// Uỷ quyền công dân (bảng <c>identity.delegation</c>, docs/06 mục 6). Người uỷ quyền (principal) cho
+/// người được uỷ quyền (agent) thực hiện tập hành động trong phạm vi thời hạn; chỉ có hiệu lực sau khi
+/// cán bộ xác nhận văn bản công chứng (verified_by/verified_at, QT-ID8).
+/// </summary>
+public sealed class Delegation
+{
+    /// <summary>id.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>principal_citizen_id.</summary>
+    public Guid PrincipalCitizenId { get; set; }
+
+    /// <summary>agent_citizen_id.</summary>
+    public Guid AgentCitizenId { get; set; }
+
+    /// <summary>relationship (quan hệ tự khai).</summary>
+    public string? Relationship { get; set; }
+
+    /// <summary>scope_parcel_id (tham chiếu shared.land_parcel.id; null là mọi thửa).</summary>
+    public Guid? ScopeParcelId { get; set; }
+
+    /// <summary>scope_actions (text[]): tập con submit_case, upload_document, pay_fee.</summary>
+    public string[] ScopeActions { get; set; } = [];
+
+    /// <summary>deed_document_key (khoá lưu trong document-service, không lộ ra API).</summary>
+    public string DeedDocumentKey { get; set; } = string.Empty;
+
+    /// <summary>deed_notary_org.</summary>
+    public string? DeedNotaryOrg { get; set; }
+
+    /// <summary>deed_signature_status.</summary>
+    public DocumentSignatureStatus DeedSignatureStatus { get; set; } = DocumentSignatureStatus.NotApplicable;
+
+    /// <summary>valid_from.</summary>
+    public DateOnly ValidFrom { get; set; }
+
+    /// <summary>valid_to.</summary>
+    public DateOnly ValidTo { get; set; }
+
+    /// <summary>status.</summary>
+    public DelegationStatus Status { get; set; } = DelegationStatus.PendingVerification;
+
+    /// <summary>verified_by (cán bộ xác nhận; null khi chờ xác nhận).</summary>
+    public Guid? VerifiedBy { get; set; }
+
+    /// <summary>verified_at (thời điểm cán bộ xác nhận).</summary>
+    public DateTimeOffset? VerifiedAt { get; set; }
+
+    /// <summary>revoked_at.</summary>
+    public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>revoke_reason.</summary>
+    public string? RevokeReason { get; set; }
+
+    /// <summary>created_at.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>updated_at.</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>version (khoá lạc quan).</summary>
+    public int Version { get; set; } = 1;
+
+    /// <summary>Cán bộ xác nhận văn bản công chứng: pending_verification → active (QT-ID8).</summary>
+    public void Activate(Guid officerId, DateTimeOffset now)
+    {
+        if (Status == DelegationStatus.Active)
+        {
+            return;
+        }
+
+        if (Status != DelegationStatus.PendingVerification)
+        {
+            throw new InvalidOperationException("Chỉ xác nhận được uỷ quyền đang chờ xác nhận.");
+        }
+
+        Status = DelegationStatus.Active;
+        VerifiedBy = officerId;
+        VerifiedAt = now;
+        UpdatedAt = now;
+        Version++;
+    }
+
+    /// <summary>Thu hồi ngay (AC-043); gọi lại không đổi gì.</summary>
+    public void Revoke(DateTimeOffset now)
+    {
+        if (Status == DelegationStatus.Revoked)
+        {
+            return;
+        }
+
+        Status = DelegationStatus.Revoked;
+        RevokedAt = now;
+        UpdatedAt = now;
+        Version++;
+    }
+
+    /// <summary>Đánh dấu hết hiệu lực theo ngày (AC-042), trừ khi đã thu hồi.</summary>
+    public void MarkExpired(DateOnly today, DateTimeOffset now)
+    {
+        if (Status is DelegationStatus.Revoked or DelegationStatus.Expired || ValidTo > today)
+        {
+            return;
+        }
+
+        Status = DelegationStatus.Expired;
+        UpdatedAt = now;
+        Version++;
+    }
+}

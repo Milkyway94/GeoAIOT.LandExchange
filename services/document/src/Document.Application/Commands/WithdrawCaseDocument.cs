@@ -24,7 +24,8 @@ public sealed class WithdrawCaseDocumentHandler(
     IDocumentStore store,
     ICaseAccessDirectory cases,
     ActorContext actor,
-    TimeProvider time)
+    TimeProvider time,
+    IDelegationChecker? delegationChecker = null)
 {
     /// <summary>Mã hành động trong nhật ký kiểm toán.</summary>
     public const string AuditAction = "case_document.withdraw";
@@ -40,7 +41,7 @@ public sealed class WithdrawCaseDocumentHandler(
         }
 
         var caseAccess = await cases.FindAsync(command.CaseId, cancellationToken).ConfigureAwait(false);
-        UploadCaseDocumentHandler.EnsureCitizenMayUpload(caseAccess, citizenId);
+        await UploadCaseDocumentHandler.EnsureCitizenMayUploadAsync(caseAccess, citizenId, delegationChecker, cancellationToken).ConfigureAwait(false);
 
         // Công dân chỉ thấy tệp chính mình tải (lớp 1 lọc theo uploaded_by_citizen_id, lớp 2 là
         // p_case_document_citizen): tệp của bên khác trả NOT_FOUND như tệp không có.

@@ -67,6 +67,9 @@ message GetCaseAccessContextResponse {
   // có quyết định. Trả lại hồ sơ (return, trạng thái returned) không phải quyết định về nội dung, không tính.
   // document-service dùng làm mốc start_event = decision_issued.
   optional google.protobuf.Timestamp decision_issued_at = 12;
+  // Thêm ở task hiện thực luồng uỷ quyền công dân (đề xuất của tài liệu): identity.delegation.id dùng để
+  // tạo hồ sơ khi người tạo là người được uỷ quyền; vắng khi hồ sơ do chính chủ sử dụng tạo.
+  optional string created_via_delegation_id = 13;
 }
 
 // Khoá định danh của một bên trong hồ sơ, ứng với một dòng transaction.case_party.
@@ -77,11 +80,15 @@ message CasePartyRef {
   gddd.common.v1.CasePartyRole role = 2;
   // case_party.party_kind.
   gddd.common.v1.PartyKind party_kind = 3;
-  // case_party.citizen_id.
+  // case_party.citizen_id. Trong hồ sơ tạo theo uỷ quyền (đề xuất của tài liệu): transaction_case có
+  // created_by_citizen_id = người được uỷ quyền (agent), created_via_delegation_id = uỷ quyền; bên tham gia
+  // thay mặt người uỷ quyền (principal) có citizen_id = principal và delegation_id = uỷ quyền.
   optional string citizen_id = 4;
   // case_party.organization_id.
   optional string organization_id = 5;
-  // case_party.delegation_id: uỷ quyền mà bên này dùng. Bên gọi kiểm hiệu lực uỷ quyền.
+  // case_party.delegation_id: uỷ quyền mà bên này dùng. Trong hồ sơ tạo theo uỷ quyền (đề xuất của tài liệu):
+  // created_by_citizen_id = người được uỷ quyền, created_via_delegation_id = uỷ quyền, và bên thay mặt người
+  // uỷ quyền có citizen_id = principal và delegation_id = uỷ quyền. Bên gọi kiểm hiệu lực uỷ quyền.
   optional string delegation_id = 6;
 }
 

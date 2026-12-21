@@ -64,6 +64,7 @@ public static class Program
         services.AddScoped<PrivacyRequestViewFactory>();
         services.AddScoped<PrivacyRequestIntakeService>();
         services.AddScoped<PrivacyRequestHandlingService>();
+        services.AddScoped<DelegationService>();
         services.AddScoped<PrivacyDeadlineMonitor>();
         services.AddScoped<ICitizenTokenReader, JwtCitizenTokenReader>();
         services.AddSingleton<IdempotencyGuard>();
@@ -95,6 +96,7 @@ public static class Program
         api.MapCitizenEndpoints();
         api.MapAdminEndpoints();
         api.MapPrivacyEndpoints();
+        api.MapDelegationEndpoints();
         app.MapGrpcService<AccessGrpcService>();
         return app;
     }

@@ -29,7 +29,22 @@ public sealed record CaseAccess(
     Guid? CreatedByCitizenId,
     IReadOnlyList<CaseParty> Parties,
     DateTimeOffset? CompletedAt = null,
-    DateTimeOffset? DecisionIssuedAt = null);
+    DateTimeOffset? DecisionIssuedAt = null,
+    Guid? ParcelId = null,
+    Guid? CreatedViaDelegationId = null);
+
+/// <summary>Kết quả kiểm uỷ quyền cho một hành động công dân (AccessService.CheckDelegation).</summary>
+/// <param name="Allowed">Uỷ quyền đang hiệu lực, đúng phạm vi hành động và thửa.</param>
+/// <param name="DelegationId">Dòng uỷ quyền thoả; null khi không cho phép.</param>
+public sealed record DelegationCheck(bool Allowed, Guid? DelegationId);
+
+/// <summary>Kiểm uỷ quyền công dân qua identity-service (AccessService.CheckDelegation).</summary>
+public interface IDelegationChecker
+{
+    /// <summary>Kiểm principal uỷ quyền cho agent thực hiện action trên parcel (null: mọi thửa); lỗi gRPC thành INTEGRATION_UNAVAILABLE.</summary>
+    Task<DelegationCheck> CheckAsync(
+        Guid principalCitizenId, Guid agentCitizenId, string action, Guid? parcelId, CancellationToken cancellationToken);
+}
 
 /// <summary>Tra khoá kiểm quyền của hồ sơ qua gRPC CaseAccessService.</summary>
 public interface ICaseAccessDirectory
@@ -283,4 +298,7 @@ public sealed class InternalFileLimits
 
     /// <summary>Kích thước lớn nhất của phiếu quyết định chưa ký (SignDocument).</summary>
     public long DecisionPdfMaxBytes { get; set; } = GrpcDefaultMessageBytes;
+
+    /// <summary>Kích thước lớn nhất của văn bản uỷ quyền công chứng (StoreDelegationDeed). Đề xuất của service: 4 MiB.</summary>
+    public long DelegationDeedMaxBytes { get; set; } = GrpcDefaultMessageBytes;
 }

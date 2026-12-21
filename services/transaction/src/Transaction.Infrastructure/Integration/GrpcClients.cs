@@ -349,6 +349,56 @@ public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceCli
 public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null, byte[]? NationalIdHash = null,
     string? FullName = null, string? NationalIdMasked = null);
 
+/// <summary>Gọi AccessService.GetDelegation / CheckDelegation (uỷ quyền công dân).</summary>
+public sealed class GrpcDelegationDirectory(Idn.AccessService.AccessServiceClient client, IOptions<ServiceEndpointsOptions> options) : IDelegationDirectory
+{
+    /// <inheritdoc />
+    public async Task<DelegationDetails?> GetAsync(Guid delegationId, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(
+            o => client.GetDelegationAsync(new Idn.GetDelegationRequest { DelegationId = delegationId.ToString("D") }, o),
+            options.Value.Timeout, cancellationToken, true);
+        if (r is null || !Guid.TryParse(r.Id, out var id) || !Guid.TryParse(r.PrincipalCitizenId, out var principal)
+            || !Guid.TryParse(r.AgentCitizenId, out var agent))
+        {
+            return null;
+        }
+
+        return new DelegationDetails(
+            id, principal, agent,
+            [.. r.ScopeActions],
+            r.HasScopeParcelId && Guid.TryParse(r.ScopeParcelId, out var parcel) ? parcel : null,
+            r.Status,
+            ProtoEnums.Date(r.ValidFrom) ?? DateOnly.MinValue,
+            ProtoEnums.Date(r.ValidTo) ?? DateOnly.MinValue,
+            r.PrincipalFullName,
+            r.PrincipalNationalIdHash.ToByteArray(),
+            r.PrincipalNationalIdMasked);
+    }
+
+    /// <inheritdoc />
+    public async Task<DelegationCheck> CheckAsync(
+        Guid principalCitizenId, Guid agentCitizenId, string action, Guid? parcelId, CancellationToken cancellationToken)
+    {
+        var request = new Idn.CheckDelegationRequest
+        {
+            PrincipalCitizenId = principalCitizenId.ToString("D"),
+            AgentCitizenId = agentCitizenId.ToString("D"),
+            Action = action,
+        };
+        if (parcelId is { } parcel)
+        {
+            request.ParcelId = parcel.ToString("D");
+        }
+
+        var r = await GrpcCall.RunAsync(
+            o => client.CheckDelegationAsync(request, o), options.Value.Timeout, cancellationToken);
+        return new DelegationCheck(
+            r.Allowed,
+            r.HasDelegationId && Guid.TryParse(r.DelegationId, out var id) ? id : null);
+    }
+}
+
 /// <summary>Tra công dân theo định danh VNeID (CC-106).</summary>
 public interface ICitizenDirectory
 {

@@ -538,6 +538,7 @@ services:
       # topic gddd.domain.setting (Kafka ở Gddd__Outbox__BootstrapServers).
       Gddd__Grpc__TransactionService: http://transaction-service:8081
       Gddd__Grpc__LandParcelService: http://land-parcel-service:8081
+      Gddd__Grpc__DocumentService: http://document-service:8081
       Gddd__Keycloak__CitizenClientId: citizen-portal
       Gddd__Keycloak__OfficerClientId: officer-portal
       Gddd__Keycloak__AdminClientId: identity-service-admin

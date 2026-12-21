@@ -1705,6 +1705,13 @@ paths:
       tags:
       - identity
       summary: Uỷ quyền do mình cấp và uỷ quyền mình được nhận
+      description: |
+        Trả danh sách uỷ quyền của chính công dân theo cả hai chiều: `direction = granted` (uỷ quyền mình
+        cấp) và `direction = received` (uỷ quyền mình được nhận). Mỗi phần tử theo lược đồ Delegation; không
+        trả số định danh dạng rõ, chỉ họ tên và số định danh đã che của bên kia. `verified_at` vắng/null khi
+        cán bộ chưa xác nhận; `status` giữ `pending_verification` cho tới khi cán bộ có quyền
+        `delegation.verify` xác nhận, `expired` khi đã quá `valid_to` (AC-042) và `revoked` sau khi người uỷ
+        quyền thu hồi.
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
@@ -1730,6 +1737,21 @@ paths:
       tags:
       - identity
       summary: Tạo uỷ quyền, kèm văn bản công chứng
+      description: |
+        Tạo một dòng identity.delegation ở trạng thái `pending_verification`; trước khi cán bộ xác nhận,
+        người được uỷ quyền không thao tác được (`QT-ID8`). Kiểm dữ liệu (400 `VALIDATION_FAILED`, `details`
+        theo trường): `agent_national_id` đúng 12 chữ số; `scope_actions` không rỗng, không trùng, chỉ gồm
+        `submit_case`, `upload_document`, `pay_fee` và không bao giờ chứa `sign_contract` (`QT-ID6`);
+        `valid_to > valid_from`; `deed_file` bắt buộc là PDF trong giới hạn kích thước của document-service
+        (mặc định 4 MiB, tham số `Documents:DelegationDeedMaxBytes`). `relationship` và `scope_parcel_code`
+        tuỳ chọn; `scope_parcel_code` không tra được thửa trả 400 `VALIDATION_FAILED`, `details` `field =
+        scope_parcel_code`, `issue = not_found`; người uỷ quyền không đứng tên trên thửa trả 403
+        `PERMISSION_DENIED`. Hệ thống gửi tệp tới document-service bằng gRPC
+        `StoreDelegationDeed` (kèm `idempotency_key`) để lưu trong kho đối tượng và kiểm chữ ký số PAdES nhúng
+        trong PDF (`QT-ID7`); document-service trả `deed_document_key` và `deed_signature_status` (`valid`,
+        `invalid`, `expired`, `not_applicable`), chỉ khoá lưu vào `delegation.deed_document_key`. Mọi trạng
+        thái chữ ký vẫn nhận bản ghi ở `pending_verification` để cán bộ xác nhận thủ công. Document-service
+        không phản hồi hoặc không lưu được tệp: 502 `INTEGRATION_UNAVAILABLE`, không tạo bản ghi uỷ quyền.
       requestBody:
         required: true
         content:
@@ -1742,15 +1764,21 @@ paths:
               - valid_from
               - valid_to
               - deed_file
-              description: Theo bảng trường docs/04 mục 3.1 POST /me/delegations (task T2.C3).
+              description: Theo bảng trường docs/04 mục 3.1 POST /me/delegations.
               properties:
                 agent_national_id:
                   type: string
                   pattern: ^[0-9]{12}$
+                  description: Số định danh người được uỷ quyền, đúng 12 chữ số.
                 relationship:
                   type: string
+                  description: Quan hệ tự khai (tuỳ chọn).
                 scope_parcel_code:
                   type: string
+                  description: |
+                    Mã thửa đất giới hạn phạm vi uỷ quyền (tuỳ chọn); không tra được thửa trả 400
+                    VALIDATION_FAILED (`details`: `field = scope_parcel_code`, `issue = not_found`); người
+                    uỷ quyền không đứng tên trên thửa trả 403 PERMISSION_DENIED.
                 scope_actions:
                   type: array
                   minItems: 1
@@ -1761,23 +1789,32 @@ paths:
                     - submit_case
                     - upload_document
                     - pay_fee
+                  description: |
+                    Tập con không rỗng, không trùng của `submit_case`, `upload_document`, `pay_fee`.
+                    `sign_contract` không bao giờ được uỷ quyền; gửi lên trả 400 VALIDATION_FAILED (QT-ID6).
                 valid_from:
                   type: string
                   format: date
+                  description: Ngày bắt đầu hiệu lực của uỷ quyền.
                 valid_to:
                   type: string
                   format: date
+                  description: Ngày kết thúc hiệu lực; bắt buộc và phải sau `valid_from` (400 nếu không).
                 deed_file:
                   type: string
                   contentMediaType: application/pdf
-                  description: Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng.
+                  description: |
+                    Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng; bắt buộc,
+                    tối đa 4 MiB theo mặc định của document-service.
       responses:
         '201':
-          description: Thành công
+          description: Đã tạo uỷ quyền ở trạng thái pending_verification
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     $ref: '#/components/schemas/Delegation'
@@ -1789,16 +1826,31 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '502':
+          description: |
+            INTEGRATION_UNAVAILABLE. document-service không phản hồi hoặc không lưu được văn bản uỷ quyền;
+            chưa tạo bản ghi uỷ quyền.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /me/delegations/{id}:
     delete:
       tags:
       - identity
       summary: Thu hồi uỷ quyền
+      description: |
+        Người uỷ quyền thu hồi uỷ quyền của mình (`AC-043`). Chỉ công dân có `principal_citizen_id` của uỷ
+        quyền trùng người gọi thu hồi được; người khác hoặc `id` không có đều nhận 404 `NOT_FOUND` để không lộ
+        sự tồn tại của bản ghi. Đặt `status = revoked`, `revoked_at` = thời điểm gọi, có hiệu lực ngay với
+        hành động chưa thực hiện; hành động đã thực hiện hợp pháp trước đó giữ nguyên hiệu lực. Trả bản ghi
+        Delegation sau khi thu hồi. Gọi lại trên uỷ quyền đã `revoked` trả 200 với bản ghi hiện có, không đổi
+        `revoked_at` (idempotent).
       parameters:
       - $ref: '#/components/parameters/IdPath'
       responses:
         '200':
-          description: Thành công
+          description: Đã thu hồi
           content:
             application/json:
               schema:
@@ -1812,6 +1864,57 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/delegations/{id}/verify:
+    post:
+      tags:
+      - identity
+      summary: Cán bộ xác nhận văn bản công chứng của uỷ quyền công dân
+      description: |
+        Đề xuất của tài liệu (theo `QT-ID7`, `QT-ID8`): cán bộ có mã quyền `delegation.verify` xác nhận văn
+        bản uỷ quyền đã công chứng trước khi uỷ quyền có hiệu lực. Chuyển `delegation.status` từ
+        `pending_verification` sang `active`, ghi `verified_by` = `identity.officer.id` của người gọi và
+        `verified_at` = thời điểm xác nhận; trả bản ghi Delegation (có `verified_at`). Không có thân yêu cầu
+        hoặc thân rỗng `{}`; trường khác trả 400 `VALIDATION_FAILED`. Mã quyền thiếu: 403
+        `PERMISSION_DENIED`. Không có uỷ quyền: 404 `NOT_FOUND`. Uỷ quyền đã `active`: trả 200 với bản ghi
+        hiện có, không đổi `verified_by`/`verified_at` (idempotent); uỷ quyền đã `revoked` hoặc đã hết hạn
+        `expired`: 422 `CASE_INVALID_TRANSITION` (không còn ở `pending_verification`). Đây là quyết định hành
+        chính: ghi nhật ký kiểm toán kèm người quyết định và ghi mốc lên lớp sổ cái đang là primary
+        (CLAUDE.md ràng buộc 6).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Đã xác nhận, uỷ quyền chuyển sang active
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Delegation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /me/deletion-request:
     post:
       tags:
@@ -14846,12 +14949,15 @@ components:
       - scope_actions
       - valid_from
       - valid_to
-      description: Một dòng identity.delegation, nhìn từ phía công dân gọi (task T2.C3). Không có số định
-        danh rõ.
+      description: |
+        Một dòng identity.delegation, nhìn từ phía công dân gọi. Không có số định danh dạng rõ; chỉ họ tên
+        và số định danh đã che của bên kia. `verified_at` vắng/null cho tới khi cán bộ có quyền
+        `delegation.verify` xác nhận văn bản công chứng.
       properties:
         id:
           type: string
           format: uuid
+          description: identity.delegation.id.
         direction:
           type: string
           enum:
@@ -14863,6 +14969,7 @@ components:
           description: Họ tên bên kia (người được uỷ quyền hoặc người uỷ quyền).
         counterpart_national_id_masked:
           type: string
+          description: Số định danh của bên kia đã che; không bao giờ có số định danh dạng rõ.
         relationship:
           type:
           - string
@@ -14894,6 +15001,9 @@ components:
           - active
           - expired
           - revoked
+          description: |
+            pending_verification chờ cán bộ xác nhận; active có hiệu lực; expired khi quá valid_to (AC-042);
+            revoked khi người uỷ quyền đã thu hồi.
         deed_signature_status:
           $ref: '#/components/schemas/DocumentSignatureStatus'
         verified_at:
@@ -14901,11 +15011,15 @@ components:
           - string
           - 'null'
           format: date-time
+          description: |
+            Thời điểm cán bộ có quyền delegation.verify xác nhận văn bản công chứng (delegation.verified_at);
+            null khi chưa xác nhận.
         revoked_at:
           type:
           - string
           - 'null'
           format: date-time
+          description: Thời điểm người uỷ quyền thu hồi; null khi chưa thu hồi.
         version:
           type: integer
     PrivacyRequestAssign:

@@ -31,6 +31,22 @@ public sealed record OfficerListResult(IReadOnlyList<OfficerSummary> Items, int 
 /// <summary>Dòng delegation thoả điều kiện kiểm uỷ quyền.</summary>
 public sealed record DelegationMatch(Guid DelegationId, DateOnly ValidTo);
 
+/// <summary>Thông tin một uỷ quyền cho service nội bộ (AccessService.GetDelegation), kèm dữ liệu VNeID của người uỷ quyền.</summary>
+/// <param name="Id">delegation.id.</param>
+/// <param name="PrincipalCitizenId">citizen.id của người uỷ quyền.</param>
+/// <param name="AgentCitizenId">citizen.id của người được uỷ quyền.</param>
+/// <param name="ScopeActions">delegation.scope_actions.</param>
+/// <param name="ScopeParcelId">delegation.scope_parcel_id; null là mọi thửa.</param>
+/// <param name="Status">delegation.status snake_case.</param>
+/// <param name="ValidFrom">valid_from.</param>
+/// <param name="ValidTo">valid_to.</param>
+/// <param name="PrincipalFullName">Họ tên người uỷ quyền (VNeID).</param>
+/// <param name="PrincipalNationalIdHash">Băm số định danh người uỷ quyền (32 byte).</param>
+/// <param name="PrincipalNationalIdMasked">Số định danh đã che của người uỷ quyền.</param>
+public sealed record DelegationInfo(
+    Guid Id, Guid PrincipalCitizenId, Guid AgentCitizenId, IReadOnlyList<string> ScopeActions, Guid? ScopeParcelId,
+    string Status, DateOnly ValidFrom, DateOnly ValidTo, string PrincipalFullName, byte[] PrincipalNationalIdHash, string PrincipalNationalIdMasked);
+
 /// <summary>Một đợt rà soát quyền kèm số tài khoản trong phạm vi và số đã rà soát.</summary>
 public sealed record AccessReviewView(AccessReview Review, RegistryBranch? Branch, Officer? OpenedBy, int AccountCount, int ReviewedCount, Officer? ClosedBy = null);
 
@@ -77,6 +93,9 @@ public interface IDirectoryQueries
 
     /// <summary>Công dân theo national_id_hash.</summary>
     Task<Citizen?> FindCitizenByNationalIdHashAsync(byte[] nationalIdHash, CancellationToken cancellationToken);
+
+    /// <summary>Một uỷ quyền theo id (AccessService.GetDelegation); null khi không có.</summary>
+    Task<DelegationInfo?> GetDelegationAsync(Guid delegationId, CancellationToken cancellationToken);
 
     /// <summary>Chi nhánh đang phụ trách phường, xã (registry_branch_coverage có valid_to trống).</summary>
     Task<RegistryBranch?> CurrentBranchForUnitAsync(string adminUnitCode, CancellationToken cancellationToken);

@@ -485,3 +485,24 @@ public sealed class FakeLedgerStatus : ILedgerStatusSource
     public Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken) =>
         Task.FromResult(Layers.TryGetValue(network, out var s) ? s : null);
 }
+
+/// <summary>Uỷ quyền công dân giả (thay identity-service AccessService.GetDelegation/CheckDelegation).</summary>
+public sealed class FakeDelegations : IDelegationDirectory
+{
+    public ConcurrentDictionary<Guid, DelegationDetails> Items { get; } = new();
+
+    public void Add(DelegationDetails details) => Items[details.Id] = details;
+
+    public Task<DelegationDetails?> GetAsync(Guid delegationId, CancellationToken cancellationToken) =>
+        Task.FromResult(Items.TryGetValue(delegationId, out var found) ? found : null);
+
+    public Task<DelegationCheck> CheckAsync(
+        Guid principalCitizenId, Guid agentCitizenId, string action, Guid? parcelId, CancellationToken cancellationToken)
+    {
+        var match = Items.Values.FirstOrDefault(d =>
+            d.PrincipalCitizenId == principalCitizenId && d.AgentCitizenId == agentCitizenId
+            && d.Status == "active" && d.ScopeActions.Contains(action, StringComparer.Ordinal)
+            && (parcelId is null || d.ScopeParcelId is null || d.ScopeParcelId == parcelId));
+        return Task.FromResult(match is null ? new DelegationCheck(false, null) : new DelegationCheck(true, match.Id));
+    }
+}

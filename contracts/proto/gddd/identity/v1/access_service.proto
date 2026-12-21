@@ -68,6 +68,14 @@ service AccessService {
   // thì vắng mặt trong kết quả, không lỗi. Tối đa 200 id mỗi lời gọi; nhiều hơn: INVALID_ARGUMENT.
   rpc BatchGetOfficerNames(BatchGetOfficerNamesRequest) returns (BatchGetOfficerNamesResponse);
 
+  // Thêm ở task hiện thực luồng uỷ quyền công dân (đề xuất của tài liệu): đọc một dòng identity.delegation
+  // theo id cho transaction-service khi tạo hồ sơ theo uỷ quyền, để biết người uỷ quyền, phạm vi, trạng thái
+  // và dữ liệu VNeID của người uỷ quyền (principal_full_name, principal_national_id_hash,
+  // principal_national_id_masked) ghi vào bên tham gia hồ sơ. Không trả số định danh dạng rõ và không ghi
+  // nhật ký giá trị dữ liệu cá nhân. Không có dòng: NOT_FOUND. Mã lỗi khác: INVALID_ARGUMENT (thiếu trường,
+  // id không phải UUID).
+  rpc GetDelegation(GetDelegationRequest) returns (GetDelegationResponse);
+
   // Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.5-DELEGATION-CHECK; đề xuất của tài liệu). Công
   // dân agent_citizen_id có uỷ quyền đang hiệu lực (delegation.status = 'active', valid_from <= ngày
   // tra < valid_to) của principal_citizen_id cho hành động action (một giá trị của
@@ -333,6 +341,38 @@ message BatchGetOfficerNamesRequest {
 message BatchGetOfficerNamesResponse {
   // Cán bộ tìm được; id không có thì vắng mặt.
   repeated OfficerName officers = 1;
+}
+
+message GetDelegationRequest {
+  // identity.delegation.id.
+  string delegation_id = 1;
+}
+
+message GetDelegationResponse {
+  // identity.delegation.id.
+  string id = 1;
+  // identity.delegation.principal_citizen_id (người uỷ quyền).
+  string principal_citizen_id = 2;
+  // identity.delegation.agent_citizen_id (người được uỷ quyền).
+  string agent_citizen_id = 3;
+  // identity.delegation.scope_actions; mỗi phần tử là một hành động trong CSDL.
+  repeated string scope_actions = 4;
+  // identity.delegation.scope_parcel_id; vắng khi uỷ quyền không giới hạn theo một thửa đất.
+  optional string scope_parcel_id = 5;
+  // identity.delegation.status, một giá trị của enum delegation_status.
+  string status = 6;
+  // identity.delegation.valid_from.
+  optional gddd.common.v1.CalendarDate valid_from = 7;
+  // identity.delegation.valid_to.
+  optional gddd.common.v1.CalendarDate valid_to = 8;
+  // citizen.full_name của người uỷ quyền (dữ liệu VNeID đã lưu khi đăng nhập, CLAUDE.md ràng buộc 8).
+  // Không ghi nhật ký.
+  string principal_full_name = 9;
+  // citizen.national_id_hash của người uỷ quyền, đúng 32 byte (băm có muối theo ADR-011, CC-123).
+  // Không ghi nhật ký.
+  bytes principal_national_id_hash = 10;
+  // citizen.national_id_masked của người uỷ quyền (đã che). Không ghi nhật ký.
+  string principal_national_id_masked = 11;
 }
 
 message CheckDelegationRequest {

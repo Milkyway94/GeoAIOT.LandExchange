@@ -184,6 +184,20 @@ public sealed class DirectoryQueries(IdentityDbContext db) : IDirectoryQueries
         db.Citizens.AsNoTracking().FirstOrDefaultAsync(c => c.NationalIdHash == nationalIdHash, cancellationToken);
 
     /// <inheritdoc />
+    public async Task<DelegationInfo?> GetDelegationAsync(Guid delegationId, CancellationToken cancellationToken)
+    {
+        var row = await (from d in db.Delegations.AsNoTracking()
+                         join p in db.Citizens.AsNoTracking() on d.PrincipalCitizenId equals p.Id
+                         where d.Id == delegationId
+                         select new { d, p }).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return row is null
+            ? null
+            : new DelegationInfo(
+                row.d.Id, row.d.PrincipalCitizenId, row.d.AgentCitizenId, row.d.ScopeActions, row.d.ScopeParcelId,
+                EnumText.Of(row.d.Status), row.d.ValidFrom, row.d.ValidTo, row.p.FullName, row.p.NationalIdHash, row.p.NationalIdMasked);
+    }
+
+    /// <inheritdoc />
     public Task<RegistryBranch?> CurrentBranchForUnitAsync(string adminUnitCode, CancellationToken cancellationToken) =>
         db.Branches.AsNoTracking()
             .Where(b => db.Coverage.Any(c => c.BranchId == b.Id && c.AdminUnitCode == adminUnitCode && c.ValidTo == null))

@@ -155,6 +155,50 @@ public sealed class UploadHandlerTests
         Assert.Empty(_storage.Objects);
     }
 
+    [Fact]
+    public async Task Delegated_agent_uploads_while_delegation_allows_and_is_denied_otherwise()
+    {
+        var principal = Guid.CreateVersion7();
+        var agent = Guid.CreateVersion7();
+        var delegationId = Guid.CreateVersion7();
+        var parcelId = Guid.CreateVersion7();
+        _cases.Case = _cases.Case! with
+        {
+            CreatedByCitizenId = agent,
+            CreatedViaDelegationId = delegationId,
+            Parties = [new CaseParty(principal, delegationId)],
+            ParcelId = parcelId,
+        };
+        _actor = new ActorContext();
+        _actor.SetCitizen(agent);
+        var checker = new FakeDelegationChecker(true, delegationId);
+        var handler = new UploadCaseDocumentHandler(_store, _cases, _storage, new FakeVerifier(PdfSignatureOutcome.Valid), _actor, TimeProvider.System, checker);
+
+        var uploaded = await handler.HandleAsync(Command("certificate_scan", TestPdf.Create("uy quyen")), CancellationToken.None);
+        Assert.Equal("certificate_scan", uploaded.Document.DocumentTypeCode);
+        Assert.Equal((principal, agent, "upload_document", (Guid?)parcelId), checker.LastCall);
+
+        checker.Allowed = false;
+        checker.DelegationId = null;
+        var ex = await Assert.ThrowsAsync<GdddException>(() => handler.HandleAsync(Command("certificate_scan", TestPdf.Create("da thu hoi")), CancellationToken.None));
+        Assert.Equal(ErrorCodes.PermissionDenied, ex.Code);
+    }
+
+    private sealed class FakeDelegationChecker(bool allowed, Guid? delegationId) : IDelegationChecker
+    {
+        public bool Allowed { get; set; } = allowed;
+
+        public Guid? DelegationId { get; set; } = delegationId;
+
+        public (Guid Principal, Guid Agent, string Action, Guid? Parcel)? LastCall { get; private set; }
+
+        public Task<DelegationCheck> CheckAsync(Guid principalCitizenId, Guid agentCitizenId, string action, Guid? parcelId, CancellationToken cancellationToken)
+        {
+            LastCall = (principalCitizenId, agentCitizenId, action, parcelId);
+            return Task.FromResult(new DelegationCheck(Allowed, Allowed ? DelegationId : null));
+        }
+    }
+
     private sealed class FakeVerifier(PdfSignatureOutcome outcome) : IPdfSignatureVerifier
     {
         public Task<PdfSignatureVerification> VerifyAsync(ReadOnlyMemory<byte> pdf, CancellationToken cancellationToken) =>

@@ -302,3 +302,35 @@ internal sealed class FakeCaseReferences : ICaseReferenceLookup
         return Task.FromResult(Cases.TryGetValue(caseId, out var found) ? found : null);
     }
 }
+
+/// <summary>Lưu văn bản uỷ quyền giả (thay document-service StoreDelegationDeed).</summary>
+internal sealed class FakeDelegationDocumentStore : IDelegationDocumentStore
+{
+    public ConcurrentDictionary<Guid, StoredDelegationDeed> Stored { get; } = new();
+
+    public ConcurrentQueue<Guid> Calls { get; } = new();
+
+    public string SignatureStatus { get; set; } = "valid";
+
+    public Task<StoredDelegationDeed> StoreAsync(
+        Guid delegationId, Guid principalCitizenId, byte[] content, string? mimeType, string? fileName, string idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        Calls.Enqueue(delegationId);
+        var stored = new StoredDelegationDeed(
+            "delegation-deeds/" + delegationId.ToString("D") + "/" + idempotencyKey[..32] + ".pdf",
+            SHA256.HashData(content),
+            SignatureStatus);
+        Stored[delegationId] = stored;
+        return Task.FromResult(stored);
+    }
+}
+
+/// <summary>Tra thửa và chủ sử dụng giả (thay land-parcel-service).</summary>
+internal sealed class FakeDelegationParcels : IParcelDirectory
+{
+    public ConcurrentDictionary<string, ParcelOwnership> Parcels { get; } = new(StringComparer.Ordinal);
+
+    public Task<ParcelOwnership?> FindByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
+        Task.FromResult(Parcels.TryGetValue(parcelCode, out var parcel) ? parcel : null);
+}

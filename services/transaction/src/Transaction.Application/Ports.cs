@@ -64,6 +64,38 @@ public sealed record ParcelInfo(
     string? TradeStatusReason = null,
     int Version = 1);
 
+/// <summary>Thông tin một uỷ quyền công dân (AccessService.GetDelegation).</summary>
+/// <param name="Id">delegation.id.</param>
+/// <param name="PrincipalCitizenId">citizen.id người uỷ quyền.</param>
+/// <param name="AgentCitizenId">citizen.id người được uỷ quyền.</param>
+/// <param name="ScopeActions">delegation.scope_actions.</param>
+/// <param name="ScopeParcelId">delegation.scope_parcel_id; null là mọi thửa.</param>
+/// <param name="Status">delegation.status snake_case.</param>
+/// <param name="ValidFrom">valid_from.</param>
+/// <param name="ValidTo">valid_to.</param>
+/// <param name="PrincipalFullName">Họ tên người uỷ quyền (VNeID).</param>
+/// <param name="PrincipalNationalIdHash">Băm số định danh người uỷ quyền (32 byte).</param>
+/// <param name="PrincipalNationalIdMasked">Số định danh đã che của người uỷ quyền.</param>
+public sealed record DelegationDetails(
+    Guid Id, Guid PrincipalCitizenId, Guid AgentCitizenId, IReadOnlyList<string> ScopeActions, Guid? ScopeParcelId,
+    string Status, DateOnly ValidFrom, DateOnly ValidTo, string PrincipalFullName, byte[] PrincipalNationalIdHash, string PrincipalNationalIdMasked);
+
+/// <summary>Kết quả kiểm uỷ quyền cho một hành động.</summary>
+/// <param name="Allowed">Có uỷ quyền đang hiệu lực.</param>
+/// <param name="DelegationId">Dòng uỷ quyền thoả; null khi không cho phép.</param>
+public sealed record DelegationCheck(bool Allowed, Guid? DelegationId);
+
+/// <summary>Đọc và kiểm uỷ quyền công dân qua AccessService (identity-service).</summary>
+public interface IDelegationDirectory
+{
+    /// <summary>Một uỷ quyền theo id; null khi không có.</summary>
+    Task<DelegationDetails?> GetAsync(Guid delegationId, CancellationToken cancellationToken);
+
+    /// <summary>Kiểm uỷ quyền đang hiệu lực cho hành động (submit_case, upload_document hoặc pay_fee).</summary>
+    Task<DelegationCheck> CheckAsync(
+        Guid principalCitizenId, Guid agentCitizenId, string action, Guid? parcelId, CancellationToken cancellationToken);
+}
+
 /// <summary>Đọc thửa đất, ngăn chặn, chủ sử dụng, đơn vị hành chính (LandParcelService).</summary>
 public interface IParcelDirectory
 {

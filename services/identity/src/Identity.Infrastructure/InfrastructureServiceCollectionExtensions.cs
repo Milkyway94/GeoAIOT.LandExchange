@@ -20,6 +20,9 @@ public sealed class GrpcEndpointsOptions
 
     /// <summary>Địa chỉ transaction-service (SettingService.GetSettings, task T2.C5).</summary>
     public Uri? TransactionService { get; set; }
+
+    /// <summary>Địa chỉ document-service (StoreDelegationDeed, lưu/kiểm văn bản uỷ quyền công chứng).</summary>
+    public Uri? DocumentService { get; set; }
 }
 
 /// <summary>Đăng ký hạ tầng của identity-service.</summary>
@@ -65,6 +68,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddGrpcClient<LandParcelService.LandParcelServiceClient>(o =>
             o.Address = grpc.LandParcelService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:LandParcelService."));
         services.AddScoped<IAdminUnitDirectory, GrpcAdminUnitDirectory>();
+        services.AddScoped<IParcelDirectory, GrpcParcelDirectory>();
+        services.AddGrpcClient<Gddd.Document.V1.DocumentService.DocumentServiceClient>(o =>
+            o.Address = grpc.DocumentService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:DocumentService."));
+        services.AddScoped<IDelegationDocumentStore, GrpcDelegationDocumentStore>();
 
         // Cấu hình hệ thống (access_review_months) qua SettingService của transaction-service, có đệm và làm mới khi
         // nhận setting.changed (task T2.C5, đề xuất).

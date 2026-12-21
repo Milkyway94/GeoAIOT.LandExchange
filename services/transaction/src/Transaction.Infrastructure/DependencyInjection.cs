@@ -86,6 +86,7 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerScopeChecker, GrpcOfficerScopeChecker>();
         services.TryAddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
+        services.TryAddScoped<IDelegationDirectory, GrpcDelegationDirectory>();
         services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
         // Trạng thái lớp sổ cái qua AnchorService.GetLedgerStatus (QT-AL8): không đọc được thì không cutover (QT-S2a).
         services.TryAddScoped<ILedgerStatusSource, GrpcLedgerStatusSource>();

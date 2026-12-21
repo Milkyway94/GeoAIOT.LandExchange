@@ -59,6 +59,16 @@ service DocumentService {
   // ghi không được thì trả UNAVAILABLE. Không ghi lần INVALID_ARGUMENT, UNAVAILABLE hay thiếu signed_object.
   rpc VerifySignature(VerifySignatureRequest) returns (VerifySignatureResponse);
 
+  // Thêm ở task hiện thực luồng uỷ quyền công dân (đề xuất của tài liệu, docs/04 QT-ID7): lưu văn bản uỷ
+  // quyền đã công chứng do công dân tải lên và kiểm chữ ký số PAdES nhúng trong PDF (chuỗi chứng thư tới tổ
+  // chức công chứng). Trả trạng thái chữ ký số để identity-service ghi delegation.deed_signature_status.
+  // Chữ ký không hợp lệ, hết hạn hoặc tệp không có chữ ký vẫn được lưu và trả trạng thái tương ứng (invalid,
+  // expired, not_applicable) để identity-service giữ uỷ quyền ở pending_verification cho cán bộ xác nhận thủ
+  // công. Khoá lưu (deed_document_key) không bao giờ rời document-service (QT-C11); tệp lưu trong kho đối
+  // tượng của service này. Idempotent theo idempotency_key: gọi lại cùng khoá và cùng nội dung trả đúng kết
+  // quả lần đầu; cùng khoá khác nội dung là IDEMPOTENCY_KEY_REUSED (docs/04 mục 1.5).
+  rpc StoreDelegationDeed(StoreDelegationDeedRequest) returns (StoreDelegationDeedResponse);
+
   // Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
   // cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
   // receive) thành presigned URL ngắn hạn để bên gọi trả cho người dùng (DocumentDownload, QT-C11:
@@ -193,6 +203,33 @@ message StoreRestrictionScanResponse {
   string scanned_document_key = 1;
   // SHA-256 của tệp, đúng 32 byte.
   bytes sha256 = 2;
+}
+
+message StoreDelegationDeedRequest {
+  // identity.delegation.id (UUID).
+  string delegation_id = 1;
+  // identity.citizen.id của người uỷ quyền.
+  string principal_citizen_id = 2;
+  // Nội dung tệp PDF văn bản uỷ quyền đã công chứng.
+  bytes content = 3;
+  // Kiểu MIME bên gọi khai; tệp thực tế phải là PDF (kiểm theo nội dung).
+  string mime_type = 4;
+  // Tên tệp gốc.
+  string file_name = 5;
+  // Khoá chống lặp của bên gọi.
+  string idempotency_key = 6;
+}
+
+message StoreDelegationDeedResponse {
+  // Khoá lưu tệp trong kho đối tượng của document-service, ghi vào identity.delegation.deed_document_key.
+  // Không bao giờ rời document-service qua API (QT-C11).
+  string deed_document_key = 1;
+  // SHA-256 của nội dung tệp, đúng 32 byte.
+  bytes sha256 = 2;
+  // Kết quả kiểm chữ ký số PAdES nhúng trong PDF: một trong "valid", "invalid", "expired",
+  // "not_applicable" (khớp các giá trị của enum common.v1.DocumentSignatureStatus và Postgres
+  // document_signature_status). Giá trị dữ liệu trả về nên là chuỗi, không phải enum giao thức.
+  string deed_signature_status = 3;
 }
 
 message VerifySignatureRequest {

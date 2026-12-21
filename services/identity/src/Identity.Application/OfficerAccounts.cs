@@ -776,5 +776,8 @@ public static class Permissions
 
     /// <summary>Từ chối yêu cầu xoá vì thuộc diện lưu trữ nhà nước.</summary>
     public const string PrivacyRequestRefuse = "privacy.request.refuse";
+
+    /// <summary>Xác nhận văn bản công chứng của uỷ quyền công dân (QT-ID8, đề xuất mới).</summary>
+    public const string DelegationVerify = "delegation.verify";
 }
 

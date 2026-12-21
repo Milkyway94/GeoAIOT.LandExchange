@@ -78,6 +78,10 @@ public sealed class IdentityAppFixture : IAsyncLifetime
     /// <summary>CaseAccessService.GetCaseAccessContext giả (QT-PR14, task T4.9).</summary>
     internal FakeCaseReferences CaseReferences { get; } = new();
 
+    internal FakeDelegationDocumentStore DelegationDocs { get; } = new();
+
+    internal FakeDelegationParcels DelegationParcels { get; } = new();
+
     public IServiceProvider Services => _app!.Services;
 
     public async ValueTask InitializeAsync()
@@ -100,6 +104,7 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                     ["Gddd:Outbox:PollInterval"] = "00:00:00.200",
                     ["Gddd:Grpc:LandParcelService"] = "http://land-parcel.invalid",
                     ["Gddd:Grpc:TransactionService"] = "http://transaction.invalid",
+                    ["Gddd:Grpc:DocumentService"] = "http://document.invalid",
                     ["Gddd:SettingEvents:Enabled"] = "false",
                     // Kiểm thử gọi PrivacyDeadlineWorker.RunOnceAsync trực tiếp thay vì chờ chu kỳ.
                     ["Gddd:PrivacyDeadline:Enabled"] = "false",
@@ -131,6 +136,8 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                 services.AddSingleton<ICaseReferenceLookup>(CaseReferences);
                 services.AddSingleton<IEventPublisher>(Events);
                 services.AddSingleton<IAdminUnitDirectory, FakeAdminUnits>();
+                services.AddSingleton<IDelegationDocumentStore>(DelegationDocs);
+                services.AddSingleton<IParcelDirectory>(DelegationParcels);
                 services.AddSingleton<IStartupFilter, TestClientIpFilter>();
                 services.AddSingleton<Identity.Api.Grpc.IGrpcCallerResolver, HeaderCallerResolver>();
             });

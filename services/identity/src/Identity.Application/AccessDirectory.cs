@@ -22,6 +22,18 @@ public sealed partial class AccessDirectoryService(IDirectoryQueries queries, IP
     /// <summary>Hành động không bao giờ uỷ quyền được (chk_delegation_no_sign, QT-ID6).</summary>
     public const string SignContractAction = "sign_contract";
 
+    /// <summary>Thông tin một uỷ quyền theo id cho service nội bộ; không có: NOT_FOUND.</summary>
+    public async Task<DelegationInfo> GetDelegationAsync(string? delegationId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(delegationId) || !Guid.TryParse(delegationId.Trim(), out var id) || id == Guid.Empty)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("delegation_id", "invalid_uuid")]);
+        }
+
+        return await queries.GetDelegationAsync(id, cancellationToken).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+    }
+
     /// <summary>
     /// Cán bộ nhận được phân công: active, vai trò đang hiệu lực, phạm vi phủ phường, xã, hình thức được giao; không có
     /// system_admin (ràng buộc 9). Mã vai trò không có trong bảng role: VALIDATION_FAILED (INVALID_ARGUMENT).

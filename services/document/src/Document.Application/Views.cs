@@ -36,6 +36,13 @@ public static class DocumentRules
     public static string RestrictionScanKey(Guid restrictionId, string idempotencyKeyHash) =>
         "restriction-scans/" + restrictionId.ToString("D") + "/" + idempotencyKeyHash[..32];
 
+    /// <summary>
+    /// Khoá văn bản uỷ quyền đã công chứng: theo mã uỷ quyền và băm của khoá chống lặp; không chứa tên tệp hay
+    /// dữ liệu cá nhân. Không trả ra ngoài API (QT-C11); identity-service chỉ lưu khoá này trên delegation.
+    /// </summary>
+    public static string DelegationDeedKey(Guid delegationId, string idempotencyKeyHash) =>
+        "delegation-deeds/" + delegationId.ToString("D") + "/" + idempotencyKeyHash[..32] + ".pdf";
+
     /// <summary>Trạng thái hồ sơ cho phép công dân tải giấy tờ: nháp, hoặc đang chờ bổ sung.</summary>
     public static bool AcceptsUpload(CaseState state) => state is CaseState.Draft or CaseState.AwaitingSupplement;
 }

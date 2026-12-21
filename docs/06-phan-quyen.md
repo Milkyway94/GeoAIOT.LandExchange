@@ -8,7 +8,7 @@ Tên vai trò, tên trường và tên enum lấy từ [chương tổng quan](00
 
 ## 1. Danh sách vai trò
 
-**Theo bản chốt** (D-01, kết quả ghi ngày 10/12/2026 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): hệ thống dùng bộ vai trò của bộ tài liệu này — bốn vai trò cán bộ `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin`, cùng công dân, người đại diện tổ chức và cán bộ thống kê — và bộ **90 mã quyền** ở mục 2.8. **Không dùng** các vai trò Broker, ProvinceAdmin, Auditor của bản Technical Design. Các vai trò Citizen, LandOfficer, SystemAdmin của bản Technical Design không phải tên dùng trong mã nguồn; tên dùng là tên ở mục 1.1 đến 1.3 và trong bảng `role` của `../specs/schema.sql`.
+**Theo bản chốt** (D-01, kết quả ghi ngày 10/12/2026 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): hệ thống dùng bộ vai trò của bộ tài liệu này — bốn vai trò cán bộ `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin`, cùng công dân, người đại diện tổ chức và cán bộ thống kê — và bộ **90 mã quyền** theo bản chốt D-01 ở mục 2.8 (hiện có 94 mã sau bốn mã đề xuất thêm ở task T3.C1 và luồng uỷ quyền công dân). **Không dùng** các vai trò Broker, ProvinceAdmin, Auditor của bản Technical Design. Các vai trò Citizen, LandOfficer, SystemAdmin của bản Technical Design không phải tên dùng trong mã nguồn; tên dùng là tên ở mục 1.1 đến 1.3 và trong bảng `role` của `../specs/schema.sql`.
 
 D-01 chốt bộ vai trò, không trả lời câu hỏi chi tiết về cán bộ thống kê ở mục 1.3: vai trò đó vẫn chưa có dòng trong bảng `role` và chưa có dòng gán quyền, xem mục 2.8.
 
@@ -186,7 +186,7 @@ Hiện thực đợt 3a mượn ba mã có sẵn vì hợp đồng chưa có mã
 
 Sổ cái có ba lớp theo một lộ trình — `local_hash_chain`, `besu`, `ndachain` — và đúng một lớp là primary ở mỗi thời điểm (xem [tích hợp](05-tich-hop.md) mục 5.19). Hai khoá cấu hình chọn lớp, `ledger_primary_network` và `ledger_secondary_network`, nằm trong `group_code = 'automation'` của bảng `system_setting`, nên mã quyền là **`config.automation`** — mã đã có ở bảng trên. **Không thêm mã quyền mới**: dữ liệu nạp `permission` trong `../db/identity/migrations/V001__init.sql` (bản gộp `../specs/schema.sql` mục 12.4) là nguồn chuẩn cho bộ mã quyền và nó không có mã nào riêng cho lớp sổ cái.
 
-`config.automation` ở đây là quyền **chọn lớp**, không phải quyền **tắt ghi mốc**. Nó cho phép đổi lớp primary và đổi lớp ghi kép; nó **không** cho phép, và **không có mã quyền nào trong 90 mã cho phép**:
+`config.automation` ở đây là quyền **chọn lớp**, không phải quyền **tắt ghi mốc**. Nó cho phép đổi lớp primary và đổi lớp ghi kép; nó **không** cho phép, và **không có mã quyền nào trong bộ mã quyền hiện hành cho phép**:
 
 | Điều không có mã quyền nào cho phép | Lý do |
 |---|---|
@@ -213,6 +213,7 @@ Một hệ quả phải nói rõ: vì không có mã quyền riêng, **`config.a
 | Rút lại sự đồng ý cho mục đích không bắt buộc | `privacy.consent.withdraw` | Của mình | Của mình | Của mình |
 | Gửi yêu cầu xoá dữ liệu | `privacy.data.erase_request` | Của mình | Của mình | Của mình, trừ dữ liệu thuộc diện lưu trữ nhà nước |
 | Quản lý uỷ quyền | `authorization.manage` | Không | Không | Của mình |
+| Xác nhận văn bản công chứng của uỷ quyền công dân (đề xuất của tài liệu, `QT-ID7`, `QT-ID8`) | `delegation.verify` | Có (`verification_officer`, `unit_leader`) | Không | Không |
 | Gửi phản ánh, khiếu nại, tố cáo | `complaint.create` | Không | Không | Của mình |
 | Xử lý phản ánh, khiếu nại, tố cáo | `complaint.handle` | Phạm vi, theo phân công | Không | Không |
 
@@ -275,7 +276,7 @@ Trước đợt này có **hai** bộ mã quyền trong bộ tài liệu: bộ c
 3. **Bộ gọn gộp soạn với phát hành.** Hai mã đã bỏ là listing.manage và setting.manage, mỗi mã là quyền "quản lý" một đối tượng. Gộp như vậy thì `AC-006` (người soạn không tự phát hành) không diễn đạt được bằng mã quyền, trong khi đó là một trong những ràng buộc kiểm soát nội bộ chặt nhất của hệ thống.
 4. **Bộ chi tiết đã là bộ mà hai tệp khác dùng.** [Đặc tả API](04-api.md) mục 3.17 đến 3.25 và `../specs/openapi.yaml` đều ghi mã theo bộ này. Chọn bộ gọn sẽ phải sửa ba tệp thay vì một.
 
-Cái mất của lựa chọn này: bộ này có 90 mã (93 từ task T3.C1) thay vì 28, nên bảng gán quyền dài hơn và màn hình ma trận vai trò phải nhóm theo module mới đọc được. Đổi lại, mỗi ô trong bảy ma trận ở trên tương ứng đúng một mã, không có ô nào phải diễn giải.
+Cái mất của lựa chọn này: bộ này có 90 mã gốc (93 sau task T3.C1, 94 từ luồng uỷ quyền công dân) thay vì 28, nên bảng gán quyền dài hơn và màn hình ma trận vai trò phải nhóm theo module mới đọc được. Đổi lại, mỗi ô trong bảy ma trận ở trên tương ứng đúng một mã, không có ô nào phải diễn giải.
 
 #### Quy tắc đặt mã
 
@@ -300,11 +301,11 @@ Giá trị cột `module` của bảng `permission` trùng tên dịch vụ ở 
 | `payment` | 8 | `escrow.*`, `treasury.*`, `payment.*` |
 | `reporting` | 8 | `report.*`, `export.*`, `periodic_report.*` |
 | `audit` | 4 | `audit.*`, `security.alert.read` |
-| `identity` | 11 | `user.*`, `account.*`, `authorization.manage`, `session.*` |
+| `identity` | 12 | `user.*`, `account.*`, `authorization.manage`, `delegation.verify`, `session.*` |
 | `settings` | 19 | `config.*`, `admin_unit_mapping.*`, `integration.read`, `integration.log.*`, `retention.*`, `data_quality.*` |
 | `content` | 6 | `template.*`, `news.*` |
 | `privacy` | 7 | `privacy.*` |
-| **Tổng** | **93** | |
+| **Tổng** | **94** | |
 
 Cột `is_sensitive` của bảng `permission` bật với mọi mã dẫn tới một quyết định hành chính, một thay đổi dữ liệu pháp lý, một lệnh về tiền, một lần đọc dữ liệu của người khác, hoặc một lần phát hành văn bản của cơ quan. Mọi lần dùng mã có `is_sensitive = true` ghi nhật ký kiểm toán ở mức bản ghi.
 
@@ -312,8 +313,8 @@ Cột `is_sensitive` của bảng `permission` bật với mọi mã dẫn tới
 
 | Nơi | Nội dung |
 |---|---|
-| `../specs/schema.sql` mục 12.4 | Nạp đủ **93 mã**, mỗi mã một dòng, kèm `module` và `is_sensitive`: 90 mã ở `identity` V001, ba mã thêm ở `identity` V005 (task T3.C1). Không có bộ mã nào khác trong lược đồ. Cấu hình lớp sổ cái **không** thêm mã nào vào bộ này; xem mục 2.5. |
-| `../specs/schema.sql` mục 12.5 | Nạp **196 dòng** gán quyền cho bốn vai trò cán bộ, dẫn trực tiếp từ bảy ma trận ở trên: `receiving_officer` 28 dòng, `verification_officer` 51 dòng, `unit_leader` 74 dòng, `system_admin` 43 dòng (190 dòng ở `identity` V001 cộng sáu dòng ở V005, task T3.C1). Đã đối chiếu từng ô của bảy ma trận với bản nạp ngày 10/12/2026: khớp đủ, không thừa không thiếu. Con số 43 dòng cho `system_admin` từng ghi ở đây là số cũ, trước khi bỏ `privacy.request.list` khỏi vai trò này theo `AC-008a`. |
+| `../specs/schema.sql` mục 12.4 | Nạp đủ **94 mã**, mỗi mã một dòng, kèm `module` và `is_sensitive`: 90 mã ở `identity` V001, ba mã thêm ở `identity` V005 (task T3.C1), một mã `delegation.verify` ở `identity` V006 (luồng uỷ quyền công dân, đề xuất của tài liệu). Không có bộ mã nào khác trong lược đồ. Cấu hình lớp sổ cái **không** thêm mã nào vào bộ này; xem mục 2.5. |
+| `../specs/schema.sql` mục 12.5 | Nạp **198 dòng** gán quyền cho bốn vai trò cán bộ, dẫn trực tiếp từ bảy ma trận ở trên: `receiving_officer` 28 dòng, `verification_officer` 52 dòng, `unit_leader` 75 dòng, `system_admin` 43 dòng (190 dòng ở `identity` V001 cộng sáu dòng ở V005, task T3.C1, cộng hai dòng ở V006, luồng uỷ quyền công dân). Đã đối chiếu từng ô của bảy ma trận với bản nạp ngày 10/12/2026: khớp đủ, không thừa không thiếu. Con số 43 dòng cho `system_admin` từng ghi ở đây là số cũ, trước khi bỏ `privacy.request.list` khỏi vai trò này theo `AC-008a`. |
 | Năm mã chỉ của bên dân | `case.create`, `case.withdraw`, `payment.submit`, `complaint.create`, `authorization.manage` **không có dòng gán nào**, vì bảng `role` chỉ chứa bốn vai trò cán bộ. Quyền của công dân kiểm theo quyền sở hữu bản ghi và theo uỷ quyền, xem mục 7.1. |
 | Vai trò thứ năm | `statistics_officer` còn `[CẦN CHỐT]` (xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.4) nên **chưa có dòng gán nào**. Các ô "Tổng hợp" và "Có" của vai trò này trong bảy ma trận là đề xuất, chưa phải dữ liệu nạp. Ai trả lời: Sở Nông nghiệp và Môi trường. |
 | Kiểm tự động | Mọi mã quyền nhắc trong chương này và trong [màn hình](07-man-hinh.md) phải có trong bản nạp ở mục 12.4. Đây là một bước kiểm trong tích hợp liên tục, không phải việc rà bằng mắt. |
@@ -510,7 +511,7 @@ Tuyên bố "VNeID là cách đăng nhập duy nhất" trong các chương khác
 | Xác minh mật khẩu, yếu tố thứ hai, khoá tài khoản khi thử sai | Có | Không |
 | Cấp token có chữ ký, thời hạn phiên Keycloak | Có | Không |
 | Ghi vai trò vào token (realm role) | Có, theo ánh xạ ở bảng dưới | Quyết định ai có vai trò nào, xem quy tắc `KC-02` |
-| Ánh xạ vai trò sang 93 mã quyền | **Không** | Có, bằng bảng `role_permission`, kiểm ở chặng 2 mục 7.1 |
+| Ánh xạ vai trò sang 94 mã quyền | **Không** | Có, bằng bảng `role_permission`, kiểm ở chặng 2 mục 7.1 |
 | Phạm vi dữ liệu theo đơn vị hành chính (`officer_data_scope`) | **Không** | Có, ở tầng truy vấn và row level security, chặng 3 mục 7.1 |
 | Giới hạn hình thức giao dịch được giao (`officer_assigned_case_type`) | **Không** | Có, chặng 2 mục 7.1 |
 | Tách quyền quản trị hệ thống khỏi nội dung hồ sơ (mục 4) | **Không** | Có, ở tầng truy vấn và ở tài khoản cơ sở dữ liệu riêng (`AC-010`, `AC-011`) |
@@ -682,7 +683,7 @@ Chi tiết bảng và trường ở [chương mô hình dữ liệu](03-mo-hinh-
 | Hiệu lực | `valid_from`, `valid_to`. Bắt buộc có ngày kết thúc |
 | Căn cứ | Tệp văn bản uỷ quyền có chữ ký số của tổ chức công chứng. Bắt buộc, không lưu được nếu thiếu |
 | Trạng thái | `delegation_status`: `pending_verification`, `active`, `expired`, `revoked` |
-| Thu hồi | `revoked_at`, `revoke_reason`. Cán bộ kiểm tra văn bản uỷ quyền ghi ở `verified_by` |
+| Thu hồi | `revoked_at`, `revoke_reason`. Cán bộ kiểm tra văn bản uỷ quyền ghi ở `verified_by` và `verified_at` (quyền `delegation.verify`, đề xuất của tài liệu; xem `AC-047`) |
 
 ### 6.2 Phạm vi uỷ quyền
 
@@ -705,7 +706,7 @@ Chi tiết bảng và trường ở [chương mô hình dữ liệu](03-mo-hinh-
 | `AC-044` | Hồ sơ do người được uỷ quyền gửi hiển thị rõ cả hai người: người có quyền sử dụng đất và người thực hiện theo uỷ quyền. Nhật ký kiểm toán ghi cả hai |
 | `AC-045` | Người được uỷ quyền không được uỷ quyền lại cho người thứ ba trên sàn |
 | `AC-046` | Hồ sơ đang mở do người được uỷ quyền gửi, nếu uỷ quyền bị thu hồi hoặc hết hạn giữa luồng: hồ sơ không bị dừng, nhưng các hành động tiếp theo chỉ người có quyền sử dụng đất hoặc người được uỷ quyền mới thực hiện được. Hệ thống thông báo cho cả hai bên |
-| `AC-047` | Uỷ quyền mới cần cán bộ kiểm tra văn bản công chứng trước khi `active` `[CẦN CHỐT]` — uỷ quyền có cần cán bộ xét không, hay tự có hiệu lực ngay sau khi tải văn bản có chữ ký số hợp lệ của tổ chức công chứng. Việc này ảnh hưởng tới việc có cần trạng thái `pending_review` hay không. Ai trả lời: Văn phòng Đăng ký đất đai thành phố |
+| `AC-047` | Uỷ quyền mới cần cán bộ kiểm tra văn bản công chứng trước khi `active` `[CẦN CHỐT]` — uỷ quyền có cần cán bộ xét không, hay tự có hiệu lực ngay sau khi tải văn bản có chữ ký số hợp lệ của tổ chức công chứng. Việc này ảnh hưởng tới việc có cần trạng thái `pending_review` hay không. Hiện thực tạm theo đề xuất của tài liệu (theo `QT-ID8`, task hiện thực luồng uỷ quyền công dân): cán bộ có mã quyền `delegation.verify` (`verification_officer`, `unit_leader`) xác nhận văn bản công chứng qua `POST /api/v1/admin/delegations/{id}/verify`, ghi `verified_by`/`verified_at` rồi chuyển `pending_verification` → `active`; vẫn chờ Văn phòng Đăng ký đất đai thành phố trả lời (`CC-83`) để chốt có cần bước cán bộ xét hay không. Ai trả lời: Văn phòng Đăng ký đất đai thành phố |
 
 ---
 

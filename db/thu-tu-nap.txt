@@ -91,6 +91,9 @@ transaction/migrations/V007__reject_reason_not_return.sql
 # theo dòng đối soát, theo dõi tờ khai thuế, mã hồ sơ trong nhật ký gọi kết nối; report_code kết xuất nhật ký
 # gọi kết nối và đối soát Kho bạc.
 identity/migrations/V005__finance_permissions.sql
+# Hiện thực luồng uỷ quyền công dân (đề xuất của tài liệu, QT-ID7, QT-ID8): delegation.verified_at cùng
+# ràng buộc chk_delegation_verified; mã quyền delegation.verify cho cán bộ xác thực và lãnh đạo đơn vị.
+identity/migrations/V006__delegation_verify.sql
 transaction/migrations/V008__finance_registration.sql
 land_parcel/migrations/V013__treasury_queue_tax_tracking.sql
 reporting/migrations/V004__export_integration_reconciliation.sql

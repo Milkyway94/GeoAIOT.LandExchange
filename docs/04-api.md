@@ -358,7 +358,7 @@ Hai quy tắc đi kèm bảng trên:
 | Nhóm đường dẫn | Service | Nguồn |
 |---|---|---|
 | `/auth/**`, `/me/**`, `/admin/users/**`, `/admin/roles`, `/admin/access-reviews`, `/admin/access-reviews/**` (thêm ở task T2.C5) | `identity-service` | Bảng trước T0.7. Bỏ ba mẫu không khớp đường dẫn nào: nhóm xác thực cán bộ dưới `admin/auth` (bỏ theo D-08, cán bộ đăng nhập trên trang của Keycloak, mục 2.2), `authorizations` (uỷ quyền nằm ở `/me/delegations`), `admin/sessions` (phiên nằm ở `/admin/me/sessions` và `/admin/users/{id}/sessions`) |
-| `/.well-known/jwks.json`, `/admin/me/**`, `/admin/registry-branches`, `/admin/privacy-requests/**`, `/admin/auth/logout` (thêm ở task T3.C0, `QT-SS10`) | `identity-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung của T0.6). `identity-service` sở hữu `registry_branch`, `data_subject_request`, phiên cán bộ. `/admin/auth/logout` chỉ thu hồi phiên, không phải nhóm đăng nhập `admin/auth` đã bỏ theo D-08 |
+| `/.well-known/jwks.json`, `/admin/me/**`, `/admin/registry-branches`, `/admin/privacy-requests/**`, `/admin/auth/logout` (thêm ở task T3.C0, `QT-SS10`), `/admin/delegations/{id}/verify` (đề xuất của tài liệu, luồng uỷ quyền công dân `QT-ID7`, `QT-ID8`) | `identity-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung của T0.6). `identity-service` sở hữu `registry_branch`, `data_subject_request`, `delegation`, phiên cán bộ. `/admin/auth/logout` chỉ thu hồi phiên, không phải nhóm đăng nhập `admin/auth` đã bỏ theo D-08; `/admin/delegations/{id}/verify` xác nhận văn bản công chứng của uỷ quyền do `identity-service` sở hữu |
 | `/parcels/**`, `/admin/parcels/**`, `/admin/restrictions/**`, `/tiles/admin-units/**`, `/tiles/planning/**`, `/admin/admin-units/**` | `land-parcel-service` | Bảng trước T0.7. Bỏ mẫu `restrictions` phía công dân (không có đường dẫn). `/tiles/**` tách theo lớp, xem ba dòng đề xuất dưới và đoạn "Tile bản đồ" sau bảng. `/admin/admin-units` (mẫu `/admin/admin-units/**` gồm cả đường gốc) là danh mục phường, xã của cụm quản trị, cùng nguồn `admin_unit` với `/admin-units` công khai (task T3.C0, mục 3.15) |
 | `/tiles/parcels/**`, `/admin-units`, `/land-types` | `land-parcel-service` | Đề xuất của tài liệu, thêm ở T1.C6: lớp hình học thửa (`land_parcel`, `parcel_geometry`), danh mục phường xã (`admin_unit`) và loại đất (`land_type`) công khai. `/admin-units` là đường dẫn công khai, không thuộc nhóm `/admin/**` của cụm quản trị |
 | `/me/parcels/**`, `/map/**` | `land-parcel-service` | Đề xuất, sửa ở T0.7. Thửa của công dân đọc từ `land_parcel`, `parcel_owner` do `land-parcel-service` sở hữu; trước đây nằm trong `/me/**` của `identity-service`, lệch với bảng sở hữu dữ liệu |
@@ -599,6 +599,7 @@ Nhóm tài khoản cán bộ. Theo D-08 đăng nhập, yếu tố thứ hai, đ�
 | POST | `/api/v1/admin/users/{id}/second-factor/reset` | admin | Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị. Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó; ghi xác nhận ở sàn trước, rồi mới gọi Keycloak xoá yếu tố cũ. |
 | PUT | `/api/v1/admin/users/{id}/assigned-case-types` | leader | Đặt danh sách hình thức giao dịch được giao cho một tài khoản. |
 | GET | `/api/v1/admin/me` | cán bộ | Thông tin cán bộ, vai trò, quyền, phạm vi dữ liệu, hình thức giao dịch được giao. |
+| POST | `/api/v1/admin/delegations/{id}/verify` | verif, leader | Cán bộ xác nhận văn bản công chứng của uỷ quyền công dân, chuyển `pending_verification` → `active`; mã quyền `delegation.verify`. Đề xuất của tài liệu (`QT-ID7`, `QT-ID8`). |
 
 #### `POST /api/v1/me/onboarding`
 
@@ -650,26 +651,52 @@ Thân phản hồi (200):
 
 Mã lỗi có thể trả: `AUTH_REQUIRED`, `AUTH_IDENTITY_LEVEL_INSUFFICIENT`, `VALIDATION_FAILED`.
 
+#### `GET /api/v1/me/delegations`
+
+Vai trò: `citizen`. Trả danh sách uỷ quyền của chính công dân theo cả hai chiều: `direction = granted` (uỷ quyền mình cấp) và `direction = received` (uỷ quyền mình được nhận), phân trang bằng `page`, `page_size`; mỗi phần tử theo lược đồ `Delegation`. Không trả số định danh dạng rõ, chỉ họ tên và số định danh đã che của bên kia. `verified_at` vắng/null khi cán bộ chưa xác nhận; `status` là `pending_verification`, `active`, `expired` (đã quá `valid_to`, `AC-042`) hoặc `revoked`.
+
 #### `POST /api/v1/me/delegations`
 
 Vai trò: `citizen`. `multipart/form-data` vì kèm văn bản công chứng.
 
 | Phần | Kiểu | Bắt buộc | Mô tả |
 |---|---|---|---|
-| `agent_national_id` | string | có | Số định danh người được uỷ quyền. Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư. |
+| `agent_national_id` | string | có | Số định danh người được uỷ quyền, đúng 12 chữ số. Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư. |
 | `relationship` | string | không | Quan hệ tự khai. |
-| `scope_parcel_code` | string | không | Giới hạn theo một thửa đất. |
-| `scope_actions` | string[] | có | Tập con của `submit_case`, `upload_document`, `pay_fee`. |
-| `valid_from`, `valid_to` | date | có | Uỷ quyền phải có thời hạn. |
-| `deed_file` | file | có | Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng. |
+| `scope_parcel_code` | string | không | Giới hạn theo một thửa đất; mã thửa không tra được trả 400 `VALIDATION_FAILED` (`details`: `field = scope_parcel_code`, `issue = not_found`); người uỷ quyền không đứng tên trên thửa trả 403 `PERMISSION_DENIED`. |
+| `scope_actions` | string[] | có | Tập con không rỗng, không trùng của `submit_case`, `upload_document`, `pay_fee`; `sign_contract` trả 400 `VALIDATION_FAILED` (`QT-ID6`). |
+| `valid_from`, `valid_to` | date | có | Uỷ quyền phải có thời hạn; `valid_to > valid_from`, sai trả 400 `VALIDATION_FAILED`. |
+| `deed_file` | file | có | Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng; tối đa 4 MiB theo mặc định của `document-service` (`Documents:DelegationDeedMaxBytes`). |
 
-Thân phản hồi (201): bản ghi `delegation` với `status: "pending_verification"`.
+Thân phản hồi (201): bản ghi `delegation` với `status: "pending_verification"` và `deed_signature_status` (`valid`, `invalid`, `expired` hoặc `not_applicable`).
+
+Hệ thống gửi tệp tới `document-service` qua gRPC `StoreDelegationDeed` (kèm `idempotency_key`) để lưu vào kho đối tượng và kiểm chữ ký PAdES nhúng; `document-service` trả `deed_document_key` và `deed_signature_status`, chỉ khoá lưu vào `delegation.deed_document_key` (khoá không rời `document-service`, `QT-C11`). Mọi trạng thái chữ ký vẫn tạo bản ghi ở `pending_verification` để cán bộ xác nhận thủ công. `document-service` không phản hồi hoặc không lưu được tệp trả 502 `INTEGRATION_UNAVAILABLE`, không tạo bản ghi uỷ quyền.
 
 | Quy tắc | Nội dung |
 |---|---|
 | QT-ID6 | `sign_contract` không bao giờ được uỷ quyền; gửi lên trả `VALIDATION_FAILED`. |
 | QT-ID7 | Hệ thống kiểm chữ ký số trên `deed_file`; `signature_status` khác `valid` thì vẫn nhận nhưng `status` giữ `pending_verification` và cán bộ phải xác nhận thủ công. |
 | QT-ID8 | Uỷ quyền chỉ có hiệu lực khi cán bộ xác nhận (`verified_by` không rỗng). Trước đó người được uỷ quyền không thao tác được. |
+
+#### `DELETE /api/v1/me/delegations/{id}`
+
+Vai trò: `citizen`. Chỉ người uỷ quyền (`principal_citizen_id` trùng người gọi) thu hồi được; người khác hoặc `id` không tồn tại đều nhận 404 `NOT_FOUND` để không lộ sự tồn tại của bản ghi. Đặt `status = revoked`, `revoked_at` = thời điểm gọi, có hiệu lực ngay với hành động chưa thực hiện (`AC-043`); hành động đã thực hiện hợp pháp trước đó giữ nguyên hiệu lực. Trả 200 bản ghi `Delegation` sau khi thu hồi; gọi lại trên uỷ quyền đã `revoked` trả 200 với bản ghi hiện có, không đổi `revoked_at` (idempotent).
+
+#### `POST /api/v1/admin/delegations/{id}/verify`
+
+Vai trò: `verif`, `leader`; mã quyền `delegation.verify` ([phân quyền](06-phan-quyen.md) mục 2.6). Đề xuất của tài liệu (theo `QT-ID7`, `QT-ID8`): cán bộ xác nhận văn bản công chứng của uỷ quyền công dân, chuyển `delegation.status` từ `pending_verification` sang `active`, ghi `verified_by` = `identity.officer.id` của người gọi và `verified_at` = thời điểm xác nhận. Không có thân yêu cầu hoặc thân rỗng `{}`; trường khác trả 400 `VALIDATION_FAILED`. Trả 200 `{ "data": Delegation }` (có `verified_at`).
+
+| Mã lỗi | Khi nào |
+|---|---|
+| 401 `AUTH_REQUIRED` / `AUTH_TOKEN_INVALID` | Chưa đăng nhập hoặc token/phiên không hợp lệ. |
+| 403 `PERMISSION_DENIED` | Thiếu mã quyền `delegation.verify` hoặc tài khoản không `ACTIVE`. |
+| 404 `NOT_FOUND` | Không có uỷ quyền với `id`. |
+| 409 `CONFLICT_STALE_VERSION` | Xung đột ghi đồng thời trên bản ghi uỷ quyền. |
+| 422 `CASE_INVALID_TRANSITION` | Uỷ quyền đã `revoked` hoặc đã `expired` (quá `valid_to`), không còn ở `pending_verification`. |
+
+Uỷ quyền đã `active`: trả 200 với bản ghi hiện có, không đổi `verified_by`/`verified_at` (idempotent).
+
+Đây là quyết định hành chính: ghi nhật ký kiểm toán kèm người quyết định và ghi mốc lên lớp sổ cái đang là primary (`CLAUDE.md` ràng buộc 6).
 
 #### `POST /api/v1/admin/users/{id}/reset-password`
 

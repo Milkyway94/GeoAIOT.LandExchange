@@ -749,7 +749,7 @@ Chi tiết chính sách mật khẩu, yếu tố thứ hai và việc thu hồi 
 | `is_sensitive` | `boolean` | có | `false` | sàn | Quyền nhạy cảm, mọi lần sử dụng ghi `audit_log` với `category = 'case_decision'` hoặc `'data_edit'`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Bảng `permission` nạp đủ 93 mã quyền ở `../specs/schema.sql` mục 12.4 (90 mã ở `identity` V001, ba mã ở V005 từ task T3.C1), và `role_permission` nạp 196 dòng gán cho bốn vai trò cán bộ ở mục 12.5. Năm mã chỉ của bên dân (`case.create`, `case.withdraw`, `payment.submit`, `complaint.create`, `authorization.manage`) không có dòng gán nào, vì bảng `role` chỉ chứa vai trò cán bộ; quyền của công dân kiểm theo quyền sở hữu bản ghi và theo uỷ quyền, xem [phân quyền](06-phan-quyen.md) mục 7.1.
+Bảng `permission` nạp đủ 94 mã quyền ở `../specs/schema.sql` mục 12.4 (90 mã ở `identity` V001, ba mã ở V005 từ task T3.C1, một mã `delegation.verify` ở V006 cho luồng uỷ quyền công dân, đề xuất của tài liệu), và `role_permission` nạp 198 dòng gán cho bốn vai trò cán bộ ở mục 12.5. Năm mã chỉ của bên dân (`case.create`, `case.withdraw`, `payment.submit`, `complaint.create`, `authorization.manage`) không có dòng gán nào, vì bảng `role` chỉ chứa vai trò cán bộ; quyền của công dân kiểm theo quyền sở hữu bản ghi và theo uỷ quyền, xem [phân quyền](06-phan-quyen.md) mục 7.1.
 
 ### 5.6 `role_permission` — Gán quyền cho vai trò
 
@@ -813,11 +813,14 @@ Uỷ quyền phải có văn bản công chứng. Đây là giấy tờ duy nh�
 | `valid_to` | `date` | có | — | sàn | Bắt buộc, uỷ quyền phải có thời hạn. |
 | `status` | `delegation_status` | có | `pending_verification` | sàn | `pending_verification`, `active`, `expired`, `revoked`. |
 | `verified_by` | `uuid` FK → `officer.id` | không | — | sàn | Cán bộ xác nhận văn bản uỷ quyền hợp lệ. |
+| `verified_at` | `timestamptz` | không | — | sàn | Thời điểm cán bộ xác nhận văn bản uỷ quyền; có cùng lúc với `verified_by` (`chk_delegation_verified`, thêm ở `identity` V006). |
 | `revoked_at` | `timestamptz` | không | — | sàn | |
 | `revoke_reason` | `text` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `CHECK (principal_citizen_id <> agent_citizen_id)`, `CHECK (valid_to > valid_from)`, `CHECK (NOT ('sign_contract' = ANY(scope_actions)))`.
+Ràng buộc: `CHECK (principal_citizen_id <> agent_citizen_id)`, `CHECK (valid_to > valid_from)`, `CHECK (NOT ('sign_contract' = ANY(scope_actions)))`, `CHECK ((verified_by IS NULL) = (verified_at IS NULL))`.
+
+Luồng uỷ quyền (đề xuất của tài liệu, theo `QT-ID7`, `QT-ID8`): bản ghi mới có `status = pending_verification`; tệp văn bản công chứng do `document-service` lưu và trả `deed_document_key` (khoá không rời `document-service`, `QT-C11`) cùng `deed_signature_status`; cán bộ có quyền `delegation.verify` (`verification_officer`, `unit_leader`) xác nhận qua `POST /api/v1/admin/delegations/{id}/verify`, ghi `verified_by` và `verified_at` rồi chuyển `active`. Hồ sơ tạo theo uỷ quyền: `transaction_case.created_by_citizen_id` là người được uỷ quyền, `created_via_delegation_id` là uỷ quyền; dòng `case_party` thay mặt người uỷ quyền có `citizen_id` là người uỷ quyền và `delegation_id` là uỷ quyền.
 
 ### 5.10 `consent` — Đồng ý xử lý dữ liệu cá nhân
 
@@ -1105,7 +1108,7 @@ Quy tắc: mọi chuyển trạng thái đi qua `CaseStateMachine.transition()`,
 | `partial_area_m2` | `numeric(14,2)` | không | — | sàn | Diện tích phần bị ràng buộc. Bắt buộc khi `is_partial = true`. |
 | `partial_description` | `text` | không | — | sàn | Mô tả vị trí phần đó và căn cứ xác định (trích đo, bản vẽ kèm hợp đồng). Bắt buộc khi `is_partial = true` (`BR-083`). |
 | `created_by_citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | Công dân tạo hồ sơ. |
-| `created_via_delegation_id` | `uuid` FK → `delegation.id` | không | — | sàn | Nếu người nộp là người được uỷ quyền. |
+| `created_via_delegation_id` | `uuid` FK → `delegation.id` | không | — | sàn | Uỷ quyền dùng để tạo hồ sơ khi người tạo là người được uỷ quyền (đề xuất của tài liệu; xem mục 5.9). |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Ràng buộc: `CHECK (declared_price_vnd IS NULL OR declared_price_vnd > 0)`, `CHECK (state <> 'draft' OR submitted_at IS NULL)`, `CHECK (state <> 'rejected' OR rejected_at IS NOT NULL)`, `CHECK (step_no BETWEEN 1 AND 8)`, `CHECK (case_code ~ '^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$')`.
@@ -1136,7 +1139,7 @@ Một bảng dùng chung cho cả năm hình thức giao dịch; mỗi hình th�
 | `case_id` | `uuid` FK → `transaction_case.id` | có | — | sàn | |
 | `role` | `case_party_role` | có | — | sàn | Vai trong hồ sơ. Dùng cho mọi hình thức: `co_owner` đồng sử dụng, `delegate` người được uỷ quyền, `notary_office` tổ chức công chứng. Theo hình thức: `transfer` dùng `transferor` và `transferee`; `gift` dùng `donor` và `donee`; `inheritance` dùng `decedent` (người để lại di sản) và một hoặc nhiều `heir`; `mortgage` dùng `mortgagor` và `mortgagee` (tổ chức tín dụng, `party_kind = 'organization'`); `lease` dùng `lessor` và `lessee`. |
 | `party_kind` | `party_kind` | có | `citizen` | sàn | |
-| `citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | |
+| `citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | Với hồ sơ tạo theo uỷ quyền, dòng thay mặt người uỷ quyền có `citizen_id` là người uỷ quyền và `delegation_id` là uỷ quyền (đề xuất của tài liệu; xem mục 5.9). |
 | `organization_id` | `uuid` FK → `organization.id` | không | — | sàn | |
 | `full_name` | `text` | có | — | VNeID | Họ tên hoặc tên tổ chức tại thời điểm nộp hồ sơ. Chốt lại trong hồ sơ, không đổi khi người dùng đổi tên về sau. |
 | `national_id_enc` | `bytea` | không | — | VNeID | |
@@ -1152,7 +1155,7 @@ Một bảng dùng chung cho cả năm hình thức giao dịch; mỗi hình th�
 | `share_pct` | `numeric(7,4)` | không | — | sàn | Tỷ lệ phần nhận, phần trăm. Dùng cho thừa kế nhiều người nhận và tặng cho một phần. Tổng của mọi dòng vai `heir` trong một hồ sơ phải bằng đúng 100 (`BR-081`). |
 | `share_area_m2` | `numeric(14,2)` | không | — | sàn | Phần nhận tính bằng diện tích, khi các bên chia theo diện tích thay vì theo tỷ lệ. Khi đó tổng phải bằng `land_parcel.area_m2`. Chọn cách chia bằng `case_inheritance_detail.share_mode`. |
 | `relation_to_subject` | `text` | không | — | sàn | Quan hệ với người để lại di sản hoặc với bên tặng cho, phục vụ xét miễn thuế thu nhập cá nhân. `[CẦN CHỐT]` danh mục quan hệ được miễn — cơ quan thuế trả lời. |
-| `delegation_id` | `uuid` FK → `delegation.id` | không | — | sàn | |
+| `delegation_id` | `uuid` FK → `delegation.id` | không | — | sàn | Uỷ quyền mà bên này dùng; với hồ sơ tạo theo uỷ quyền, dòng thay mặt người uỷ quyền có `citizen_id` là người uỷ quyền và `delegation_id` là uỷ quyền (đề xuất của tài liệu). |
 | `signed_at` | `timestamptz` | không | — | sàn | Thời điểm bên này ký số. |
 | `is_minor`, `resides_abroad` | `boolean` | không | — | dân cư, sàn | Người chưa đủ 18 tuổi (hệ thống suy từ ngày sinh trong dữ liệu dân cư), người đang ở nước ngoài (công dân khai): cờ để cán bộ xét riêng (artboard `SubmitInheritance`), không chặn gửi. Null là chưa biết. Thêm ở task T3.C2, đề xuất. |
 | `tax_code`, `representative_name`, `head_office_address` | `text` | không | — | sàn | Bên là tổ chức: mã số doanh nghiệp, người đại diện theo pháp luật, địa chỉ trụ sở (artboard `SubmitLease`); đối chiếu Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp khi có đầu nối (`CC-20`). Bên là cá nhân thì để trống (`chk_party_org_fields`). Thêm ở task T3.C2, đề xuất. |

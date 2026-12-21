@@ -26,6 +26,7 @@ public sealed class DocumentGrpcService(
     LinkSupplementDocumentsHandler link,
     SignDecisionDocumentHandler sign,
     StoreRestrictionScanHandler scans,
+    StoreDelegationDeedHandler delegationDeeds,
     VerifyOfficerSignatureHandler verify,
     GetDownloadUrlHandler downloads) : DocumentService.DocumentServiceBase
 {
@@ -87,6 +88,28 @@ public sealed class DocumentGrpcService(
                 request.IdempotencyKey),
             context.CancellationToken);
         return new StoreRestrictionScanResponse { ScannedDocumentKey = result.Key, Sha256 = ByteString.CopyFrom(result.Sha256) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<StoreDelegationDeedResponse> StoreDelegationDeed(StoreDelegationDeedRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var result = await delegationDeeds.HandleAsync(
+            new StoreDelegationDeedCommand(
+                ParseId(request.DelegationId, "delegation_id"),
+                ParseId(request.PrincipalCitizenId, "principal_citizen_id"),
+                request.Content.ToByteArray(),
+                request.MimeType,
+                request.FileName,
+                request.IdempotencyKey),
+            context.CancellationToken);
+        return new StoreDelegationDeedResponse
+        {
+            DeedDocumentKey = result.Key,
+            Sha256 = ByteString.CopyFrom(result.Sha256),
+            DeedSignatureStatus = result.SignatureStatus,
+        };
     }
 
     /// <inheritdoc />

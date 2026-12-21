@@ -58,6 +58,33 @@ public sealed class AccessGrpcService(
     }
 
     /// <inheritdoc />
+    public override async Task<GetDelegationResponse> GetDelegation(GetDelegationRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var info = await directory.GetDelegationAsync(request.DelegationId, context.CancellationToken).ConfigureAwait(false);
+        var response = new GetDelegationResponse
+        {
+            Id = info.Id.ToString("D"),
+            PrincipalCitizenId = info.PrincipalCitizenId.ToString("D"),
+            AgentCitizenId = info.AgentCitizenId.ToString("D"),
+            Status = info.Status,
+            ValidFrom = ToProto(info.ValidFrom),
+            ValidTo = ToProto(info.ValidTo),
+            PrincipalFullName = info.PrincipalFullName,
+            PrincipalNationalIdHash = Google.Protobuf.ByteString.CopyFrom(info.PrincipalNationalIdHash),
+            PrincipalNationalIdMasked = info.PrincipalNationalIdMasked,
+        };
+        if (info.ScopeParcelId is { } parcel)
+        {
+            response.ScopeParcelId = parcel.ToString("D");
+        }
+
+        response.ScopeActions.AddRange(info.ScopeActions);
+        return response;
+    }
+
+    /// <inheritdoc />
     public override async Task<CheckDelegationResponse> CheckDelegation(CheckDelegationRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);

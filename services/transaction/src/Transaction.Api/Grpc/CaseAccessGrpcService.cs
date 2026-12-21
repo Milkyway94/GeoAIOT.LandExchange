@@ -50,6 +50,11 @@ public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService
             response.CreatedByCitizenId = creator.ToString("D");
         }
 
+        if (c.CreatedViaDelegationId is { } delegation)
+        {
+            response.CreatedViaDelegationId = delegation.ToString("D");
+        }
+
         await FillRetentionStartsAsync(c.Id, c.State, response, context.CancellationToken);
         foreach (var p in parties)
         {

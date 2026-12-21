@@ -60,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<WithdrawCaseDocumentHandler>();
         services.AddScoped<SignDecisionDocumentHandler>();
         services.AddScoped<StoreRestrictionScanHandler>();
+        services.AddScoped<StoreDelegationDeedHandler>();
         services.AddScoped<VerifyOfficerSignatureHandler>();
         services.AddScoped<GetDownloadUrlHandler>();
         services.AddScoped<DocumentQueries>();
@@ -128,6 +129,7 @@ public static class DependencyInjection
         services.AddScoped<ICaseAccessDirectory, GrpcCaseAccessDirectory>();
         services.AddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.AddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
+        services.AddScoped<IDelegationChecker, GrpcDelegationChecker>();
         services.AddScoped<ICitizenSignerDirectory, GrpcCitizenSignerDirectory>();
         services.AddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Khoá chống lặp Idempotency-Key (docs/04 mục 1.6). CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản.

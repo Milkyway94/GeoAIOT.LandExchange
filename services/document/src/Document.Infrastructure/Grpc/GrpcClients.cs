@@ -45,7 +45,9 @@ public sealed class GrpcCaseAccessDirectory(CaseAccessService.CaseAccessServiceC
                 p.HasCitizenId && Guid.TryParse(p.CitizenId, out var citizen) ? citizen : null,
                 p.HasDelegationId && Guid.TryParse(p.DelegationId, out var delegation) ? delegation : null))],
             response.CompletedAt?.ToDateTimeOffset(),
-            response.DecisionIssuedAt?.ToDateTimeOffset());
+            response.DecisionIssuedAt?.ToDateTimeOffset(),
+            Guid.TryParse(response.ParcelId, out var parcel) ? parcel : null,
+            response.HasCreatedViaDelegationId && Guid.TryParse(response.CreatedViaDelegationId, out var viaDelegation) ? viaDelegation : null);
     }
 
     /// <summary>Đổi enum proto sang miền; UNSPECIFIED là lỗi hợp đồng.</summary>
@@ -178,5 +180,38 @@ public sealed class GrpcCitizenDirectory(AccessService.AccessServiceClient clien
         return Guid.TryParse(response.CitizenId, out var citizenId)
             ? new CitizenResolution(citizenId, response.AccountStatus == AccountStatus.Active)
             : throw new GdddException(ErrorCodes.InternalError, "identity-service trả citizen_id không hợp lệ.");
+    }
+}
+
+
+/// <summary>Kiểm uỷ quyền công dân qua identity-service (AccessService.CheckDelegation).</summary>
+public sealed class GrpcDelegationChecker(AccessService.AccessServiceClient client) : IDelegationChecker
+{
+    /// <inheritdoc />
+    public async Task<DelegationCheck> CheckAsync(
+        Guid principalCitizenId, Guid agentCitizenId, string action, Guid? parcelId, CancellationToken cancellationToken)
+    {
+        var request = new CheckDelegationRequest
+        {
+            PrincipalCitizenId = principalCitizenId.ToString("D"),
+            AgentCitizenId = agentCitizenId.ToString("D"),
+            Action = action,
+        };
+        if (parcelId is { } parcel)
+        {
+            request.ParcelId = parcel.ToString("D");
+        }
+
+        try
+        {
+            var response = await client.CheckDelegationAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return new DelegationCheck(
+                response.Allowed,
+                response.HasDelegationId && Guid.TryParse(response.DelegationId, out var id) ? id : null);
+        }
+        catch (RpcException ex)
+        {
+            throw GrpcErrors.FromRpcException(ex);
+        }
     }
 }

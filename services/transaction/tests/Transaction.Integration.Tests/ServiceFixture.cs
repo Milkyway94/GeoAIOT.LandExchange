@@ -41,6 +41,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeParcelHold ParcelHold { get; } = new();
 
+    public FakeDelegations Delegations { get; } = new();
+
     public FakeDocuments Documents { get; } = new();
 
     public FakeOfficerDirectory Directory { get; } = new();
@@ -144,6 +146,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IParcelDirectory>(Parcels);
             services.RemoveAll<IReferencePriceSource>();
             services.AddSingleton<IReferencePriceSource>(Prices);
+            services.RemoveAll<IDelegationDirectory>();
+            services.AddSingleton<IDelegationDirectory>(Delegations);
             services.RemoveAll<IDocumentDirectory>();
             services.AddSingleton<IDocumentDirectory>(Documents);
             services.RemoveAll<IOfficerDirectory>();

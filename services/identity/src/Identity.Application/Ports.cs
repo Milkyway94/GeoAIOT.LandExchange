@@ -130,6 +130,22 @@ public interface IIdentityStore
     /// <summary>Thêm công dân.</summary>
     void AddCitizen(Citizen citizen);
 
+    /// <summary>Công dân theo national_id_hash (băm có muối; không trả số rõ).</summary>
+    Task<Citizen?> FindCitizenByNationalIdHashAsync(byte[] nationalIdHash, CancellationToken cancellationToken);
+
+    /// <summary>Uỷ quyền theo id (được theo dõi thay đổi).</summary>
+    Task<Delegation?> FindDelegationAsync(Guid delegationId, CancellationToken cancellationToken);
+
+    /// <summary>Thêm uỷ quyền.</summary>
+    void AddDelegation(Delegation delegation);
+
+    /// <summary>Danh sách uỷ quyền công dân đã cấp và đã nhận, mới nhất trước (kèm tên/số che bên kia).</summary>
+    Task<(IReadOnlyList<DelegationListRow> Items, int Total)> ListDelegationsAsync(
+        Guid citizenId, int page, int pageSize, CancellationToken cancellationToken);
+
+    /// <summary>Chuyển các uỷ quyền còn hiệu lực đã quá valid_to sang expired (AC-042).</summary>
+    Task ExpireDelegationsAsync(DateOnly today, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>Tổ chức theo id.</summary>
     Task<Organization?> FindOrganizationAsync(Guid organizationId, CancellationToken cancellationToken);
 

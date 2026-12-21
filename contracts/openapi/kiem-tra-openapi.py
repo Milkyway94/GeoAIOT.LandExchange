@@ -83,6 +83,7 @@ ADDED_AFTER_T07 = (
     "/admin/signer-bindings",  # T2.C11: gan chung thu voi can bo (de xuat mac dinh CC-176, V2 lan 2 L4)
     "/admin/signer-bindings/{id}/revoke",  # T2.C11
     "/admin/auth/logout",  # T3.C0: can bo dang xuat phien hien tai (de xuat, QT-SS10; khong thuoc 7 duong dan bo theo D-08)
+    "/admin/delegations/{id}/verify",  # hien thuc luong uy quyen cong dan: can bo xac nhan van ban cong chung (de xuat, QT-ID7, QT-ID8)
     "/admin/cases/{id}/start-registration",  # T3.C1: buoc 7 (de xuat, QT-F14, theo hien thuc T3.2)
     "/admin/cases/{id}/complete-registration",  # T3.C1: buoc 7 (de xuat, QT-F15)
     "/admin/escrow/{id}/dispute",  # T3.C1: ghi nhan mo tranh chap tien coc (de xuat, QT-F16, BR-044)

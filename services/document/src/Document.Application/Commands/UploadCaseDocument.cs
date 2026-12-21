@@ -32,7 +32,8 @@ public sealed class UploadCaseDocumentHandler(
     IObjectStorage storage,
     IPdfSignatureVerifier verifier,
     ActorContext actor,
-    TimeProvider time)
+    TimeProvider time,
+    IDelegationChecker? delegationChecker = null)
 {
     /// <summary>Mã hành động trong nhật ký kiểm toán.</summary>
     public const string AuditAction = "case_document.upload";
@@ -48,7 +49,7 @@ public sealed class UploadCaseDocumentHandler(
         }
 
         var caseAccess = await cases.FindAsync(command.CaseId, cancellationToken).ConfigureAwait(false);
-        EnsureCitizenMayUpload(caseAccess, citizenId);
+        await EnsureCitizenMayUploadAsync(caseAccess, citizenId, delegationChecker, cancellationToken).ConfigureAwait(false);
         if (!DocumentRules.AcceptsUpload(caseAccess!.State)
             || (command.SupplementRequestId is not null && caseAccess.State != CaseState.AwaitingSupplement))
         {
@@ -107,24 +108,44 @@ public sealed class UploadCaseDocumentHandler(
     /// Công dân được tải khi là người lập hồ sơ hoặc là một bên trực tiếp. Hồ sơ không có hoặc không liên
     /// quan thì NOT_FOUND (không lộ sự tồn tại, docs/06 mục 7.1).
     /// </summary>
-    internal static void EnsureCitizenMayUpload(CaseAccess? caseAccess, Guid citizenId)
+    internal static async Task EnsureCitizenMayUploadAsync(
+        CaseAccess? caseAccess, Guid citizenId, IDelegationChecker? checker, CancellationToken cancellationToken)
     {
         if (caseAccess is null)
         {
             throw new GdddException(ErrorCodes.NotFound);
         }
 
-        if (caseAccess.CreatedByCitizenId == citizenId
-            || caseAccess.Parties.Any(p => p.CitizenId == citizenId && p.DelegationId is null))
+        if (caseAccess.CreatedByCitizenId == citizenId && caseAccess.CreatedViaDelegationId is null)
         {
             return;
         }
 
+        if (caseAccess.Parties.Any(p => p.CitizenId == citizenId && p.DelegationId is null))
+        {
+            return;
+        }
+
+        if (caseAccess.CreatedByCitizenId == citizenId && caseAccess.CreatedViaDelegationId is { } delegationId)
+        {
+            // Hồ sơ do người được uỷ quyền lập: bên chủ sử dụng trên hồ sơ là principal (CitizenId), agent là người lập.
+            // Uỷ quyền phải còn hiệu lực với action upload_document (AC-046: thu hồi/hết hạn thì dừng quyền của agent).
+            var granted = caseAccess.Parties.FirstOrDefault(p => p.DelegationId == delegationId && p.CitizenId is not null);
+            if (granted?.CitizenId is { } principal)
+            {
+                var check = await (checker ?? throw new GdddException(ErrorCodes.PermissionDenied))
+                    .CheckAsync(principal, citizenId, "upload_document", caseAccess.ParcelId, cancellationToken).ConfigureAwait(false);
+                if (check.Allowed && check.DelegationId == delegationId)
+                {
+                    return;
+                }
+            }
+
+            throw new GdddException(ErrorCodes.PermissionDenied);
+        }
+
         if (caseAccess.Parties.Any(p => p.CitizenId == citizenId))
         {
-            // Bên hành động theo uỷ quyền cần uỷ quyền còn hiệu lực có scope_actions chứa upload_document
-            // (docs/06 mục 6.2). document-service chưa có lời gọi nào kiểm được uỷ quyền.
-            // CẦN CHỐT: T2.5-DELEGATION-CHECK — RPC kiểm uỷ quyền (identity-service hay transaction-service).
             throw new GdddException(ErrorCodes.PermissionDenied);
         }
 

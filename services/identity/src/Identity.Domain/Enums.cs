@@ -198,6 +198,38 @@ public static class RoleCodes
     public const string SystemAdmin = "system_admin";
 }
 
+/// <summary>delegation_status (db/identity V001).</summary>
+public enum DelegationStatus
+{
+    /// <summary>pending_verification: chờ cán bộ kiểm văn bản công chứng (QT-ID8).</summary>
+    PendingVerification,
+
+    /// <summary>active.</summary>
+    Active,
+
+    /// <summary>expired: hết valid_to (AC-042).</summary>
+    Expired,
+
+    /// <summary>revoked.</summary>
+    Revoked,
+}
+
+/// <summary>document_signature_status (db/common V001), dùng cho deed_signature_status của uỷ quyền.</summary>
+public enum DocumentSignatureStatus
+{
+    /// <summary>valid.</summary>
+    Valid,
+
+    /// <summary>invalid.</summary>
+    Invalid,
+
+    /// <summary>expired.</summary>
+    Expired,
+
+    /// <summary>not_applicable: tệp không có chữ ký số nhận dạng được.</summary>
+    NotApplicable,
+}
+
 /// <summary>Đổi enum sang chuỗi snake_case của Postgres và ngược lại.</summary>
 public static class EnumText
 {

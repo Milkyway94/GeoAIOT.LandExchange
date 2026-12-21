@@ -95,6 +95,7 @@ public sealed partial class CitizenCaseCommands(
     Article55Service article55,
     IParcelDirectory parcels,
     IReferencePriceSource prices,
+    IDelegationDirectory delegations,
     IDocumentDirectory documents,
     INationalIdHasher hasher,
     ISystemScope system,
@@ -110,10 +111,15 @@ public sealed partial class CitizenCaseCommands(
     {
         ArgumentNullException.ThrowIfNull(input);
         var citizenId = actor.RequireCitizenId();
-        if (input.ActingViaDelegationId is not null)
+        DelegationDetails? delegation = null;
+        if (input.ActingViaDelegationId is { } actingDelegationId)
         {
-            // identity-service chưa có RPC kiểm uỷ quyền (ghi ở "Cần sửa hợp đồng" của báo cáo T2.6).
-            throw new GdddException(ErrorCodes.PermissionDenied);
+            delegation = await delegations.GetAsync(actingDelegationId, cancellationToken).ConfigureAwait(false)
+                ?? throw new GdddException(ErrorCodes.PermissionDenied);
+            if (delegation.AgentCitizenId != citizenId || delegation.Id != actingDelegationId)
+            {
+                throw new GdddException(ErrorCodes.PermissionDenied);
+            }
         }
 
         if (input.IsPartial && !CompatibilityMatrix.PartialAllowed(input.CaseType))
@@ -135,6 +141,16 @@ public sealed partial class CitizenCaseCommands(
 
         var parcel = await parcels.GetParcelByCodeAsync(input.ParcelCode, cancellationToken) ?? throw Errors.NotFound();
         OwnerInfo owner;
+        if (delegation is not null)
+        {
+            var check = await delegations.CheckAsync(delegation.PrincipalCitizenId, citizenId, "submit_case", parcel.Id, cancellationToken)
+                .ConfigureAwait(false);
+            if (!check.Allowed || check.DelegationId != delegation.Id)
+            {
+                throw new GdddException(ErrorCodes.PermissionDenied);
+            }
+        }
+
         if (isInheritance)
         {
             // QT-C2a (T3.C3): thân (400, đã kiểm ở trên) → đối chiếu người để lại di sản (403 không details) → QT-C1 và ma trận
@@ -149,7 +165,8 @@ public sealed partial class CitizenCaseCommands(
         {
             EnsureTradable(parcel);
             var owners = await parcels.ListOwnersAsync(parcel.Id, cancellationToken);
-            owner = owners.FirstOrDefault(o => o.IsCurrent && o.CitizenId == citizenId) ?? throw new GdddException(ErrorCodes.PermissionDenied);
+            var principalId = delegation?.PrincipalCitizenId ?? citizenId;
+            owner = owners.FirstOrDefault(o => o.IsCurrent && o.CitizenId == principalId) ?? throw new GdddException(ErrorCodes.PermissionDenied);
         }
 
         var (shortCode, sheetGroup) = await CaseCodePartsAsync(parcel, cancellationToken);
@@ -169,6 +186,7 @@ public sealed partial class CitizenCaseCommands(
             PartialAreaM2 = input.PartialAreaM2,
             PartialDescription = input.PartialDescription,
             CreatedByCitizenId = citizenId,
+            CreatedViaDelegationId = input.ActingViaDelegationId,
             CurrentCertificateId = CurrentCertificate(parcel),
             CreatedAt = now,
             UpdatedAt = now,
@@ -180,7 +198,7 @@ public sealed partial class CitizenCaseCommands(
         db.Cases.Add(c);
         if (isInheritance)
         {
-            AddInheritanceParties(c, owner, citizenId, now);
+            AddInheritanceParties(c, owner, delegation, citizenId, now);
         }
         else
         {
@@ -190,8 +208,10 @@ public sealed partial class CitizenCaseCommands(
                 CaseId = c.Id,
                 Role = SubjectRole(input.CaseType),
                 PartyKind = PartyKind.Citizen,
-                CitizenId = citizenId,
-                // docs/04 QT-C19: người lập hồ sơ tự là một bên (CẦN CHỐT: CC-204).
+                CitizenId = delegation?.PrincipalCitizenId ?? citizenId,
+                DelegationId = delegation?.Id,
+                // docs/04 QT-C19: người lập hồ sơ tự là một bên (CẦN CHỐT: CC-204); có uỷ quyền thì bên chủ sử dụng là
+                // người uỷ quyền (principal) và agent ghi ở created_by_citizen_id/created_via_delegation_id.
                 CitizenLinkedAt = now,
                 CitizenLinkMethod = PartyLinker.CreatorMethod,
                 FullName = owner.FullName,
@@ -300,7 +320,7 @@ public sealed partial class CitizenCaseCommands(
     /// dữ liệu VNeID đã lưu, ràng buộc 8), không ghi nhãn chờ xác minh. identity-service không trả đủ thì 502
     /// INTEGRATION_UNAVAILABLE, không tạo nháp (không đoán họ tên).
     /// </summary>
-    private void AddInheritanceParties(TransactionCase c, OwnerInfo decedent, Guid citizenId, DateTimeOffset now)
+    private void AddInheritanceParties(TransactionCase c, OwnerInfo decedent, DelegationDetails? delegation, Guid citizenId, DateTimeOffset now)
     {
         db.Parties.Add(new CaseParty
         {
@@ -320,12 +340,13 @@ public sealed partial class CitizenCaseCommands(
             CaseId = c.Id,
             Role = CasePartyRole.Heir,
             PartyKind = PartyKind.Citizen,
-            CitizenId = citizenId,
+            CitizenId = delegation?.PrincipalCitizenId ?? citizenId,
+            DelegationId = delegation?.Id,
             CitizenLinkedAt = now,
             CitizenLinkMethod = PartyLinker.CreatorMethod,
-            FullName = actor.CitizenFullName!,
-            NationalIdHash = actor.NationalIdHash,
-            NationalIdMasked = actor.CitizenNationalIdMasked,
+            FullName = delegation?.PrincipalFullName ?? actor.CitizenFullName!,
+            NationalIdHash = delegation?.PrincipalNationalIdHash ?? actor.NationalIdHash,
+            NationalIdMasked = delegation?.PrincipalNationalIdMasked ?? actor.CitizenNationalIdMasked,
             VneidVerified = true,
             VneidVerifiedAt = now,
             OwnerMatchStatus = "pending",

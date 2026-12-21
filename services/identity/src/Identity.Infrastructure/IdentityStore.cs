@@ -127,6 +127,58 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
 
     /// <inheritdoc />
     public void AddCitizen(Citizen citizen) => db.Citizens.Add(citizen);
+    /// <inheritdoc />
+    public Task<Citizen?> FindCitizenByNationalIdHashAsync(byte[] nationalIdHash, CancellationToken cancellationToken) =>
+        db.Citizens.FirstOrDefaultAsync(c => c.NationalIdHash == nationalIdHash, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<Delegation?> FindDelegationAsync(Guid delegationId, CancellationToken cancellationToken) =>
+        db.Delegations.FirstOrDefaultAsync(d => d.Id == delegationId, cancellationToken);
+
+    /// <inheritdoc />
+    public void AddDelegation(Delegation delegation) => db.Delegations.Add(delegation);
+
+    /// <inheritdoc />
+    public async Task<(IReadOnlyList<DelegationListRow> Items, int Total)> ListDelegationsAsync(
+        Guid citizenId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = db.Delegations.AsNoTracking().Where(d => d.PrincipalCitizenId == citizenId || d.AgentCitizenId == citizenId);
+        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        var delegations = await query.OrderByDescending(d => d.CreatedAt).ThenByDescending(d => d.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var counterpartIds = delegations.Select(d => d.PrincipalCitizenId == citizenId ? d.AgentCitizenId : d.PrincipalCitizenId)
+            .Distinct().ToList();
+        var citizens = await db.Citizens.AsNoTracking().Where(c => counterpartIds.Contains(c.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
+        var byId = citizens.ToDictionary(c => c.Id);
+        var items = delegations.Select(d =>
+        {
+            var granted = d.PrincipalCitizenId == citizenId;
+            var otherId = granted ? d.AgentCitizenId : d.PrincipalCitizenId;
+            var other = byId.GetValueOrDefault(otherId);
+            return new DelegationListRow(d, granted, other?.FullName ?? string.Empty, other?.NationalIdMasked ?? string.Empty);
+        }).ToList();
+        return (items, total);
+    }
+
+    /// <inheritdoc />
+    public async Task ExpireDelegationsAsync(DateOnly today, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var expired = await db.Delegations
+            .Where(d => d.Status != DelegationStatus.Revoked && d.Status != DelegationStatus.Expired && d.ValidTo <= today)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (expired.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var delegation in expired)
+        {
+            delegation.MarkExpired(today, now);
+        }
+
+        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
 
     /// <inheritdoc />
     public Task<Organization?> FindOrganizationAsync(Guid organizationId, CancellationToken cancellationToken) =>
