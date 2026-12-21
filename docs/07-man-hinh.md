@@ -22,9 +22,9 @@ Hồ sơ thiết kế còn một artboard rỗng do người dùng tự tạo (`
 
 ## 2. Cổng công dân (23 màn hình)
 
-Thanh điều hướng 6 mục: Trang chủ (`/`), Tra cứu (`/tra-cuu`), Bản đồ (`/ban-do`), Thửa đất của tôi (`/thua-dat-cua-toi`), Hồ sơ của tôi (`/ho-so`), Hướng dẫn (`/huong-dan`). Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng. Route `/ho-so` của mục thứ năm là đề xuất của tài liệu (task T1.C2), xem `C-07` bên dưới.
+Thanh điều hướng 7 mục: Trang chủ (`/`), Tra cứu (`/tra-cuu`), Bản đồ (`/ban-do`), Sổ cái (`/so-cai`), Thửa đất của tôi (`/thua-dat-cua-toi`), Hồ sơ của tôi (`/ho-so`), Hướng dẫn (`/huong-dan`). Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng. Route `/ho-so` của mục thứ sáu là đề xuất của tài liệu (task T1.C2), xem `C-07` bên dưới. Mục “Sổ cái” (`/so-cai`) là thay đổi theo yêu cầu chủ dự án ngày 21/12/2026.
 
-Ba trang công khai mới là Tin tức và thông báo (`C-22`), Tra cứu mã xác minh (`C-21`) và Sổ cái minh bạch (`C-23`) cũng không chiếm mục trên thanh điều hướng: vào từ trang chủ, từ chân trang, và C-23 còn từ liên kết trong phần giải thích của `/tra-cuu-ma-xac-minh`. Bốn màn hình nộp hồ sơ theo hình thức giao dịch (`C-09`, `C-18`, `C-19`, `C-20`) chỉ vào được qua màn hình chọn hình thức giao dịch (`C-17`).
+Ba trang công khai mới là Tin tức và thông báo (`C-22`), Tra cứu mã xác minh (`C-21`) và Sổ cái minh bạch (`C-23`): `C-22` và `C-21` không chiếm mục trên thanh điều hướng (vào từ trang chủ, từ chân trang, và `C-23` còn từ liên kết trong phần giải thích của `/tra-cuu-ma-xac-minh`); `C-23` có mục “Sổ cái” trên thanh điều hướng chính của cổng công dân (máy tính; dưới 1024px thanh ngang ẩn theo thiết kế điện thoại, vẫn vào được từ liên kết trong `C-21` và chân trang), đồng thời giữ lối vào từ `C-21` và chân trang. Thay đổi này theo yêu cầu chủ dự án ngày 21/12/2026. Bốn màn hình nộp hồ sơ theo hình thức giao dịch (`C-09`, `C-18`, `C-19`, `C-20`) chỉ vào được qua màn hình chọn hình thức giao dịch (`C-17`).
 
 | # | Tệp thiết kế | Màn hình | Route | Vai trò vào được | Mã quyền chính |
 |---|---|---|---|---|---|
@@ -486,7 +486,7 @@ Trạng thái rỗng: loại tin được chọn chưa có tin nào đã phát h
 Trạng thái lỗi: không tải được danh sách thì giữ nguyên bộ lọc loại tin và báo lỗi tại vùng danh sách, không làm trắng cả trang. Bản nháp và tin chờ duyệt không bao giờ xuất hiện trên trang này. Số lượt xem là số liệu quản trị, chỉ hiển thị ở `A-21`, không hiển thị trên cổng công dân.
 
 **C-23 — Sổ cái minh bạch (`/so-cai`)**
-Mục đích: **trang công khai, không cần đăng nhập** (đề xuất của tài liệu từ thiết kế Sổ cái minh bạch, 2026-12-18; chưa có artboard riêng, bố cục theo [design system](08-design-system.md)). Công dân xem các lô đã ghi trên mạng Besu thử nghiệm: mã giao dịch, gốc Merkle, số khối, số bản ghi, chain ID và thời điểm xác nhận. Trang chỉ chứa bằng chứng kỹ thuật đã lọc của lớp Besu; không chứa nội dung hồ sơ hay thông tin cá nhân; kết quả tra cứu là bằng chứng kỹ thuật, không phải giá trị pháp lý của giao dịch. Lối vào: liên kết trong phần giải thích của `C-21` (`/tra-cuu-ma-xac-minh`) và từ chân trang; **không** thêm mục trên thanh điều hướng.
+Mục đích: **trang công khai, không cần đăng nhập** (đề xuất của tài liệu từ thiết kế Sổ cái minh bạch, 2026-12-18; chưa có artboard riêng, bố cục theo [design system](08-design-system.md)). Công dân xem các lô đã ghi trên mạng Besu thử nghiệm: mã giao dịch, gốc Merkle, số khối, số bản ghi, chain ID và thời điểm xác nhận. Trang chỉ chứa bằng chứng kỹ thuật đã lọc của lớp Besu; không chứa nội dung hồ sơ hay thông tin cá nhân; kết quả tra cứu là bằng chứng kỹ thuật, không phải giá trị pháp lý của giao dịch. Lối vào: mục “Sổ cái” trên thanh điều hướng chính của cổng công dân (máy tính; thanh tab dưới điện thoại vẫn 5 tab; thay đổi theo yêu cầu chủ dự án ngày 21/12/2026), liên kết trong phần giải thích của `C-21` (`/tra-cuu-ma-xac-minh`) và từ chân trang.
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
@@ -1330,7 +1330,7 @@ Ràng buộc kỹ thuật khi hiện thực tự thích ứng:
 | Chữ và vùng chạm | Trên điện thoại: chữ tối thiểu 13px, vùng chạm tối thiểu 44px |
 | Bảng dữ liệu | Bảng nhiều cột trên điện thoại chuyển thành danh sách thẻ, giữ nguyên các cột quan trọng nhất; không cho cuộn ngang bảng rộng |
 | Bản đồ | Trên điện thoại, bộ lọc bản đồ là một tấm trượt từ dưới lên, không phải cột bên |
-| Điều hướng | Trên điện thoại dùng 5 thẻ ở thanh dưới; trên máy tính dùng thanh ngang 6 mục |
+| Điều hướng | Trên điện thoại dùng 5 thẻ ở thanh dưới; trên máy tính dùng thanh ngang 7 mục |
 
 `[CẦN CHỐT]` (`CC-231`) Ứng dụng di động đã dựng theo bản chốt (task T4.6); còn phải chốt: nền tảng phát hành (iOS, Android hoặc cả hai), đơn vị đứng tên phát hành trên cửa hàng ứng dụng, cơ chế cập nhật, địa chỉ gateway công khai cho ứng dụng (mã `MOB-03`), và ký số trên ứng dụng hay chuyển sang cổng web (mã `MOB-02`). Ai trả lời: Sở Nông nghiệp và Môi trường.
 

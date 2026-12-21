@@ -25,7 +25,7 @@ Ngoài ra cần sửa đặc tả đang cấm công khai `tx_hash`/số khối �
 - Cấu hình `blockchain-service` (compose + `.env.dev`) nối Besu qua mạng Docker nội bộ; bật kiểm tra hai khoá sổ cái với `transaction.system_setting`.
 - Tạo tài khoản demo `system_admin` để đề nghị đổi cấu hình, dùng `dang.thi.lan` (`unit_leader`) phê duyệt lần lượt Pha 2a và Pha 2b.
 - API công khai mới của `blockchain-service` cho sổ cái (chỉ dữ liệu Besu đã xác nhận).
-- Màn công dân `C-23` (mã tạm, contract-owner chốt số hiệu) “Sổ cái minh bạch” `/so-cai`, lối vào từ `/tra-cuu-ma-xac-minh`, footer/hướng dẫn (không thêm mục ngang header để giữ bố cục).
+- Màn công dân `C-23` (mã tạm, contract-owner chốt số hiệu) “Sổ cái minh bạch” `/so-cai`, lối vào từ `/tra-cuu-ma-xac-minh`, footer/hướng dẫn và mục “Sổ cái” trên thanh điều hướng chính cổng công dân (thay đổi ngày 21/12/2026 theo yêu cầu chủ dự án; thanh tab dưới điện thoại vẫn 5 tab).
 - Bộ `infra/explorer/` (Blockscout backend + frontend + Postgres + Redis, tối giản) chạy nội bộ, cấu hình subdomain trong nginx host; bật TLS/DNS khi subdomain sẵn sàng.
 - Cập nhật `docs/04`, `docs/07`, `docs/09`, `contracts/openapi/blockchain-service.openapi.yaml`, `specs/openapi.yaml` (qua `contract-owner`), gateway route APISIX nếu cần.
 - Kiểm thử và triển khai lên máy chủ demo, xác nhận bằng giao diện thật: ghi mốc ra Besu, xem trên A, mở đúng giao dịch trên Blockscout.
@@ -112,7 +112,7 @@ Ngoài ra cần sửa đặc tả đang cấm công khai `tx_hash`/số khối �
 
 ### 5.5 Màn A — “Sổ cái minh bạch” (`/so-cai`)
 
-- Trang công khai trong `(public)` (header/footer công dân hiện tại), responsive, phong cách Cô Tô; lối vào từ `/tra-cuu-ma-xac-minh` (liên kết trong phần giải thích) và footer; không thêm mục ngang header.
+- Trang công khai trong `(public)` (header/footer công dân hiện tại), responsive, phong cách Cô Tô; lối vào từ `/tra-cuu-ma-xac-minh` (liên kết trong phần giải thích), footer và mục “Sổ cái” trên thanh điều hướng chính (thay đổi ngày 21/12/2026 theo yêu cầu chủ dự án; thanh tab dưới điện thoại vẫn 5 tab).
 - Nội dung:
   - Tiêu đề “Sổ cái minh bạch”, đoạn giải thích ngắn: chỉ gồm mã giao dịch, gốc Merkle, số khối, thời gian của các lô đã ghi trên mạng Besu thử nghiệm; không chứa nội dung hồ sơ hay thông tin cá nhân; đây là bằng chứng kỹ thuật, không phải giá trị pháp lý của giao dịch.
   - Thẻ tổng hợp: số lô đã ghi, lô gần nhất (số khối), thời điểm cập nhật; nút làm mới; nếu cấu hình lúc chạy `EXPLORER_BASE_URL` (qua `runtimeConfig.explorerBaseUrl`, không dùng tiền tố `NEXT_PUBLIC_`) thì nút “Mở Blockscout”.
