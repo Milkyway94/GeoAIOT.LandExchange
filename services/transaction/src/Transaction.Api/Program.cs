@@ -52,6 +52,7 @@ app.MapPublicEndpoints();
 app.MapSettingEndpoints();
 app.MapComplaintEndpoints();
 app.MapGrpcService<CaseAccessGrpcService>();
+app.MapGrpcService<CaseExportGrpcService>();
 app.MapGrpcService<SettingGrpcService>();
 
 await app.RunAsync();

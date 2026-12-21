@@ -351,8 +351,20 @@ paths:
         thì status = pending_approval (QT-RP3).
         Task T4.C2 phần D (đề xuất của tài liệu, theo hiện thực T4.1): luôn trả 201 vì yêu cầu kết xuất đã được tạo;
         khi status = pending_approval thì meta.code = EXPORT_APPROVAL_REQUIRED và không có tệp. Bản trước của QT-RP3
-        ghi 202, đã sửa theo. Kết xuất chi tiết (audit_trail, case_list, integration_call_log,
-        treasury_reconciliation) trả 503 INTEGRATION_NOT_CONNECTED tới khi CC-180 chốt kênh dữ liệu. format = pdf
+        ghi 202, đã sửa theo.
+        case_list (đề xuất của tài liệu, theo hướng hiện thực ưu tiên 3; không phải bản chốt của chủ đầu tư): dùng
+        RPC nội bộ CaseExportService.ExportCaseList của transaction-service
+        (contracts/proto/gddd/transaction/v1/case_export_service.proto). filters là đối tượng JSON cùng khoá lọc
+        của GET /admin/cases: case_code, state, step_no, case_type, admin_unit_code, officer_id (UUID hoặc
+        "unassigned"), sla_breached, has_risk_flag, submitted_from, submitted_to, value_min, value_max, q, sort;
+        mảng truyền dạng mảng JSON hoặc chuỗi cách nhau bằng dấu phẩy như tham số truy vấn. Khoá lạ trả 400
+        VALIDATION_UNKNOWN_FILTER; giá trị sai trả 400 VALIDATION_FAILED; vượt 5000 bản ghi trả 400 VALIDATION_FAILED
+        issue too_many_rows. Tệp có dữ liệu cá nhân (tên các bên) nên includes_personal_data = true và quản trị hệ
+        thống không tạo được (ràng buộc 9). Luồng phê duyệt theo QT-RP3 không đổi: trước khi quyết định gọi
+        count_only = true để lấy row_count làm estimated_record_count (không sinh tệp); khi không cần phê duyệt
+        hoặc sau khi lãnh đạo phê duyệt thì gọi count_only = false để transaction-service sinh tệp XLSX,
+        reporting-service lưu tệp vào kho kết xuất của mình. Kết xuất chi tiết audit_trail, integration_call_log,
+        treasury_reconciliation vẫn trả 503 INTEGRATION_NOT_CONNECTED tới khi CC-180 chốt kênh dữ liệu. format = pdf
         chưa hỗ trợ (CẦN CHỐT T4.1-PDF-LIB): 400 VALIDATION_FAILED, issue not_supported.
       security:
       - officerToken: []
@@ -397,8 +409,9 @@ paths:
                     case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
                     revenue_by_fee_type — /admin/reports/revenue; escrow_balance — số dư đặt cọc (Mốc 3); audit_trail —
                     chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
-                    filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
-                    (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                    dựng qua RPC nội bộ CaseExportService.ExportCaseList của transaction-service, filters là đối
+                    tượng cùng khoá lọc của GET /admin/cases, tối đa 5000 bản ghi, quyền case.list trong phạm vi, có
+                    dữ liệu cá nhân (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
                     integration_call_log (T3.C1, đề xuất) — nhật ký gọi kết nối vượt ngưỡng phê duyệt (QT-IL7), filters
                     là bộ lọc của POST /admin/integrations/api-calls/export, quyền integration.log.export, không có
                     dữ liệu cá nhân; treasury_reconciliation (T3.C1, đề xuất) — bảng đối soát Kho bạc (A-07), filters là
@@ -408,7 +421,12 @@ paths:
                   type: object
                   additionalProperties: true
                   description: |
-                    Tham số truy vấn của báo cáo nguồn. Với report_code = treasury_reconciliation là
+                    Tham số truy vấn của báo cáo nguồn. Với report_code = case_list là đối tượng JSON cùng khoá lọc
+                    của GET /admin/cases (case_code, state, step_no, case_type, admin_unit_code, officer_id UUID hoặc
+                    "unassigned", sla_breached, has_risk_flag, submitted_from, submitted_to, value_min, value_max, q,
+                    sort; mảng dạng mảng JSON hoặc chuỗi cách nhau bằng dấu phẩy như tham số truy vấn); khoá lạ trả
+                    400 VALIDATION_UNKNOWN_FILTER, giá trị sai trả 400 VALIDATION_FAILED, vượt 5000 bản ghi trả 400
+                    VALIDATION_FAILED issue too_many_rows. Với report_code = treasury_reconciliation là
                     TreasuryReconciliationExportFilters (QT-F13, task T3.C2, đề xuất), kiểm bằng if/then dưới.
                 format:
                   type: string
@@ -456,8 +474,12 @@ paths:
                         type:
                         - integer
                         - 'null'
+                        description: |
+                          Với case_list, lấy từ row_count của CaseExportService.ExportCaseList với count_only = true
+                          (không sinh tệp trước khi quyết định phê duyệt).
                       includes_personal_data:
                         type: boolean
+                        description: Với case_list điều này là true (tên các bên trong tệp); quản trị hệ thống không tạo được.
                   meta:
                     type: object
                     properties:
@@ -510,7 +532,10 @@ paths:
       tags:
       - reports
       summary: Phê duyệt kết xuất vượt 500 bản ghi
-      description: Quyền report.export.approve. Từ chối bắt buộc note. Task T4.C2 phần D, ghi lại hiện thực T4.1.
+      description: |
+        Quyền report.export.approve. Từ chối bắt buộc note. Task T4.C2 phần D, ghi lại hiện thực T4.1.
+        Với case_list, khi duyệt xong reporting-service gọi CaseExportService.ExportCaseList (count_only = false)
+        để lấy tệp XLSX do transaction-service sinh và lưu vào kho kết xuất của mình.
       security:
       - officerToken: []
       parameters:
@@ -562,6 +587,9 @@ paths:
       tags:
       - reports
       summary: Tải tệp kết quả qua presigned URL
+      description: |
+        Với case_list, tệp XLSX do transaction-service sinh qua CaseExportService.ExportCaseList (count_only = false)
+        và được reporting-service lưu trong kho kết xuất của mình.
       security:
       - officerToken: []
       parameters:
@@ -1317,9 +1345,10 @@ components:
     ReportingSourceNotConnected:
       description: |
         503 INTEGRATION_NOT_CONNECTED (task T4.C2 phần D, đề xuất): kênh dữ liệu từ service nguồn chưa có. Áp cho
-        kết xuất chi tiết audit_trail, case_list, integration_call_log, treasury_reconciliation (CC-180 còn mở) và
+        kết xuất chi tiết audit_trail, integration_call_log, treasury_reconciliation (CC-180 còn mở) và
         POST /admin/data-quality/issues/{id}/resolve (CC-234 còn mở; ba đường đọc chất lượng dữ liệu đọc qua
-        CDC → dbt → ClickHouse, docs/04 QT-DQ7). Không thử lại tự động.
+        CDC → dbt → ClickHouse, docs/04 QT-DQ7, đã hiện thực và không còn trả 503). case_list đã có kênh qua
+        CaseExportService.ExportCaseList nên không còn trả 503. Không thử lại tự động.
       content:
         application/json:
           schema:

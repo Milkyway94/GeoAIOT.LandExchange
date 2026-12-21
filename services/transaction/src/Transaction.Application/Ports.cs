@@ -280,4 +280,7 @@ public interface IOfficerDirectory
 
     /// <summary>BatchGetOfficerNames cho một cán bộ (nhãn actor_label theo QT-AA1); không có thì null.</summary>
     Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken);
+
+    /// <summary>BatchGetOfficerNames cho nhiều cán bộ (tối đa 200 mỗi lời gọi; chia lô ở hiện thực); id không có thì vắng mặt.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetOfficerNamesAsync(IReadOnlyCollection<Guid> officerIds, CancellationToken cancellationToken);
 }

@@ -29,6 +29,7 @@ public sealed partial class ExportCommands(
     IReportingRepository repository,
     ExportBuilder builder,
     IExportFileStorage storage,
+    ICaseListExportSource caseListExports,
     ISystemSettings settings,
     IOfficerScopeDirectory scopes,
     ExportOptions options,
@@ -36,6 +37,9 @@ public sealed partial class ExportCommands(
     ILogger<ExportCommands> logger)
 {
     private const string TargetType = "report_export_request";
+
+    /// <summary>Số bản ghi tối đa của một tệp case_list (docs/04 QT-RP9, proto CaseExportService).</summary>
+    private const int MaxCaseListRows = 5000;
 
     /// <summary>POST /admin/exports.</summary>
     public async Task<CreateExportResult> CreateAsync(DataScopeContext scope, OfficerActor actor, CreateExportCommand command, CancellationToken cancellationToken)
@@ -53,9 +57,10 @@ public sealed partial class ExportCommands(
         }
 
         EnsureSourcePermission(actor, command.ReportCode);
-        if (ReportCodes.RequiresSourceService.Contains(command.ReportCode))
+        if (ReportCodes.RequiresSourceService.Contains(command.ReportCode) && command.ReportCode != ReportCodes.CaseList)
         {
-            // Cần sửa hợp đồng (báo cáo T4.1): chưa có kênh lấy dữ liệu chi tiết của service nguồn (CC-180 với audit_trail).
+            // Còn CC-180: chưa có kênh lấy dữ liệu chi tiết của service nguồn cho audit_trail, integration_call_log,
+            // treasury_reconciliation. case_list đã có kênh qua CaseExportService.ExportCaseList.
             throw new GdddException(ErrorCodes.IntegrationNotConnected, "Kết xuất này cần dữ liệu chi tiết của service khác; kênh lấy dữ liệu chưa có.");
         }
 
@@ -65,29 +70,50 @@ public sealed partial class ExportCommands(
             throw new GdddException(ErrorCodes.ValidationFailed, "Định dạng PDF chưa hỗ trợ.", [new ErrorDetail("format", "not_supported")]);
         }
 
-        var filters = ExportFilters.Parse(command.Filters);
-        var table = await builder.BuildAsync(scope, command.ReportCode, filters, cancellationToken);
-        if (table.Rows.Count > options.MaxRows)
+        var now = time.GetUtcNow();
+        var id = Guid.CreateVersion7();
+        var filtersJson = (command.Filters ?? []).ToJsonString();
+        var isCaseList = command.ReportCode == ReportCodes.CaseList;
+        TabularData? table = null;
+        int recordCount;
+        if (isCaseList)
+        {
+            // QT-RP3, QT-RP7: chỉ kiểm quyền, bộ lọc, phạm vi và đếm trước khi quyết định phê duyệt; chưa sinh tệp.
+            recordCount = await caseListExports.CountAsync(actor.OfficerId, id, command.Format, filtersJson, cancellationToken);
+        }
+        else
+        {
+            var filters = ExportFilters.Parse(command.Filters);
+            table = await builder.BuildAsync(scope, command.ReportCode, filters, cancellationToken);
+            recordCount = table.Rows.Count;
+        }
+
+        if (recordCount > options.MaxRows || (isCaseList && recordCount > MaxCaseListRows))
         {
             throw new GdddException(ErrorCodes.ValidationFailed, "Kết xuất quá số dòng tối đa của một tệp; thu hẹp bộ lọc.", [new ErrorDetail("filters", "too_many_rows")]);
         }
 
         var threshold = await ApprovalThresholdAsync(cancellationToken);
-        var needsApproval = ExportRequest.NeedsApproval(table.Rows.Count, threshold);
+        var needsApproval = ExportRequest.NeedsApproval(recordCount, threshold);
         if (!actor.Has(needsApproval ? ReportingPermissions.ExportLarge : ReportingPermissions.ExportSmall))
         {
             throw new GdddException(ErrorCodes.PermissionDenied);
         }
 
-        var now = time.GetUtcNow();
-        var id = Guid.CreateVersion7();
         var request = ExportRequest.Create(
             id, ExportRequest.NewExportCode(id, VietnamTime.ToDisplay(now)), actor.OfficerId, command.ReportCode,
-            (command.Filters ?? []).ToJsonString(), command.Format, table.Rows.Count, threshold, now);
+            filtersJson, command.Format, recordCount, threshold, now);
         repository.AddExport(request);
         if (!needsApproval)
         {
-            await StoreFileAsync(request, table, cancellationToken);
+            if (isCaseList)
+            {
+                await StoreCaseListFileAsync(request, cancellationToken);
+            }
+            else
+            {
+                await StoreFileAsync(request, table ?? throw new InvalidOperationException("Thiếu bảng dữ liệu kết xuất."), cancellationToken);
+            }
         }
 
         repository.RecordAudit(Audit(actor, request, "export.request", "Tạo yêu cầu kết xuất dữ liệu", new JsonObject
@@ -217,10 +243,17 @@ public sealed partial class ExportCommands(
         var now = time.GetUtcNow();
         try
         {
-            var scope = await scopes.GetScopeAsync(request.RequestedBy, cancellationToken);
-            var filters = ExportFilters.Parse(JsonNode.Parse(request.Filters) as JsonObject);
-            var table = await builder.BuildAsync(scope, request.ReportCode, filters, cancellationToken);
-            await StoreFileAsync(request, table, cancellationToken);
+            if (request.ReportCode == ReportCodes.CaseList)
+            {
+                await StoreCaseListFileAsync(request, cancellationToken);
+            }
+            else
+            {
+                var scope = await scopes.GetScopeAsync(request.RequestedBy, cancellationToken);
+                var filters = ExportFilters.Parse(JsonNode.Parse(request.Filters) as JsonObject);
+                var table = await builder.BuildAsync(scope, request.ReportCode, filters, cancellationToken);
+                await StoreFileAsync(request, table, cancellationToken);
+            }
         }
         catch (GdddException ex) when (ex.Definition.Code is not ErrorCodes.IntegrationUnavailable)
         {
@@ -241,6 +274,14 @@ public sealed partial class ExportCommands(
             Details = new JsonObject { ["status"] = EnumText.Of(request.Status), ["actual_record_count"] = request.ActualRecordCount },
         }, EventActor.System("reporting-service:export-generator"), null, now);
         await repository.SaveAsync(cancellationToken);
+    }
+
+    private async Task StoreCaseListFileAsync(ExportRequest request, CancellationToken cancellationToken)
+    {
+        var file = await caseListExports.ExportAsync(request.RequestedBy, request.Id, request.Format, request.Filters, cancellationToken);
+        var key = "exports/" + request.Id.ToString("D") + "." + request.Format;
+        await storage.PutAsync(key, file.Content, file.ContentType, cancellationToken);
+        request.Complete(key, file.RowCount, time.GetUtcNow(), options.FileLifetime);
     }
 
     private async Task StoreFileAsync(ExportRequest request, TabularData table, CancellationToken cancellationToken)

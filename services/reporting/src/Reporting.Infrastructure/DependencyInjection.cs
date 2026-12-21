@@ -77,12 +77,14 @@ public static class DependencyInjection
         // CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — xác thực lời gọi gRPC nội bộ (mTLS hay token tài khoản dịch vụ).
         services.AddGrpcClient<AccessService.AccessServiceClient>(o => o.Address = Require(grpc.IdentityService, nameof(grpc.IdentityService)));
         services.AddGrpcClient<SettingService.SettingServiceClient>(o => o.Address = Require(grpc.TransactionService, nameof(grpc.TransactionService)));
+        services.AddGrpcClient<CaseExportService.CaseExportServiceClient>(o => o.Address = Require(grpc.TransactionService, nameof(grpc.TransactionService)));
         services.AddGrpcClient<Doc.DocumentService.DocumentServiceClient>(o => o.Address = Require(grpc.DocumentService, nameof(grpc.DocumentService)));
         services.AddScoped<IdentityAccessProvider>();
         services.AddScoped<IOfficerAccessProvider>(sp => sp.GetRequiredService<IdentityAccessProvider>());
         services.AddScoped<IOfficerScopeDirectory>(sp => sp.GetRequiredService<IdentityAccessProvider>());
         services.AddScoped<ISystemSettings, GrpcSystemSettings>();
         services.AddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
+        services.AddScoped<ICaseListExportSource, GrpcCaseListExportSource>();
 
         services.Configure<LakeOptions>(configuration.GetSection(LakeOptions.SectionName));
         services.AddHostedService<StorageBootstrap>();

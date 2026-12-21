@@ -2344,7 +2344,7 @@ Kết xuất quá 500 bản ghi cần lãnh đạo phê duyệt.
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `export_code` | `text` | có | — | sàn | `UNIQUE`, ví dụ `BC-T12-2026`. |
 | `requested_by` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `report_code` | `text` | có | — | sàn | Mã báo cáo: `case_volume`, `case_by_admin_unit`, `case_by_type`, `article55_pass_rate`, `revenue_by_fee_type`, `escrow_balance`, `audit_trail`, `case_list` (danh sách hồ sơ của A-02, thêm ở task T2.C5, `reporting` V003, đề xuất), `integration_call_log` (nhật ký gọi kết nối vượt ngưỡng phê duyệt, QT-IL7), `treasury_reconciliation` (bảng đối soát Kho bạc của A-07) — hai mã sau thêm ở task T3.C1, `reporting` V004, đề xuất. |
+| `report_code` | `text` | có | — | sàn | Mã báo cáo: `case_volume`, `case_by_admin_unit`, `case_by_type`, `article55_pass_rate`, `revenue_by_fee_type`, `escrow_balance`, `audit_trail`, `case_list` (danh sách hồ sơ của A-02, thêm ở task T2.C5, `reporting` V003, đề xuất; tệp XLSX do `transaction-service` sinh qua RPC nội bộ `CaseExportService.ExportCaseList`, đề xuất của tài liệu), `integration_call_log` (nhật ký gọi kết nối vượt ngưỡng phê duyệt, QT-IL7), `treasury_reconciliation` (bảng đối soát Kho bạc của A-07) — hai mã sau thêm ở task T3.C1, `reporting` V004, đề xuất. |
 | `filters` | `jsonb` | có | `'{}'` | sàn | Bộ lọc đã chọn: khoảng thời gian, địa bàn, khu vực đăng ký, địa bàn trước sắp xếp, loại giao dịch. |
 | `format` | `text` | có | — | sàn | `xlsx`, `pdf`, `csv`. |
 | `estimated_record_count` | `integer` | không | — | sàn | Số bản ghi dự kiến, tính trước để quyết định có cần phê duyệt. |
@@ -2353,7 +2353,7 @@ Kết xuất quá 500 bản ghi cần lãnh đạo phê duyệt.
 | `approved_by` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo đơn vị. |
 | `approved_at` | `timestamptz` | không | — | sàn | |
 | `reject_note` | `text` | không | — | sàn | |
-| `file_key` | `text` | không | — | sàn | Khoá tệp kết quả trên MinIO. |
+| `file_key` | `text` | không | — | sàn | Khoá tệp kết quả trên MinIO; với `case_list`, tệp XLSX do `transaction-service` sinh nhưng do `reporting-service` lưu vào kho kết xuất của mình. |
 | `actual_record_count` | `integer` | không | — | sàn | |
 | `download_count` | `smallint` | có | `0` | sàn | Mỗi lần tải ghi một bản ghi `audit_log` mã `report.download`. |
 | `expires_at` | `timestamptz` | không | — | sàn | Tệp kết xuất tự hết hiệu lực để không tích tụ dữ liệu cá nhân. |

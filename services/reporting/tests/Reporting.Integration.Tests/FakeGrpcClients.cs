@@ -1,6 +1,7 @@
 using Gddd.Document.V1;
 using Gddd.Identity.V1;
 using Gddd.Transaction.V1;
+using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 
@@ -85,6 +86,33 @@ public sealed class FakeAccessClient : AccessService.AccessServiceClient
         response.PermissionCodes.AddRange(officer.Permissions);
         response.EffectiveAdminUnitCodes.AddRange(officer.Units);
         return response;
+    }
+}
+
+/// <summary>CaseExportService giả lập: trả số dòng cố định; tệp XLSX giả lập khi count_only = false.</summary>
+public sealed class FakeCaseExportClient : CaseExportService.CaseExportServiceClient
+{
+    public int RowCount { get; set; } = 1;
+
+    public byte[] File { get; set; } = "xlsx-gia-lap"u8.ToArray();
+
+    public List<ExportCaseListRequest> Requests { get; } = [];
+
+    public override AsyncUnaryCall<ExportCaseListResponse> ExportCaseListAsync(ExportCaseListRequest request, CallOptions options)
+    {
+        Requests.Add(request);
+        if (request.Format != "xlsx")
+        {
+            return Calls.Fail<ExportCaseListResponse>(StatusCode.InvalidArgument);
+        }
+
+        return Calls.Ok(new ExportCaseListResponse
+        {
+            File = request.CountOnly ? ByteString.Empty : ByteString.CopyFrom(File),
+            FileName = request.CountOnly ? string.Empty : "danh-sach-ho-so.xlsx",
+            ContentType = request.CountOnly ? string.Empty : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            RowCount = RowCount,
+        });
     }
 }
 

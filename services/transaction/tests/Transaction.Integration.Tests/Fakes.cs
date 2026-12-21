@@ -157,6 +157,9 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         return Task.FromResult(match is null ? null : new OfficerAccessLookup(match, sid is null ? null : !RevokedSids.ContainsKey(sid)));
     }
 
+    public Task<OfficerAccessLookup?> GetByOfficerIdAsync(Guid officerId, CancellationToken cancellationToken) =>
+        Task.FromResult(_officers.TryGetValue(officerId, out var match) ? new OfficerAccessLookup(match, null) : null);
+
     public Task<bool> IsAllowedAsync(Guid officerId, string permissionCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken) =>
         Task.FromResult(_officers.TryGetValue(officerId, out var o)
             && o.PermissionCodes.Contains(permissionCode)
@@ -414,6 +417,21 @@ public sealed class FakeOfficerDirectory : IOfficerDirectory
     public Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken) =>
         Task.FromResult(officerId == FakeOfficerAccess.OfficerTa ? "Cán bộ Giả Lập A"
             : officerId == FakeOfficerAccess.LeaderTa ? "Lãnh đạo Giả Lập" : null);
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetOfficerNamesAsync(IReadOnlyCollection<Guid> officerIds, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, string>();
+        foreach (var id in officerIds)
+        {
+            var name = id == FakeOfficerAccess.OfficerTa ? "Cán bộ Giả Lập A" : id == FakeOfficerAccess.LeaderTa ? "Lãnh đạo Giả Lập" : null;
+            if (name is not null)
+            {
+                result[id] = name;
+            }
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<Guid, string>>(result);
+    }
 }
 
 /// <summary>

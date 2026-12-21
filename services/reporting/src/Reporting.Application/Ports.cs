@@ -205,6 +205,26 @@ public interface IExportFileStorage
     Uri PresignGet(string key, TimeSpan lifetime, DateTimeOffset now, string downloadFileName);
 }
 
+/// <summary>Tệp case_list do transaction-service dựng qua CaseExportService.ExportCaseList.</summary>
+/// <param name="Content">Nội dung tệp XLSX.</param>
+/// <param name="FileName">Tên tệp nguồn trả về.</param>
+/// <param name="ContentType">Kiểu nội dung.</param>
+/// <param name="RowCount">Số dòng thực tế trong tệp.</param>
+public sealed record CaseListExportFile(byte[] Content, string FileName, string ContentType, int RowCount);
+
+/// <summary>
+/// Kênh lấy số bản ghi và tệp XLSX của kết xuất case_list từ transaction-service (gRPC CaseExportService).
+/// reporting-service không đọc schema transaction; quyền case.list, phạm vi dữ liệu và bộ lọc được kiểm ở nguồn.
+/// </summary>
+public interface ICaseListExportSource
+{
+    /// <summary>Gọi count_only = true: kiểm quyền, bộ lọc, phạm vi và trả số bản ghi; không sinh tệp.</summary>
+    Task<int> CountAsync(Guid officerId, Guid exportRequestId, string format, string filtersJson, CancellationToken cancellationToken);
+
+    /// <summary>Gọi count_only = false: dựng tệp XLSX (tối đa 5000 bản ghi) và trả nội dung.</summary>
+    Task<CaseListExportFile> ExportAsync(Guid officerId, Guid exportRequestId, string format, string filtersJson, CancellationToken cancellationToken);
+}
+
 /// <summary>Đọc khoá cấu hình hệ thống (system_setting của transaction-service qua gRPC SettingService).</summary>
 public interface ISystemSettings
 {

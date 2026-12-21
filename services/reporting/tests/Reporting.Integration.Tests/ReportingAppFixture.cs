@@ -83,6 +83,8 @@ public sealed class ReportingAppFixture : IAsyncLifetime
 
     public FakeDocumentClient Documents { get; } = new();
 
+    public FakeCaseExportClient CaseExports { get; } = new();
+
     public string KafkaBootstrap => _kafka.GetBootstrapAddress();
 
     public Uri ClickHouseEndpoint => new($"http://{_clickHouse.Hostname}:{_clickHouse.GetMappedPublicPort(8123)}");
@@ -138,6 +140,7 @@ public sealed class ReportingAppFixture : IAsyncLifetime
                 services.AddSingleton<AccessService.AccessServiceClient>(Access);
                 services.AddSingleton<SettingService.SettingServiceClient>(Settings);
                 services.AddSingleton<DocumentService.DocumentServiceClient>(Documents);
+                services.AddSingleton<CaseExportService.CaseExportServiceClient>(CaseExports);
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
                 {
                     o.Authority = null;
@@ -154,9 +157,9 @@ public sealed class ReportingAppFixture : IAsyncLifetime
     {
         string[] read = ["report.read"];
         Add(new FakeOfficer(TestData.StatsCity, "statistics_officer", true, [], false,
-            [.. read, "export.small", "export.large", "periodic_report.read", "periodic_report.prepare", "periodic_report.schedule.update",
+            [.. read, "export.small", "export.large", "case.list", "periodic_report.read", "periodic_report.prepare", "periodic_report.schedule.update",
              "data_quality.read", "data_quality.threshold.update"]));
-        Add(new FakeOfficer(TestData.StatsWard, "statistics_officer", false, [TestData.WardA], false, [.. read, "export.small"]));
+        Add(new FakeOfficer(TestData.StatsWard, "statistics_officer", false, [TestData.WardA], false, [.. read, "export.small", "case.list"]));
         Add(new FakeOfficer(TestData.Leader, "unit_leader", true, [], true,
             [.. read, "export.approve", "periodic_report.read", "periodic_report.finalize"]));
         // Luật 9: system_admin có thể được gán report.read nhưng không có địa bàn, nên không thấy số liệu hồ sơ nào.

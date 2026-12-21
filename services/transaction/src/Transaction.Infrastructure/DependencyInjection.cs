@@ -43,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<OfficerCaseCommands>();
         services.AddScoped<SystemCaseCommands>();
         services.AddScoped<CaseQueries>();
+        services.AddScoped<CaseListExportService>();
         services.AddScoped<CatalogQueries>();
         services.AddScoped<PublicQueries>();
         services.AddScoped<SignatureGate>();

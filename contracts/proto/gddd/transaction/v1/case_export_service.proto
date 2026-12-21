@@ -1,0 +1,67 @@
+// CaseExportService — dựng tệp kết xuất danh sách hồ sơ (case_list) cho reporting-service.
+// Server: transaction-service.
+//
+// Đề xuất của tài liệu (theo hướng hiện thực ưu tiên 3; không phải bản chốt của chủ đầu tư).
+// reporting-service không đọc schema transaction (ADR-001 hệ quả 1), nên transaction-service dựng
+// tệp XLSX của case_list từ dữ liệu hồ sơ trong phạm vi dữ liệu của cán bộ yêu cầu.
+//
+// Luồng gọi của reporting-service cho một yêu cầu report_code = case_list:
+//  - trước khi quyết định phê duyệt: gọi count_only = true để kiểm quyền, bộ lọc và phạm vi,
+//    lấy row_count làm estimated_record_count; không sinh tệp (file rỗng).
+//  - khi không cần phê duyệt hoặc sau khi lãnh đạo phê duyệt: gọi count_only = false để nhận
+//    tệp XLSX rồi lưu vào kho tệp kết xuất của reporting-service (file_key của
+//    reporting.report_export_request).
+//
+// transaction-service kiểm ở tầng truy vấn: quyền case.list của requesting_officer_id (tra qua
+// identity-service), tài khoản cán bộ đang hoạt động, phạm vi dữ liệu theo đơn vị hành chính
+// của cán bộ. Từ chối tài khoản system_admin: tệp có dữ liệu cá nhân (tên các bên), quản trị
+// hệ thống không được xem nội dung hồ sơ (ràng buộc 9; docs/04 mục 3.12).
+//
+// Giới hạn: tối đa 5000 bản ghi trong một yêu cầu; vượt 5000 trả INVALID_ARGUMENT (HTTP 400
+// VALIDATION_FAILED, issue too_many_rows). filters_json phải là đối tượng JSON theo đúng khoá
+// lọc của GET /admin/cases (xem ExportCaseListRequest.filters_json); khoá lạ hoặc giá trị sai
+// trả INVALID_ARGUMENT (HTTP 400 VALIDATION_FAILED / VALIDATION_UNKNOWN_FILTER). format chỉ
+// nhận "xlsx"; giá trị khác trả INVALID_ARGUMENT. Thiếu quyền case.list, tài khoản không hoạt
+// động hoặc là system_admin: PERMISSION_DENIED. Không có kênh nào bỏ qua bước kiểm này.
+syntax = "proto3";
+
+package gddd.transaction.v1;
+
+// Dựng tệp danh sách hồ sơ cho kết xuất case_list.
+service CaseExportService {
+  // Kiểm bộ lọc và trả số bản ghi (count_only = true) hoặc dựng tệp XLSX (count_only = false).
+  rpc ExportCaseList(ExportCaseListRequest) returns (ExportCaseListResponse);
+}
+
+message ExportCaseListRequest {
+  // identity.officer.id của cán bộ yêu cầu kết xuất. transaction-service tra quyền case.list,
+  // trạng thái tài khoản và phạm vi dữ liệu qua identity-service ở tầng truy vấn; từ chối
+  // system_admin (ràng buộc 9).
+  string requesting_officer_id = 1;
+  // reporting.report_export_request.id của yêu cầu kết xuất, dùng để ghi nhật ký kiểm toán và
+  // đối chiếu (không dùng làm khoá nghiệp vụ của hồ sơ).
+  string export_request_id = 2;
+  // Định dạng tệp; chỉ hỗ trợ "xlsx". Giá trị khác: INVALID_ARGUMENT.
+  string format = 3;
+  // Đối tượng JSON (chuỗi) chứa bộ lọc của GET /admin/cases, cùng khoá và cùng kiểm hợp lệ:
+  // case_code, state, step_no, case_type, admin_unit_code, officer_id (UUID hoặc "unassigned"),
+  // sla_breached, has_risk_flag, submitted_from, submitted_to, value_min, value_max, q, sort.
+  // Mảng truyền dạng mảng JSON hoặc chuỗi cách nhau bằng dấu phẩy như tham số truy vấn.
+  // filters_json rỗng hoặc "{}" nghĩa là không lọc thêm. Khoá lạ hoặc giá trị sai: INVALID_ARGUMENT.
+  string filters_json = 4;
+  // true: chỉ kiểm quyền, bộ lọc, phạm vi và trả row_count; không dựng tệp (file rỗng).
+  // false: dựng tệp XLSX và trả trong file. Giới hạn 5000 bản ghi áp cho cả hai chế độ.
+  bool count_only = 5;
+}
+
+message ExportCaseListResponse {
+  // Tệp XLSX (bytes) khi count_only = false; rỗng khi count_only = true.
+  bytes file = 1;
+  // Tên tệp của tệp XLSX khi count_only = false, ví dụ "danh-sach-ho-so.xlsx".
+  string file_name = 2;
+  // Kiểu nội dung của tệp khi count_only = false, ví dụ
+  // "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".
+  string content_type = 3;
+  // Số bản ghi khớp bộ lọc trong phạm vi dữ liệu của cán bộ (tối đa 5000).
+  int32 row_count = 4;
+}

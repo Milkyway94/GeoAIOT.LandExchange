@@ -88,6 +88,80 @@ public sealed class WorkflowApiTests(ReportingAppFixture app)
     }
 
     [Fact]
+    public async Task Case_list_export_counts_then_generates_xlsx_after_approval()
+    {
+        app.CaseExports.Requests.Clear();
+        app.CaseExports.RowCount = 2;
+        try
+        {
+            var body = new JsonObject
+            {
+                ["report_code"] = "case_list",
+                ["format"] = "xlsx",
+                ["filters"] = new JsonObject { ["state"] = "received", ["has_risk_flag"] = "low_price", ["officer_id"] = "unassigned" },
+                ["purpose"] = "Xuất danh sách hồ sơ (giả lập)",
+            };
+            var (status, created) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/exports", TestData.StatsCity, JsonContent.Create(body)));
+            Assert.True(status == HttpStatusCode.Created, created + CapturedLog.Dump());
+            OpenApiContract.AssertResponse("/admin/exports", "post", 201, created);
+            var root = JsonNode.Parse(created)!;
+            Assert.Equal("EXPORT_APPROVAL_REQUIRED", root["meta"]!["code"]!.GetValue<string>());
+            Assert.True(root["data"]!["includes_personal_data"]!.GetValue<bool>());
+            Assert.Equal(2, (int)root["data"]!["estimated_record_count"]!);
+            var id = root["data"]!["id"]!.GetValue<string>();
+            var first = Assert.Single(app.CaseExports.Requests);
+            Assert.True(first.CountOnly);
+            Assert.Equal(TestData.StatsCity.ToString("D"), first.RequestingOfficerId);
+            Assert.Equal("xlsx", first.Format);
+            Assert.Contains("unassigned", first.FiltersJson, StringComparison.Ordinal);
+
+            var (early, _) = await ReadAsync(await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/exports/{id}/download", TestData.StatsCity));
+            Assert.NotEqual(HttpStatusCode.OK, early);
+
+            var decision = new JsonObject { ["decision"] = "approve", ["note"] = "Đồng ý (giả lập)" };
+            var (approveStatus, approved) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/exports/{id}/approve", TestData.Leader, JsonContent.Create(decision)));
+            Assert.True(approveStatus == HttpStatusCode.OK, approved + CapturedLog.Dump());
+            Assert.Equal("completed", JsonNode.Parse(approved)!["data"]!["status"]!.GetValue<string>());
+            Assert.Equal(2, app.CaseExports.Requests.Count);
+            Assert.False(app.CaseExports.Requests[1].CountOnly);
+            Assert.Equal(first.ExportRequestId, app.CaseExports.Requests[1].ExportRequestId);
+
+            var (downloadStatus, download) = await ReadAsync(await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/exports/{id}/download", TestData.StatsCity));
+            Assert.True(downloadStatus == HttpStatusCode.OK, download);
+            var url = JsonNode.Parse(download)!["data"]!["url"]!.GetValue<string>();
+            using var http = new HttpClient();
+            Assert.Equal(app.CaseExports.File, await http.GetByteArrayAsync(new Uri(url), Ct));
+        }
+        finally
+        {
+            app.CaseExports.RowCount = 1;
+        }
+    }
+
+    [Fact]
+    public async Task Small_case_list_export_is_completed_immediately()
+    {
+        app.CaseExports.Requests.Clear();
+        app.CaseExports.RowCount = 1;
+        var body = new JsonObject
+        {
+            ["report_code"] = "case_list",
+            ["format"] = "xlsx",
+            ["filters"] = new JsonObject { ["case_code"] = "HS-GIA-LAP-0001" },
+            ["purpose"] = "Xuất danh sách hồ sơ (giả lập)",
+        };
+        var (status, created) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/exports", TestData.StatsWard, JsonContent.Create(body)));
+        Assert.True(status == HttpStatusCode.Created, created + CapturedLog.Dump());
+        OpenApiContract.AssertResponse("/admin/exports", "post", 201, created);
+        var data = JsonNode.Parse(created)!["data"]!;
+        Assert.Equal("completed", data["status"]!.GetValue<string>());
+        Assert.Equal(2, app.CaseExports.Requests.Count);
+        Assert.True(app.CaseExports.Requests[0].CountOnly);
+        Assert.False(app.CaseExports.Requests[1].CountOnly);
+        Assert.Equal(TestData.StatsWard.ToString("D"), app.CaseExports.Requests[1].RequestingOfficerId);
+    }
+
+    [Fact]
     public async Task Periodic_report_prepare_and_signed_finalize_record_ledger_anchor()
     {
         var id = Guid.NewGuid();

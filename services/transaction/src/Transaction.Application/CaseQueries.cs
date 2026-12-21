@@ -54,6 +54,12 @@ public sealed record OfficerCaseFilter
 
     /// <summary>Mã hồ sơ, khớp chính xác (task T2.C3).</summary>
     public string? CaseCode { get; init; }
+
+    /// <summary>Chỉ hồ sơ chưa có phân công đang hiệu lực (officer_id = "unassigned").</summary>
+    public bool Unassigned { get; init; }
+
+    /// <summary>Sắp xếp (sort của GET /admin/cases); null/rỗng là thứ tự mặc định.</summary>
+    public string? Sort { get; init; }
 }
 
 /// <summary>Truy vấn hồ sơ phía công dân và phía cán bộ. Lọc phạm vi ở tầng truy vấn (CaseStore, ScopedDbContext, RLS).</summary>
@@ -232,33 +238,77 @@ public sealed class CaseQueries(
     {
         ArgumentNullException.ThrowIfNull(filter);
         actor.Require(Permissions.CaseList);
-        var query = db.Cases.AsNoTracking().Where(c => c.State != CaseState.Draft);
-        var scopeFiltered = false;
-        if (filter.AdminUnitCodes.Count > 0)
-        {
-            var units = allowedUnits is null ? filter.AdminUnitCodes.ToList() : filter.AdminUnitCodes.Where(allowedUnits.Contains).ToList();
-            scopeFiltered = units.Count != filter.AdminUnitCodes.Count;
-            query = query.Where(c => units.Contains(c.AdminUnitCode));
-        }
-
-        query = Apply(query, filter);
-        if (filter.OfficerId is { } officerId)
-        {
-            query = query.Where(c => db.Assignments.Any(a => a.CaseId == c.Id && a.OfficerId == officerId && a.ReleasedAt == null));
-        }
-
-        if (filter.RiskFlags.Count > 0)
-        {
-            var codes = filter.RiskFlags.ToList();
-            query = query.Where(c => db.RiskFlags.Any(f => f.CaseId == c.Id && f.Status == RiskFlagStatus.Open && codes.Contains(f.FlagCode)));
-        }
-
+        var query = OfficerQuery(filter, allowedUnits, out var scopeFiltered);
         var facets = await FacetsAsync(query, cancellationToken);
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderBy(c => c.CurrentStepDueAt == null).ThenBy(c => c.CurrentStepDueAt).ThenByDescending(c => c.SubmittedAt)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        var rows = await OrderOfficerCases(query, filter.Sort).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var summaries = await OfficerSummariesAsync(rows, cancellationToken);
         return new PageResult(summaries, total, scopeFiltered, facets);
+    }
+
+    /// <summary>
+    /// Dữ liệu kết xuất case_list (CaseExportService.ExportCaseList): cùng bộ lọc, phạm vi và quyền case.list với
+    /// GET /admin/cases; tối đa 5000 bản ghi. countOnly chỉ đếm sau khi kiểm bộ lọc, không tải dữ liệu kết xuất.
+    /// </summary>
+    public async Task<(int Total, IReadOnlyList<CaseListExportRow> Rows)> OfficerExportAsync(
+        OfficerCaseFilter filter, IReadOnlySet<string>? allowedUnits, bool countOnly, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        actor.Require(Permissions.CaseList);
+        if (!IsAllowedSort(filter.Sort))
+        {
+            throw Errors.Validation("filters.sort", "invalid_value");
+        }
+
+        var query = OfficerQuery(filter, allowedUnits, out _);
+        var total = await query.CountAsync(cancellationToken);
+        if (total > CaseListExportRules.MaxRows)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("filters", "too_many_rows")]);
+        }
+
+        if (countOnly || total == 0)
+        {
+            return (total, []);
+        }
+
+        var rows = await OrderOfficerCases(query, filter.Sort).Take(CaseListExportRules.MaxRows).ToListAsync(cancellationToken);
+        var ids = rows.Select(r => r.Id).ToList();
+        var parcelMap = await ParcelMapAsync(rows.Select(r => r.ParcelId), false, cancellationToken);
+        var flags = (await db.RiskFlags.AsNoTracking()
+            .Where(f => ids.Contains(f.CaseId) && f.Status == RiskFlagStatus.Open).ToListAsync(cancellationToken)).ToLookup(f => f.CaseId);
+        var assigned = (await db.Assignments.AsNoTracking()
+            .Where(a => ids.Contains(a.CaseId) && a.ReleasedAt == null).ToListAsync(cancellationToken))
+            .GroupBy(a => a.CaseId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Seq).First().OfficerId);
+        var officerIds = assigned.Values.Distinct().ToList();
+        var names = officerIds.Count == 0 ? new Dictionary<Guid, string>() : await OfficerNamesAsync(officerIds, cancellationToken);
+        var parties = (await db.Parties.AsNoTracking().Where(p => ids.Contains(p.CaseId))
+            .OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).ToLookup(p => p.CaseId);
+        IReadOnlyList<CaseListExportRow> exportRows =
+        [
+            .. rows.Select(c =>
+            {
+                var parcel = parcelMap.GetValueOrDefault(c.ParcelId);
+                return new CaseListExportRow(
+                    c.CaseCode,
+                    CaseListExportText.CaseTypeLabel(c.CaseType),
+                    CaseListExportText.StateLabel(c.State, c.CaseType),
+                    (int)c.StepNo,
+                    parcel?.ParcelCode ?? string.Empty,
+                    c.AdminUnitCode,
+                    c.DeclaredPriceVnd is { } declared ? (long)declared : null,
+                    c.PriceDeviationPct,
+                    string.Join(", ", flags[c.Id].OrderBy(f => EnumText.Of(f.FlagCode), StringComparer.Ordinal).Select(f => EnumText.Of(f.FlagCode))),
+                    assigned.TryGetValue(c.Id, out var officer) ? names.GetValueOrDefault(officer) ?? officer.ToString("D") : string.Empty,
+                    CaseListExportText.Parties(parties[c.Id]),
+                    c.SubmittedAt,
+                    c.CurrentStepDueAt,
+                    c.SlaBreached,
+                    c.SlaBreachDays,
+                    c.Version);
+            }),
+        ];
+        return (total, exportRows);
     }
 
     /// <summary>GET /admin/cases/{id}.</summary>
@@ -463,6 +513,73 @@ public sealed class CaseQueries(
         }
 
         return node;
+    }
+
+    /// <summary>Giá trị sort được phép của GET /admin/cases và case_list (tên trường, tiền tố trừ là giảm dần).</summary>
+    public static bool IsAllowedSort(string? sort) => sort is null or "" or "current_step_due_at" or "-current_step_due_at"
+        or "submitted_at" or "-submitted_at" or "case_code" or "-case_code" or "declared_price_vnd" or "-declared_price_vnd"
+        or "created_at" or "-created_at" or "updated_at" or "-updated_at";
+
+    private IQueryable<TransactionCase> OfficerQuery(OfficerCaseFilter filter, IReadOnlySet<string>? allowedUnits, out bool scopeFiltered)
+    {
+        var query = db.Cases.AsNoTracking().Where(c => c.State != CaseState.Draft);
+        scopeFiltered = false;
+        if (filter.AdminUnitCodes.Count > 0)
+        {
+            var units = allowedUnits is null ? filter.AdminUnitCodes.ToList() : filter.AdminUnitCodes.Where(allowedUnits.Contains).ToList();
+            scopeFiltered = units.Count != filter.AdminUnitCodes.Count;
+            query = query.Where(c => units.Contains(c.AdminUnitCode));
+        }
+
+        query = Apply(query, filter);
+        if (filter.Unassigned)
+        {
+            query = query.Where(c => !db.Assignments.Any(a => a.CaseId == c.Id && a.ReleasedAt == null));
+        }
+        else if (filter.OfficerId is { } officerId)
+        {
+            query = query.Where(c => db.Assignments.Any(a => a.CaseId == c.Id && a.OfficerId == officerId && a.ReleasedAt == null));
+        }
+
+        if (filter.RiskFlags.Count > 0)
+        {
+            var codes = filter.RiskFlags.ToList();
+            query = query.Where(c => db.RiskFlags.Any(f => f.CaseId == c.Id && f.Status == RiskFlagStatus.Open && codes.Contains(f.FlagCode)));
+        }
+
+        return query;
+    }
+
+    private static IQueryable<TransactionCase> OrderOfficerCases(IQueryable<TransactionCase> query, string? sort) => sort switch
+    {
+        null or "" or "current_step_due_at" => query.OrderBy(c => c.CurrentStepDueAt == null).ThenBy(c => c.CurrentStepDueAt)
+            .ThenByDescending(c => c.SubmittedAt).ThenBy(c => c.Id),
+        "-current_step_due_at" => query.OrderBy(c => c.CurrentStepDueAt == null).ThenByDescending(c => c.CurrentStepDueAt)
+            .ThenByDescending(c => c.SubmittedAt).ThenBy(c => c.Id),
+        "submitted_at" => query.OrderBy(c => c.SubmittedAt).ThenBy(c => c.Id),
+        "-submitted_at" => query.OrderByDescending(c => c.SubmittedAt).ThenBy(c => c.Id),
+        "case_code" => query.OrderBy(c => c.CaseCode).ThenBy(c => c.Id),
+        "-case_code" => query.OrderByDescending(c => c.CaseCode).ThenBy(c => c.Id),
+        "declared_price_vnd" => query.OrderBy(c => c.DeclaredPriceVnd).ThenBy(c => c.Id),
+        "-declared_price_vnd" => query.OrderByDescending(c => c.DeclaredPriceVnd).ThenBy(c => c.Id),
+        "created_at" => query.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id),
+        "-created_at" => query.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id),
+        "updated_at" => query.OrderBy(c => c.UpdatedAt).ThenBy(c => c.Id),
+        "-updated_at" => query.OrderByDescending(c => c.UpdatedAt).ThenBy(c => c.Id),
+        _ => throw Errors.Validation("filters.sort", "invalid_value"),
+    };
+
+    private async Task<IReadOnlyDictionary<Guid, string>> OfficerNamesAsync(IReadOnlyCollection<Guid> officerIds, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await officers.GetOfficerNamesAsync(officerIds, cancellationToken);
+        }
+        catch (GdddException ex) when (ex.Definition.Code == ErrorCodes.IntegrationUnavailable)
+        {
+            // Họ tên cán bộ chỉ là cột hiển thị của tệp kết xuất; không tra được thì dùng mã cán bộ.
+            return new Dictionary<Guid, string>();
+        }
     }
 
     private static IQueryable<TransactionCase> Apply(IQueryable<TransactionCase> query, OfficerCaseFilter f)

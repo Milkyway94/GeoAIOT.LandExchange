@@ -319,6 +319,9 @@ public interface IOfficerAccessProvider
 {
     /// <summary>GetOfficerAccessContextByExternalId; không có cán bộ thì null.</summary>
     Task<OfficerAccessLookup?> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken);
+
+    /// <summary>GetOfficerAccessContext theo officer.id (lời gọi nội bộ); không có cán bộ thì null.</summary>
+    Task<OfficerAccessLookup?> GetByOfficerIdAsync(Guid officerId, CancellationToken cancellationToken);
 }
 
 /// <summary>Gọi AccessService.GetOfficerAccessContextByExternalId.</summary>
@@ -336,6 +339,15 @@ public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceCli
 
         var r = await GrpcCall.RunAsync(o => client.GetOfficerAccessContextByExternalIdAsync(request, o), options.Value.Timeout, cancellationToken, true);
         return r?.AccessContext is null ? null : new OfficerAccessLookup(r.AccessContext, r.HasSessionActive ? r.SessionActive : null);
+    }
+
+    /// <inheritdoc />
+    public async Task<OfficerAccessLookup?> GetByOfficerIdAsync(Guid officerId, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(
+            o => client.GetOfficerAccessContextAsync(new Idn.GetOfficerAccessContextRequest { OfficerId = officerId.ToString("D") }, o),
+            options.Value.Timeout, cancellationToken, true);
+        return r is null || string.IsNullOrEmpty(r.OfficerId) ? null : new OfficerAccessLookup(r, null);
     }
 }
 
@@ -491,10 +503,30 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
     /// <inheritdoc />
     public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
     {
-        var request = new Idn.BatchGetOfficerNamesRequest();
-        request.OfficerIds.Add(officerId.ToString("D"));
-        var r = await GrpcCall.RunAsync(o => client.BatchGetOfficerNamesAsync(request, o), options.Value.Timeout, cancellationToken);
-        return r.Officers.FirstOrDefault(x => Guid.TryParse(x.OfficerId, out var id) && id == officerId)?.FullName;
+        var names = await GetOfficerNamesAsync([officerId], cancellationToken);
+        return names.GetValueOrDefault(officerId);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, string>> GetOfficerNamesAsync(IReadOnlyCollection<Guid> officerIds, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(officerIds);
+        var result = new Dictionary<Guid, string>();
+        foreach (var chunk in officerIds.Distinct().Chunk(200))
+        {
+            var request = new Idn.BatchGetOfficerNamesRequest();
+            request.OfficerIds.AddRange(chunk.Select(id => id.ToString("D")));
+            var r = await GrpcCall.RunAsync(o => client.BatchGetOfficerNamesAsync(request, o), options.Value.Timeout, cancellationToken);
+            foreach (var officer in r.Officers)
+            {
+                if (Guid.TryParse(officer.OfficerId, out var id) && !string.IsNullOrWhiteSpace(officer.FullName))
+                {
+                    result[id] = officer.FullName;
+                }
+            }
+        }
+
+        return result;
     }
 }
 

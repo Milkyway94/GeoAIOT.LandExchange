@@ -18,13 +18,15 @@ internal static class OfficerEndpoints
         g.MapGet("/cases", async (HttpContext http, CaseQueries q) =>
         {
             var (page, size) = Http.Paging(http);
+            var officerId = OfficerFilter(http, out var unassigned);
             var filter = new OfficerCaseFilter
             {
                 States = Http.QueryEnums<CaseState>(http, "state"),
                 Steps = [.. Http.QueryList(http, "step_no").Select(s => int.TryParse(s, out var v) && v is >= 1 and <= 8 ? v : throw Http.Invalid("step_no"))],
                 CaseTypes = Http.QueryEnums<CaseType>(http, "case_type"),
                 AdminUnitCodes = Http.QueryList(http, "admin_unit_code"),
-                OfficerId = Http.QueryStr(http, "officer_id") is { } o ? (Guid.TryParse(o, out var oid) ? oid : throw Http.Invalid("officer_id")) : null,
+                OfficerId = officerId,
+                Unassigned = unassigned,
                 SlaBreached = Http.QueryBool(http, "sla_breached"),
                 RiskFlags = Http.QueryEnums<RiskFlagCode>(http, "has_risk_flag"),
                 SubmittedFrom = Http.QueryDate(http, "submitted_from") is { } from ? StartOfDay(from) : null,
@@ -33,6 +35,7 @@ internal static class OfficerEndpoints
                 ValueMax = Http.QueryLong(http, "value_max"),
                 Q = Http.QueryStr(http, "q"),
                 CaseCode = Http.QueryStr(http, "case_code"),
+                Sort = Sort(http),
             };
             var allowed = http.Items[ActorResolution.AllowedUnitsKey] as IReadOnlySet<string>;
             return Http.Page(await q.OfficerListAsync(filter, allowed, page, size, http.RequestAborted), page, size);
@@ -389,6 +392,30 @@ internal static class OfficerEndpoints
             var (page, size) = Http.Paging(http);
             return Http.Page(await q.RejectReasonsAsync(page, size, http.RequestAborted), page, size);
         });
+    }
+
+    private static Guid? OfficerFilter(HttpContext http, out bool unassigned)
+    {
+        unassigned = false;
+        var value = Http.QueryStr(http, "officer_id");
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (string.Equals(value, "unassigned", StringComparison.Ordinal))
+        {
+            unassigned = true;
+            return null;
+        }
+
+        return Guid.TryParse(value, out var id) ? id : throw Http.Invalid("officer_id");
+    }
+
+    private static string? Sort(HttpContext http)
+    {
+        var sort = Http.QueryStr(http, "sort");
+        return sort is null || CaseQueries.IsAllowedSort(sort) ? sort : throw Http.Invalid("sort");
     }
 
     private static DateTimeOffset StartOfDay(DateOnly day)

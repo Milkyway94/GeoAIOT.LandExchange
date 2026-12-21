@@ -192,6 +192,42 @@ internal sealed class FakeReportStore : IReportStore
     }
 }
 
+internal sealed class FakeCaseListExports : ICaseListExportSource
+{
+    public int RowCount { get; set; } = 2;
+
+    public byte[] Content { get; set; } = [1, 2, 3];
+
+    public GdddException? Failure { get; set; }
+
+    public List<(Guid OfficerId, Guid ExportRequestId, string Format, string FiltersJson)> CountCalls { get; } = [];
+
+    public List<(Guid OfficerId, Guid ExportRequestId, string Format, string FiltersJson)> ExportCalls { get; } = [];
+
+    public Task<int> CountAsync(Guid officerId, Guid exportRequestId, string format, string filtersJson, CancellationToken cancellationToken)
+    {
+        CountCalls.Add((officerId, exportRequestId, format, filtersJson));
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        return Task.FromResult(RowCount);
+    }
+
+    public Task<CaseListExportFile> ExportAsync(Guid officerId, Guid exportRequestId, string format, string filtersJson, CancellationToken cancellationToken)
+    {
+        ExportCalls.Add((officerId, exportRequestId, format, filtersJson));
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
+        return Task.FromResult(new CaseListExportFile(
+            Content, "danh-sach-ho-so.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", RowCount));
+    }
+}
+
 internal sealed class FakeStorage : IExportFileStorage
 {
     public Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
