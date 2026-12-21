@@ -63,6 +63,8 @@ public static class Program
         services.AddScoped<LandPriceLookupHandler>();
         services.AddScoped<ListZonesHandler>();
         services.AddScoped<IssuePricePeriodHandler>();
+        services.AddScoped<ExportLandPricesHandler>();
+        services.AddScoped<UpdateKCoefficientHandler>();
 
         var authSection = configuration.GetSection(OfficerAuthOptions.SectionName);
         services.Configure<OfficerAuthOptions>(authSection);

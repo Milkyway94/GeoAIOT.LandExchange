@@ -52,6 +52,25 @@ public sealed class PricingReadStore(PricingDbContext db) : IPricingReadStore
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public Task<KCoefficient?> FindKCoefficientAsync(Guid id, CancellationToken cancellationToken) =>
+        db.KCoefficients.AsNoTracking().SingleOrDefaultAsync(k => k.Id == id, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<KCoefficient>> ListAllKCoefficientsAsync(CancellationToken cancellationToken) =>
+        await db.KCoefficients.AsNoTracking().ToListAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ZonePriceRow>> ListExportRowsAsync(Guid periodId, CancellationToken cancellationToken)
+    {
+        var rows = await (from r in db.PriceRows.AsNoTracking()
+                          join z in db.Zones.AsNoTracking() on r.ZoneId equals z.Id
+                          where r.PeriodId == periodId && z.IsActive
+                          orderby z.AdminUnitCode, z.ZoneCode, r.LandTypeCode, r.Position, r.Id
+                          select new { Zone = z, Row = r }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return rows.Select(x => new ZonePriceRow(x.Zone, x.Row)).ToList();
+    }
+
+    /// <inheritdoc />
     public async Task<PageResult<PricePeriodSummary>> ListPeriodsAsync(PageRequest page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);

@@ -73,6 +73,25 @@ public sealed class KCoefficient : IVersionedByValidity
     /// <summary>version.</summary>
     public int Version { get; private set; }
 
+    /// <summary>
+    /// Sửa hệ số K (theo yêu cầu PUT đã kiểm quyền và If-Match): chỉ đổi giá trị và hiệu lực; loại đất
+    /// và địa bàn là định danh của dòng, không đổi qua thao tác này.
+    /// </summary>
+    public void Update(decimal coefficient, DateOnly validFrom, DateOnly? validTo, string? legalBasis)
+    {
+        EnsureValid(coefficient);
+        if (validTo is not null && validTo <= validFrom)
+        {
+            throw new PricingRuleException("invalid_validity", "Ngày hết hiệu lực phải sau ngày bắt đầu.");
+        }
+
+        Coefficient = decimal.Round(coefficient, Scale);
+        ValidFrom = validFrom;
+        ValidTo = validTo;
+        LegalBasis = legalBasis;
+        Version++;
+    }
+
     /// <summary>Đóng hiệu lực khi hệ số mới bắt đầu ở <paramref name="end"/>; chỉ một lần.</summary>
     public void CloseValidity(DateOnly end)
     {

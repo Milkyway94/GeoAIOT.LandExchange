@@ -2128,11 +2128,11 @@ Toàn bộ bảng dưới là **đề xuất của tài liệu** (task T3.C1, go
 | GET | `/api/v1/land-prices/parcel/{parcel_code}` | guest | Giá tham chiếu nhà nước của một thửa đất. |
 | GET | `/api/v1/market-prices` | guest | Giá giao dịch thực tế đã công bố: thấp nhất, trung vị, cao nhất, trung vị theo tháng. |
 | GET | `/api/v1/market-prices/export` | guest | Tải dữ liệu mở dạng CSV. |
-| GET | `/api/v1/land-prices/export` | guest | Tải bảng giá đất toàn thành phố dạng Excel. |
+| GET | `/api/v1/land-prices/export` | guest | Tải bảng giá đất toàn thành phố dạng tệp Excel `.xlsx` (`bang-gia-dat.xlsx`), gồm toàn bộ dòng giá của kỳ bảng giá có hiệu lực tại ngày hiện tại theo giờ `Asia/Ho_Chi_Minh`; không có kỳ hiệu lực trả `404`. |
 | GET | `/api/v1/admin/land-prices/periods` | admin | Danh sách kỳ bảng giá. Phần tử `AdminLandPricePeriod` (`period_id`, `period_name`, `valid_from`, `valid_to`, `legal_basis`, `price_row_count`; task T4.C3, đề xuất, theo hiện thực `pricing-service`). |
 | POST | `/api/v1/admin/land-prices/periods` | admin | Nhập bảng giá kỳ mới. Idempotency bắt buộc. |
 | GET | `/api/v1/admin/k-coefficients` | admin | Hệ số K theo loại đất và địa bàn. Phần tử `AdminKCoefficient` (`id`, `land_type_code`, `admin_unit_code` null là toàn thành phố, `coefficient`, `valid_from`, `valid_to`, `legal_basis`, `version`; task T4.C3, đề xuất, theo hiện thực `pricing-service`). |
-| PUT | `/api/v1/admin/k-coefficients/{id}` | admin | Cập nhật hệ số K. Cần lãnh đạo phê duyệt. |
+| PUT | `/api/v1/admin/k-coefficients/{id}` | admin | Cập nhật trực tiếp hệ số K (đề xuất của tài liệu; `[CẦN CHỐT]` quy trình hai bước). Header `If-Match`, mã quyền `config.land_price`, ghi `audit_log`. |
 
 `GET /api/v1/land-prices` phản hồi:
 
@@ -2184,6 +2184,15 @@ Bổ sung ở task T2.C1 (đề xuất của tài liệu, theo hiện thực `pr
 - `positions[].position_desc` có thể `null` hoặc vắng (cột `land_price_table.position_desc` không bắt buộc).
 - `AdminUnitRef.name` có thể `null` khi service chưa tra được tên đơn vị; client hiển thị mã. `AdminUnitRef.legacy_province_name` (mới) là tên địa bàn trước 01/7/2025, lấy từ cấu hình của bản triển khai tới khi chốt `CC-99`.
 - Tra giá theo số tờ, số thửa và phường, xã như ô nhập trên `LandPriceLookup.dc.html`: chưa có tham số; xem `CC-146`. Tới khi chốt, ô tra giá theo thửa nhận mã thửa (`parcel_code`).
+
+Xuất bảng giá và cập nhật hệ số K (đề xuất của tài liệu):
+
+- `GET /api/v1/land-prices/export`: trả `200` với kiểu nội dung `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (tệp `bang-gia-dat.xlsx`) gồm toàn bộ dòng giá của kỳ bảng giá có hiệu lực tại ngày hiện tại theo giờ `Asia/Ho_Chi_Minh`; không có kỳ bảng giá hiệu lực thì trả `404 NOT_FOUND` kèm `details` issue `no_effective_period`, giới hạn tần suất `429`, lỗi không lường trước `500`. Cột theo thứ tự: Tên kỳ, Hiệu lực từ, Căn cứ pháp lý, Mã vùng, Tên vùng, Mã phường/xã, Tên đường, Đoạn đường, Mã loại đất, Vị trí (`position_code` dạng text), Mô tả vị trí, Giá bảng (đồng/m²), Hệ số K, Giá sau K (đồng/m²). Hệ số K là hệ số có hiệu lực tại ngày xuất cho `land_type_code` của dòng và `admin_unit_code` của vùng; không có hệ số K hiệu lực thì hai ô Hệ số K và Giá sau K để trống. Endpoint công khai (`security: []`).
+- `PUT /api/v1/admin/k-coefficients/{id}`: cập nhật trực tiếp hệ số K bằng mã quyền `config.land_price`, không qua quy trình hai bước trình lãnh đạo phê duyệt. Header `If-Match` bắt buộc là `version` của dòng (khoá lạc quan): thiếu hoặc sai dạng `400 VALIDATION_FAILED`, lệch `409 CONFLICT_STALE_VERSION`. Thân `KCoefficientUpdateRequest` (`additionalProperties: false`): `coefficient` bắt buộc; `valid_from`, `valid_to`, `legal_basis` tuỳ chọn, vắng thì giữ giá trị hiện tại của dòng (`valid_to`, `legal_basis` nhận `null` để xoá). Không sửa được `land_type_code`, `admin_unit_code`. Trùng bộ ba `(land_type_code, admin_unit_code, valid_from)` trả `409 CONFLICT_DUPLICATE`. Thành công `200` trả `{data: AdminKCoefficient}` với `version` tăng, header `ETag` là `version` mới, và ghi `audit_log` (`category = config_change`, người thực hiện, giá trị trước/sau) trong cùng giao dịch. Lỗi khác theo mục 1.5 (`400`, `401`, `403`, `404`, `409`, `422`).
+
+`[CẦN CHỐT]` Việc sửa hệ số K có phải qua hai bước trình lãnh đạo phê duyệt hay không (câu trước đây của mục này ghi "Cần lãnh đạo phê duyệt"). Hiện áp đề xuất cập nhật trực tiếp bằng mã quyền `config.land_price`. Ai trả lời: Sở Nông nghiệp và Môi trường.
+
+Vùng giá theo thửa và quy tắc xác định vùng giá, vị trí của một thửa (`CC-104`) vẫn giữ nguyên, chưa chốt; quy tắc làm tròn (`CC-105`) cũng chưa chốt. Hai endpoint trên không mở thêm đường thay thế cho `GET /api/v1/land-prices/parcel/{parcel_code}`.
 
 `GET /api/v1/market-prices` chỉ trả số liệu tổng hợp từ các giao dịch đã hoàn tất mà công dân đồng ý công bố giá, **không kèm thông tin cá nhân**. Nguồn là bảng `fact_published_price` trong ClickHouse.
 

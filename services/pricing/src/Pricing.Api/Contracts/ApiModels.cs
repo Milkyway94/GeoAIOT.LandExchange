@@ -309,6 +309,7 @@ public sealed record HealthStatusDto([property: JsonPropertyName("status")] stri
 [JsonSerializable(typeof(DataMetaEnvelope<ParcelLandPriceDto, LandPriceMetaDto>))]
 [JsonSerializable(typeof(PageEnvelope<PeriodDto>))]
 [JsonSerializable(typeof(PageEnvelope<KCoefficientDto>))]
+[JsonSerializable(typeof(DataEnvelope<KCoefficientDto>))]
 [JsonSerializable(typeof(ErrorResponse))]
 [JsonSerializable(typeof(HealthStatusDto))]
 public sealed partial class PricingJsonContext : JsonSerializerContext;

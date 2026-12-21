@@ -101,7 +101,22 @@ paths:
       - land-prices
       summary: Cập nhật hệ số K
       description: |
-        Cập nhật hệ số K. Cần lãnh đạo phê duyệt.
+        Đề xuất của tài liệu (đang áp cho tới khi có quyết định khác): cập nhật trực tiếp
+        hệ số K bằng mã quyền `config.land_price`, không qua quy trình trình lãnh đạo phê
+        duyệt hai bước. `[CẦN CHỐT]` Việc sửa hệ số K có phải qua hai bước phê duyệt hay
+        không; câu trước đây ghi "Cần lãnh đạo phê duyệt". Ai trả lời: Sở Nông nghiệp và
+        Môi trường.
+
+        Header `If-Match` bắt buộc là `version` hiện tại của dòng (khoá lạc quan); thiếu
+        hoặc sai dạng trả 400 VALIDATION_FAILED, lệch trả 409 CONFLICT_STALE_VERSION. Chỉ
+        sửa được `coefficient`, `valid_from`, `valid_to`, `legal_basis`; `land_type_code`,
+        `admin_unit_code` không sửa được. Vắng `valid_from`, `valid_to`, `legal_basis` thì
+        giữ giá trị hiện tại của dòng (`valid_to`, `legal_basis` gửi null để xoá). Trùng bộ
+        ba `(land_type_code, admin_unit_code, valid_from)` (NULL `admin_unit_code` là toàn
+        thành phố) trả 409 CONFLICT_DUPLICATE. Thành công trả 200 với
+        `{data: AdminKCoefficient}` có `version` tăng, ghi `audit_log` (`category =
+        config_change`, người thực hiện, giá trị trước/sau) trong cùng giao dịch, và trả
+        header `ETag` là `version` mới.
       security:
       - officerToken: []
       parameters:
@@ -112,19 +127,24 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/KCoefficientUpdateRequest'
       responses:
         '200':
           description: Thành công
+          headers:
+            ETag:
+              description: version của hệ số K sau lời gọi, dạng "<version>".
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/AdminKCoefficient'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -134,7 +154,13 @@ paths:
         '404':
           $ref: common.yaml#/components/responses/NotFound
         '409':
-          $ref: common.yaml#/components/responses/Conflict
+          description: |
+            CONFLICT_STALE_VERSION khi If-Match lệch version hiện tại;
+            CONFLICT_DUPLICATE khi trùng (land_type_code, admin_unit_code, valid_from).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/land-prices/periods:
@@ -400,19 +426,48 @@ paths:
       tags:
       - land-prices
       summary: Tải bảng giá đất toàn thành phố dạng Excel
+      description: |
+        Đề xuất của tài liệu. Xuất toàn bộ dòng giá của kỳ bảng giá có hiệu lực tại ngày
+        hiện tại theo giờ Asia/Ho_Chi_Minh, tên tệp `bang-gia-dat.xlsx`. Trang tính XLSX
+        gồm các cột theo thứ tự: Tên kỳ, Hiệu lực từ, Căn cứ pháp lý, Mã vùng, Tên vùng,
+        Mã phường/xã, Tên đường, Đoạn đường, Mã loại đất, Vị trí (position_code dạng text),
+        Mô tả vị trí, Giá bảng (đồng/m²), Hệ số K, Giá sau K (đồng/m²). Hệ số K là hệ số
+        có hiệu lực tại ngày xuất cho cặp `land_type_code` của dòng và `admin_unit_code`
+        của vùng; không có hệ số K hiệu lực thì hai cột Hệ số K và Giá sau K để trống.
+        Không có kỳ bảng giá hiệu lực thì trả 404 NOT_FOUND kèm `details` issue
+        `no_effective_period`.
       security: []
       responses:
         '200':
-          description: Thành công
+          description: Tệp Excel bảng giá đất của kỳ đang hiệu lực
+          headers:
+            Content-Disposition:
+              description: Tên tệp `bang-gia-dat.xlsx`.
+              schema:
+                type: string
+                examples:
+                - attachment; filename="bang-gia-dat.xlsx"
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: |
+            Không có kỳ bảng giá hiệu lực tại ngày xuất (NOT_FOUND, details issue
+            no_effective_period).
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+        '500':
+          description: Lỗi không lường trước (INTERNAL_ERROR)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
   /land-prices/parcel/{parcel_code}:
     get:
       tags:
@@ -656,6 +711,36 @@ components:
           - 'null'
         version:
           type: integer
+    KCoefficientUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Thân yêu cầu của PUT /admin/k-coefficients/{id} (đề xuất của tài liệu, theo cột
+        pricing.k_coefficient). `land_type_code` và `admin_unit_code` không sửa được.
+      required:
+      - coefficient
+      properties:
+        coefficient:
+          type: number
+          exclusiveMinimum: 0
+          description: Hệ số K (numeric(6,4), ghi dạng số JSON chính xác; lớn hơn 0).
+        valid_from:
+          type: string
+          format: date
+          description: Ngày hiệu lực. Vắng thì giữ valid_from hiện tại của dòng.
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            Ngày hết hiệu lực; null là chưa đặt. Vắng thì giữ valid_to hiện tại của dòng;
+            phải sau valid_from (mới hoặc hiện tại khi vắng).
+        legal_basis:
+          type:
+          - string
+          - 'null'
+          description: Căn cứ pháp lý. Vắng thì giữ giá trị hiện tại của dòng; null để xoá.
     LandPriceMeta:
       type: object
       description: |

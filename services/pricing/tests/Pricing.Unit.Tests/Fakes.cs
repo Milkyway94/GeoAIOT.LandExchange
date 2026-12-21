@@ -30,6 +30,18 @@ internal sealed class InMemoryPricingStore : IPricingReadStore
     public Task<IReadOnlyList<KCoefficient>> ListKCoefficientsAsync(string landTypeCode, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<KCoefficient>>(Ks.Where(k => k.LandTypeCode == landTypeCode).ToList());
 
+    public Task<KCoefficient?> FindKCoefficientAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(Ks.SingleOrDefault(k => k.Id == id));
+
+    public Task<IReadOnlyList<KCoefficient>> ListAllKCoefficientsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<KCoefficient>>(Ks.ToList());
+
+    public Task<IReadOnlyList<ZonePriceRow>> ListExportRowsAsync(Guid periodId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ZonePriceRow>>(Zones
+            .Where(z => z.PricePeriodId == periodId)
+            .SelectMany(z => Rows.Where(r => r.PeriodId == periodId && r.ZoneId == z.Id).Select(r => new ZonePriceRow(z, r)))
+            .ToList());
+
     public Task<PageResult<PricePeriodSummary>> ListPeriodsAsync(PageRequest page, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 

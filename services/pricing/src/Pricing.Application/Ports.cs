@@ -88,6 +88,15 @@ public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalItems);
 /// <param name="Row">Dòng giá.</param>
 public sealed record ZonePriceRow(LandPriceZone Zone, LandPriceTableRow Row);
 
+/// <summary>Yêu cầu cập nhật hệ số K đã kiểm dạng; trường vắng giữ giá trị hiện có.</summary>
+/// <param name="Coefficient">Hệ số mới.</param>
+/// <param name="ValidFrom">Ngày bắt đầu mới; null giữ hiện có.</param>
+/// <param name="ValidTo">Ngày hết hiệu lực mới; chỉ dùng khi <paramref name="ValidToSpecified"/>.</param>
+/// <param name="ValidToSpecified">Yêu cầu có mặt trường valid_to (cho phép đặt null).</param>
+/// <param name="LegalBasis">Căn cứ pháp lý mới; chỉ dùng khi <paramref name="LegalBasisSpecified"/>.</param>
+/// <param name="LegalBasisSpecified">Yêu cầu có mặt trường legal_basis.</param>
+public sealed record KCoefficientUpdate(decimal Coefficient, DateOnly? ValidFrom, DateOnly? ValidTo, bool ValidToSpecified, string? LegalBasis, bool LegalBasisSpecified);
+
 /// <summary>Đọc bảng giá, vùng giá và hệ số K.</summary>
 public interface IPricingReadStore
 {
@@ -105,6 +114,15 @@ public interface IPricingReadStore
 
     /// <summary>Mọi phiên bản hệ số K của một loại đất.</summary>
     Task<IReadOnlyList<KCoefficient>> ListKCoefficientsAsync(string landTypeCode, CancellationToken cancellationToken);
+
+    /// <summary>Một hệ số K theo id; null khi không có.</summary>
+    Task<KCoefficient?> FindKCoefficientAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>Toàn bộ hệ số K (mọi loại đất, địa bàn, kỳ hiệu lực) cho xuất bảng giá.</summary>
+    Task<IReadOnlyList<KCoefficient>> ListAllKCoefficientsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Mọi dòng giá của một kỳ kèm vùng giá, cho xuất bảng giá toàn thành phố.</summary>
+    Task<IReadOnlyList<ZonePriceRow>> ListExportRowsAsync(Guid periodId, CancellationToken cancellationToken);
 
     /// <summary>Danh sách kỳ, mới nhất trước.</summary>
     Task<PageResult<PricePeriodSummary>> ListPeriodsAsync(PageRequest page, CancellationToken cancellationToken);
@@ -152,6 +170,17 @@ public interface IPricePeriodWriter
     /// không bước nào được cam kết.
     /// </summary>
     Task<(IssueWriteOutcome Outcome, int ClosedRows)> IssueAsync(PricePeriodContent content, ActorContext actor, CancellationToken cancellationToken);
+}
+
+/// <summary>Cập nhật một hệ số K và ghi kiểm toán trong cùng giao dịch.</summary>
+public interface IKCoefficientWriter
+{
+    /// <summary>
+    /// Cập nhật hệ số K theo <paramref name="expectedVersion"/> (If-Match); phiên bản lệch trả CONFLICT_STALE_VERSION,
+    /// trùng khoá (land_type_code, admin_unit_code, valid_from) trả CONFLICT_DUPLICATE. Ghi audit.entry_recorded
+    /// với giá trị cũ và mới, không có nhánh bỏ qua kiểm toán.
+    /// </summary>
+    Task<KCoefficient> UpdateAsync(Guid id, int expectedVersion, KCoefficientUpdate update, ActorContext actor, CancellationToken cancellationToken);
 }
 
 /// <summary>Ngữ cảnh phân quyền của cán bộ, đọc từ identity-service mỗi yêu cầu (docs/06 mục 5.3, AC-005).</summary>

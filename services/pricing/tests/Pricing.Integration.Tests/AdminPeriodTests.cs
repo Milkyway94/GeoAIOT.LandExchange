@@ -43,6 +43,24 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
     }
 
     [Fact]
+    public async Task Export_returns_xlsx_of_effective_period()
+    {
+        using var response = await app.Client.GetAsync("/api/v1/land-prices/export", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType?.MediaType);
+        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        Assert.True(bytes.Length > 4 && bytes[0] == (byte)'P' && bytes[1] == (byte)'K');
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes), System.IO.Compression.ZipArchiveMode.Read);
+        using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var xml = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("Tên kỳ", xml);
+        Assert.Contains("Mã vùng", xml);
+        Assert.Contains("Z-01", xml);
+        Assert.Contains("Đường giả lập", xml);
+        Assert.Contains("position_1", xml);
+    }
+
+    [Fact]
     public async Task Same_key_same_content_replays_without_new_write()
     {
         var before = await CountAuditEventsAsync();

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Gddd.Errors;
 using Gddd.Pricing.Api.Contracts;
 using Gddd.Pricing.Api.Security;
@@ -12,8 +14,8 @@ namespace Gddd.Pricing.Api.Endpoints;
 
 /// <summary>
 /// Đường dẫn REST của pricing-service theo contracts/openapi/pricing-service.openapi.yaml, gốc /api/v1.
-/// Chưa làm (lý do ở báo cáo T1.8, T1.8b): /land-prices/export, /tiles/price-zones/{z}/{x}/{y}.mvt,
-/// PUT /admin/k-coefficients/{id}. /land-prices/parcel/{parcel_code} tra thửa qua RPC GetParcelByCode.
+/// Chưa làm (lý do ở báo cáo T1.8, T1.8b): /tiles/price-zones/{z}/{x}/{y}.mvt; vùng giá theo thửa còn
+/// CẦN CHỐT CC-104, lộ trình làm sau. /land-prices/parcel/{parcel_code} tra thửa qua RPC GetParcelByCode.
 /// </summary>
 public static class PricingEndpoints
 {
@@ -31,11 +33,13 @@ public static class PricingEndpoints
         api.MapGet("/land-prices/zones", ListZonesAsync);
         api.MapGet("/land-prices/compare", CompareAsync);
         api.MapGet("/land-prices/parcel/{parcel_code}", ParcelPriceAsync);
+        api.MapGet("/land-prices/export", ExportAsync);
 
         var admin = api.MapGroup("/admin");
         admin.MapGet("/land-prices/periods", ListPeriodsAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
         admin.MapPost("/land-prices/periods", IssuePeriodAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
         admin.MapGet("/k-coefficients", ListKCoefficientsAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
+        admin.MapPut("/k-coefficients/{id:guid}", UpdateKCoefficientAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
         return app;
     }
 
@@ -168,6 +172,59 @@ public static class PricingEndpoints
         }).ToList();
         return Results.Json(new PageEnvelope<KCoefficientDto>(items, Meta(page, ks.TotalItems)), PricingJsonContext.Default.PageEnvelopeKCoefficientDto);
     }
+
+    private static async Task<IResult> ExportAsync(ExportLandPricesHandler handler, HttpContext http)
+    {
+        var file = await handler.HandleAsync(http.RequestAborted).ConfigureAwait(false);
+        return Results.File(file.Content, ExportLandPricesHandler.ContentType, file.FileName);
+    }
+
+    private static async Task<IResult> UpdateKCoefficientAsync(
+        Guid id, HttpContext http, UpdateKCoefficientHandler handler)
+    {
+        JsonNode? parsed;
+        try
+        {
+            parsed = await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "invalid_json")]);
+        }
+        catch (InvalidOperationException)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "unsupported_content_type")]);
+        }
+
+        if (parsed is not JsonObject body)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "required")]);
+        }
+
+        var update = KCoefficientUpdateValidator.Parse(body);
+        var result = await handler.HandleAsync(
+            id,
+            http.Request.Headers["If-Match"].ToString(),
+            update,
+            OfficerPermissionFilter.Actor(http),
+            http.RequestAborted).ConfigureAwait(false);
+        http.Response.Headers["ETag"] = "\"" + result.Version.ToString(CultureInfo.InvariantCulture) + "\"";
+        return Results.Json(
+            new DataEnvelope<KCoefficientDto>(ToDto(result)),
+            PricingJsonContext.Default.DataEnvelopeKCoefficientDto);
+    }
+
+    private static KCoefficientDto ToDto(KCoefficient k) => new()
+    {
+        Id = k.Id,
+        LandTypeCode = k.LandTypeCode,
+        AdminUnitCode = k.AdminUnitCode,
+        Coefficient = k.Coefficient,
+        ValidFrom = k.ValidFrom,
+        ValidTo = k.ValidTo,
+        LegalBasis = k.LegalBasis,
+        Version = k.Version,
+    };
 
     private static async Task<IResult> IssuePeriodAsync(HttpContext http, IssuePricePeriodHandler handler)
     {
