@@ -60,7 +60,7 @@ Nếu log backend lặp lỗi RPC trace/debug, kiểm `ETHEREUM_JSONRPC_TRACE_UR
 (Blockscout tự tắt internal-transactions/archive-balance fetcher) và các cờ `INDEXER_DISABLE_*`
 trong `docker-compose.yml`; không mở thêm method cho validator1.
 
-## Nginx host và TLS khi DNS sẵn sàng
+## Nginx host và TLS (đã bật trên máy chủ demo)
 
 Cấu hình mẫu: `infra/explorer/nginx-explorer.conf` (trên máy chủ là `nginx-explorer.conf`
 cùng thư mục triển khai): `/` → frontend, `/api`, `/api-docs`, `/graphql`, `/socket` → backend;
@@ -68,14 +68,28 @@ không proxy RPC Besu. Các header chung (`Host`, `X-Real-IP`, `X-Forwarded-*`, 
 đặt ở cấp `server` để kế thừa xuống mọi location; riêng `/socket` khai lại đủ bộ kèm
 `Upgrade`/`Connection` cho WebSocket.
 
-Trạng thái mặc định: DNS `explorer.exchange.geoaiot.vn` **chưa trỏ về máy chủ demo**
-(không nằm trong chứng thư `exchange.geoaiot.vn`), nên chưa thêm server block vào nginx host
-và chưa bật HTTPS. Ngày 18/12/2026 (sau cutover Pha 2b trên Besu) `getent hosts
-explorer.exchange.geoaiot.vn` vẫn rỗng; `EXPLORER_BASE_URL` trong `.env.dev` trên máy chủ để
-trống nên giao diện `/so-cai` ẩn link/nút Blockscout; 3 trang giao dịch mốc mới và API
-`/api/v2/transactions/<tx_hash>` đã được kiểm nội bộ bằng `Host: explorer.exchange.geoaiot.vn`
-tới `127.0.0.1:28600`/`28601`. Khi DNS `A/AAAA` của `explorer.exchange.geoaiot.vn` đã trỏ về máy chủ
-(chạy với `set -e`; dừng ngay nếu sao lưu lỗi hoặc tệp nguồn không tồn tại):
+Trạng thái ngày 21/12/2026: DNS `explorer.exchange.geoaiot.vn` đã trỏ về máy chủ demo
+(`160.250.64.236`). Đã sao lưu `/etc/nginx/conf.d/exchange.geoaiot.vn.conf` thành
+`exchange.geoaiot.vn.conf.bak-explorer-20261221140041`, chép `nginx-explorer.conf` thành
+`/etc/nginx/conf.d/explorer.exchange.geoaiot.vn.conf`, `nginx -t` đạt và reload. Certbot đã cấp
+chứng thư Let's Encrypt cho `explorer.exchange.geoaiot.vn` (hết hạn 21/03/2027) và thêm
+redirect HTTP → HTTPS; `https://explorer.exchange.geoaiot.vn/` trả 200, API
+`/api/v2/blocks` trả dữ liệu, các trang trang chủ, địa chỉ `AnchorRegistry`
+(`0xf7f775426a1cE08d10c40401ca39a4E0ff7f3701`) và giao dịch mốc mở được không lỗi. Certbot
+1.22 trên máy chủ in lỗi mã hoá log tiếng Việt (`UnicodeEncodeError`) khi ghi cấu hình nginx
+nhưng vẫn ghi cấu hình và cấp chứng thư thành công; `nginx -t` sau đó đạt.
+`EXPLORER_BASE_URL=https://explorer.exchange.geoaiot.vn` đã đặt trong `.env.dev` trên máy chủ
+(có bản sao `.env.dev.bak-explorer-*`), `citizen-web` đã tạo lại và hai gateway đã khởi động
+lại; `/so-cai` hiển thị nút "Mở Blockscout" và liên kết từng giao dịch sang
+`https://explorer.exchange.geoaiot.vn/tx/<tx_hash>`.
+
+Xác minh mã nguồn hợp đồng trên Blockscout vẫn tắt (`MICROSERVICE_SC_VERIFIER_ENABLED: "false"`);
+Blockscout đọc mã bytecode hợp đồng theo nhu cầu ở trạng thái `latest` nhưng địa chỉ
+`AnchorRegistry` có `is_verified=false`. Muốn bật xác minh nguồn phải thêm dịch vụ
+`smart-contract-verifier` tự host và cấu hình URL cho backend (chưa nằm trong cụm tối giản này).
+
+Quy trình tham khảo khi dựng lại hoặc đổi tên miền (chạy với `set -e`; dừng ngay nếu sao lưu
+lỗi hoặc tệp nguồn không tồn tại):
 
 ```bash
 set -e
@@ -96,10 +110,11 @@ thêm thủ công theo ghi chú trong `nginx-explorer.conf`.
 Nếu cần tên miền khác: đổi `EXPLORER_DOMAIN` trong `.env` (và `server_name` trong nginx),
 khởi động lại `frontend` để sinh lại cấu hình client (`NEXT_PUBLIC_APP_HOST`/`API_HOST`),
 rồi chạy certbot theo tên miền đó. Giao diện sàn liên kết sang explorer qua biến môi trường
-lúc chạy `EXPLORER_BASE_URL` của `citizen-web` (đọc trong `web/src/lib/runtimeConfig.ts`,
-không dùng tiền tố `NEXT_PUBLIC_`). Khi DNS/TLS xong: đặt
-`EXPLORER_BASE_URL=https://explorer.exchange.geoaiot.vn` trong `.env.dev`, tạo lại `citizen-web`
-rồi khởi động lại `gateway-public`/`gateway-admin`; không sửa cấu hình `exchange.geoaiot.vn`.
+lúc chạy `EXPLORER_BASE_URL` của `citizen-web` (đọc trong
+`GeoAIOT.LandExchange.Frontend/src/lib/runtimeConfig.ts`, không dùng tiền tố `NEXT_PUBLIC_`).
+Khi DNS/TLS xong: đặt `EXPLORER_BASE_URL=https://explorer.exchange.geoaiot.vn` trong `.env.dev`,
+tạo lại `citizen-web` rồi khởi động lại `gateway-public`/`gateway-admin`; không sửa cấu hình
+`exchange.geoaiot.vn`.
 
 ## Ghi chú vận hành đã kiểm trên máy chủ demo
 
