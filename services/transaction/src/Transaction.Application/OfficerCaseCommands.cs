@@ -14,6 +14,15 @@ public sealed record ConditionInput(string Code, VerificationResult Result, Veri
 /// <summary>Thân POST /admin/cases/{id}/approve.</summary>
 public sealed record ApproveInput(IReadOnlyList<ConditionInput> Conditions, IReadOnlyList<ConditionInput> Supplementary, string? Note, SignedRequest? Signature);
 
+/// <summary>Một hồ sơ cần giao cho một cán bộ (bulk-assign, rebalance).</summary>
+public sealed record AssignMove(Guid CaseId, Guid OfficerId);
+
+/// <summary>Hồ sơ không giao được trong BulkAssignResult.skipped.</summary>
+public sealed record BulkAssignSkip(Guid CaseId, string ErrorCode);
+
+/// <summary>Kết quả phân công hàng loạt và cân đối tải (BulkAssignResult).</summary>
+public sealed record BulkAssignOutcome(IReadOnlyList<CaseAssignment> Assigned, IReadOnlyList<BulkAssignSkip> Skipped);
+
 /// <summary>
 /// Lệnh của cán bộ trên hồ sơ (docs/04 mục 3.6, 3.7). Thứ tự kiểm theo docs/06 mục 1: mã quyền, nạp hồ sơ trong phạm
 /// vi (ngoài phạm vi là NOT_FOUND, không lộ hồ sơ tồn tại), hình thức được giao (chỉ hành động quyết định), phiên bản.
@@ -467,6 +476,41 @@ public sealed class OfficerCaseCommands(
     }
 
     /// <summary>
+    /// POST /admin/cases/bulk-assign và POST /admin/workload/rebalance (BulkAssignResult, task T2.C3). Mã quyền
+    /// case.bulk_assign. Mỗi hồ sơ một giao dịch riêng: lỗi một hồ sơ (ngoài phạm vi là NOT_FOUND, hồ sơ đã đóng
+    /// CASE_INVALID_TRANSITION, cán bộ nhận ngoài địa bàn DATA_SCOPE_DENIED, xung đột khi ghi) vào skipped, không làm hỏng
+    /// hồ sơ khác. Hồ sơ đã giao đúng cán bộ đó thì giữ nguyên phân công hiện có. Mỗi lần giao ghi lịch sử, audit_log
+    /// (data_edit) và sự kiện case.assigned qua outbox trong cùng giao dịch, như POST /admin/cases/{id}/assign.
+    /// </summary>
+    public async Task<BulkAssignOutcome> BulkAssignAsync(IReadOnlyList<AssignMove> moves, string roleCode, string reason, string? note, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(moves);
+        actor.Require(Permissions.CaseBulkAssign);
+        if (!CaseQueries.AssignableRoles.Contains(roleCode))
+        {
+            throw Errors.Validation("role_code", "invalid");
+        }
+
+        var assigned = new List<CaseAssignment>();
+        var skipped = new List<BulkAssignSkip>();
+        foreach (var move in moves)
+        {
+            try
+            {
+                assigned.Add(await AssignOneAsync(move, roleCode, reason, note, cancellationToken));
+            }
+            catch (GdddException ex)
+            {
+                // Bỏ mọi thay đổi chưa lưu của hồ sơ lỗi; hồ sơ trước đã lưu trong giao dịch riêng của nó.
+                db.Context.ChangeTracker.Clear();
+                skipped.Add(new BulkAssignSkip(move.CaseId, ex.Definition.Code));
+            }
+        }
+
+        return new BulkAssignOutcome(assigned, skipped);
+    }
+
+    /// <summary>
     /// POST /admin/cases/{id}/notes: một dòng case_state_history action_code = note (V005, chk_csh_note), không đổi trạng
     /// thái. Ghi chú không thay được lý do từ chối (ràng buộc 7). Ghi chú gửi công dân (visibility = citizen): cũng mã
     /// case.internal_note, cộng điều kiện người gọi đang được phân công hồ sơ hoặc là unit_leader trong phạm vi (hồ sơ đã nạp
@@ -659,6 +703,39 @@ public sealed class OfficerCaseCommands(
         CheckedBy = actor.RequireOfficerId(),
         CheckedAt = now,
     };
+
+    private async Task<CaseAssignment> AssignOneAsync(AssignMove move, string roleCode, string reason, string? note, CancellationToken cancellationToken)
+    {
+        var c = await store.ForOfficerAsync(move.CaseId, cancellationToken);
+        if (!CaseStateMachine.IsOpen(c.State))
+        {
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, details: [Errors.Detail("state", "not_open", EnumText.Of(c.State))]);
+        }
+
+        var current = await db.Assignments.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.CaseId == c.Id && a.RoleCode == roleCode && a.ReleasedAt == null, cancellationToken);
+        if (current?.OfficerId == move.OfficerId)
+        {
+            return current;
+        }
+
+        if (!await scopeChecker.IsAllowedAsync(move.OfficerId, Permissions.CaseRead, c.AdminUnitCode, c.CaseType, cancellationToken))
+        {
+            throw new GdddException(ErrorCodes.DataScopeDenied, details: [Errors.Detail("officer_id", "out_of_scope", move.OfficerId.ToString("D"))]);
+        }
+
+        var history = await workflow.AddHistoryAsync(c, "assign", note, internalNote: true, visibleToCitizen: false, cancellationToken: cancellationToken);
+        var assignment = await AssignAsync(c, move.OfficerId, roleCode, reason, note, history.OccurredAt, cancellationToken);
+        workflow.RecordEdit(c, "case.assign", "Phân công cán bộ", new JsonObject
+        {
+            ["officer_id"] = move.OfficerId.ToString("D"),
+            ["role_code"] = roleCode,
+            ["assignment_reason"] = assignment.AssignmentReason,
+            ["bulk"] = true,
+        });
+        await db.SaveAsync(cancellationToken);
+        return assignment;
+    }
 
     private async Task<CaseAssignment> AssignAsync(TransactionCase c, Guid officerId, string roleCode, string reason, string? note, DateTimeOffset now, CancellationToken cancellationToken)
     {

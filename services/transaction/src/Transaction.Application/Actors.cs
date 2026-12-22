@@ -38,6 +38,9 @@ public static class Permissions
     /// <summary>Chuyển cán bộ khác.</summary>
     public const string CaseReassign = "case.reassign";
 
+    /// <summary>Phân công hàng loạt, cân đối tải (chỉ unit_leader, docs/06 mục 2.1).</summary>
+    public const string CaseBulkAssign = "case.bulk_assign";
+
     /// <summary>Ghi chú nội bộ.</summary>
     public const string CaseInternalNote = "case.internal_note";
 
