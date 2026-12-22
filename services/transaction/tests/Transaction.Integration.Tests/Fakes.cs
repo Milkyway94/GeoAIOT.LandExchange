@@ -102,7 +102,7 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         ["unit_leader"] =
         [
             "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.approve.dual",
-            "case.reject", "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+            "case.reject", "case.request_supplement", "case.reassign", "case.bulk_assign", "case.internal_note", "case.suspend",
             "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
             "case.register", "escrow.dispute.record", "complaint.handle", "complaint.view_protected", "audit.read",
         ],
@@ -120,7 +120,7 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [OfficerTa] = Build(OfficerTa, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [OfficerNk] = Build(OfficerNk, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitNk], [Gddd.Common.V1.CaseType.Transfer]),
         [OfficerTaMortgageOnly] = Build(OfficerTaMortgageOnly, ["verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Mortgage]),
-        [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual", "case.bulk_assign"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [VerifierLeaderTa] = Build(VerifierLeaderTa, ["verification_officer", "unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [OfficerTaAllTypes] = Build(OfficerTaAllTypes, ["receiving_officer", "verification_officer"], [.. OfficerPermissions, "case.register"], [Seed.UnitTa],
             [Gddd.Common.V1.CaseType.Transfer, Gddd.Common.V1.CaseType.Gift, Gddd.Common.V1.CaseType.Inheritance, Gddd.Common.V1.CaseType.Mortgage, Gddd.Common.V1.CaseType.Lease]),

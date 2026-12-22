@@ -14,6 +14,7 @@ internal static class OfficerEndpoints
     public static void MapOfficerEndpoints(this IEndpointRouteBuilder app)
     {
         var g = app.MapGroup("/api/v1/admin").AsOfficer();
+        g.MapWorkloadEndpoints();
 
         g.MapGet("/cases", async (HttpContext http, CaseQueries q) =>
         {
