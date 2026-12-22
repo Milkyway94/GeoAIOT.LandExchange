@@ -12,6 +12,9 @@ public static class Permissions
     /// <summary>Xác nhận đơn vị hành chính cho địa chỉ cũ.</summary>
     public const string ParcelAdminUnitResolve = "parcel.admin_unit.resolve";
 
+    /// <summary>Chạy đồng bộ iLIS thủ công, gồm đồng bộ lại một thửa (docs/06 mục 2.2).</summary>
+    public const string ParcelSyncTrigger = "parcel.sync.trigger";
+
     /// <summary>Xem bản đồ chuyển đổi địa chỉ.</summary>
     public const string AdminUnitMappingRead = "admin_unit_mapping.read";
 

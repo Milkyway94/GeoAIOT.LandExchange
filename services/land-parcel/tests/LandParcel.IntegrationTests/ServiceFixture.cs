@@ -218,8 +218,8 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
 
     private static readonly string[] ReadPermissions = ["parcel.read", "admin_unit_mapping.read"];
 
-    // docs/06 và db/identity: restriction.create, restriction.release của verification_officer, unit_leader.
-    private static readonly string[] VerifierPermissions = [.. ReadPermissions, "restriction.create", "restriction.release"];
+    // docs/06 và db/identity: restriction.create, restriction.release, parcel.sync.trigger của verification_officer, unit_leader.
+    private static readonly string[] VerifierPermissions = [.. ReadPermissions, "restriction.create", "restriction.release", "parcel.sync.trigger"];
 
     private readonly Dictionary<Guid, GetOfficerAccessContextResponse> _officers = new()
     {

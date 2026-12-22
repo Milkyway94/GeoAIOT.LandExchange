@@ -164,5 +164,36 @@ internal static class ParcelEndpoints
             await commands.ConfirmAdminUnitAsync(id, body.AdminUnitCode ?? string.Empty, body.Note ?? string.Empty, ct);
             return Results.Ok(new { data = await q.GetForOfficerAsync(id, ct) });
         });
+        admin.MapPost("/parcels/{id:guid}/resync", async (Guid id, HttpRequest request, ParcelResyncCommands commands, CancellationToken ct) =>
+        {
+            var body = await ReadOptionalJsonObjectAsync(request, ct);
+            var result = await commands.ResyncAsync(id, body, request.Headers["Idempotency-Key"].ToString(), ct);
+            if (result.Replayed)
+            {
+                request.HttpContext.Response.Headers["Idempotent-Replay"] = "true";
+            }
+
+            return Results.Ok(new { data = result.Data });
+        });
+    }
+
+    /// <summary>Thân JSON tuỳ chọn: rỗng thì coi là đối tượng rỗng (nút "đồng bộ lại thửa" không gửi trường nào).</summary>
+    private static async Task<System.Text.Json.Nodes.JsonObject> ReadOptionalJsonObjectAsync(HttpRequest request, CancellationToken ct)
+    {
+        if (request.ContentLength == 0)
+        {
+            return new System.Text.Json.Nodes.JsonObject();
+        }
+
+        request.EnableBuffering();
+        using var reader = new StreamReader(request.Body, leaveOpen: true);
+        var text = await reader.ReadToEndAsync(ct);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return new System.Text.Json.Nodes.JsonObject();
+        }
+
+        request.Body.Position = 0;
+        return await RestrictionEndpoints.ReadJsonObjectAsync(request, ct);
     }
 }

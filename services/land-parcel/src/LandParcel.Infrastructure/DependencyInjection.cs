@@ -83,6 +83,8 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException($"Thiếu {IntegrationGatewayOptions.SectionName}:GrpcAddress.");
         });
         services.AddScoped<IIlisLandUserSource, GrpcIlisLandUserSource>();
+        services.AddScoped<IIlisSnapshotSource, GrpcIlisSnapshotSource>();
+        services.AddScoped<ParcelResyncCommands>();
         services.AddScoped<IReconcileRequestSink, GrpcReconcileRequestSink>();
         services.AddSingleton<IlisAvailabilityCache>();
         services.AddScoped<IIlisAvailabilitySource, GrpcIlisAvailabilitySource>();
