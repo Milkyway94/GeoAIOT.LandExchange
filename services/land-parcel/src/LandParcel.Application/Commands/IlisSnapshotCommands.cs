@@ -97,7 +97,7 @@ public sealed partial class IlisSnapshotCommands(
         SnapshotChanges changes;
         try
         {
-            changes = await ApplyAsync(parcel, evt, cancellationToken);
+            changes = await ApplyAsync(parcel, evt, landUserSource, cancellationToken);
         }
         catch (GdddException ex) when (ex.Code == ErrorCodes.ValidationFailed)
         {
@@ -139,7 +139,15 @@ public sealed partial class IlisSnapshotCommands(
         return await query.FirstOrDefaultAsync(p => p.IlisParcelId == evt.IlisParcelId, cancellationToken);
     }
 
-    private async Task<SnapshotChanges> ApplyAsync(Parcel parcel, IlisParcelSnapshotEvent evt, CancellationToken cancellationToken)
+    /// <summary>
+    /// Áp ảnh dữ liệu vào bản sao đã nạp (Certificates, Owners, Restrictions), chưa lưu. Dùng chung cho sự kiện
+    /// ilis.parcel_snapshot_synced và cho đồng bộ lại một thửa theo yêu cầu cán bộ (<see cref="ParcelResyncCommands"/>).
+    /// </summary>
+    /// <param name="parcel">Thửa đang theo dõi thay đổi.</param>
+    /// <param name="evt">Ảnh dữ liệu (đã chuẩn hoá mốc thời gian).</param>
+    /// <param name="users">Nguồn họ tên đầy đủ khi tập chủ sử dụng đổi.</param>
+    /// <param name="cancellationToken">Huỷ.</param>
+    internal async Task<SnapshotChanges> ApplyAsync(Parcel parcel, IlisParcelSnapshotEvent evt, IIlisLandUserSource users, CancellationToken cancellationToken)
     {
         var s = evt.Parcel;
         var fields = new List<string>(parcel.ApplyIlisData(
@@ -158,7 +166,7 @@ public sealed partial class IlisSnapshotCommands(
             fields.Add(Parcel.Fields.Restrictions);
         }
 
-        var owners = await ApplyOwnersAsync(parcel, evt, today, cancellationToken);
+        var owners = await ApplyOwnersAsync(parcel, evt, users, today, cancellationToken);
         if (owners.Changed)
         {
             fields.Add(Parcel.Fields.Owners);
@@ -257,7 +265,8 @@ public sealed partial class IlisSnapshotCommands(
         return (changed, created);
     }
 
-    private async Task<OwnerChanges> ApplyOwnersAsync(Parcel parcel, IlisParcelSnapshotEvent evt, DateOnly today, CancellationToken cancellationToken)
+    private async Task<OwnerChanges> ApplyOwnersAsync(
+        Parcel parcel, IlisParcelSnapshotEvent evt, IIlisLandUserSource users, DateOnly today, CancellationToken cancellationToken)
     {
         var current = parcel.Owners.Where(o => o.IsCurrent).ToList();
         var maskedByHash = evt.LandUsers.Where(u => u.OwnerRefHash is not null)
@@ -275,7 +284,7 @@ public sealed partial class IlisSnapshotCommands(
         }
 
         // Sự kiện không mang họ tên đầy đủ (QT-E3): đọc chủ sử dụng qua gRPC IlisService của integration-gateway.
-        var details = await landUserSource.GetLandUsersAsync(evt.IlisParcelId, cancellationToken);
+        var details = await users.GetLandUsersAsync(evt.IlisParcelId, cancellationToken);
         var changes = OwnerReplica.Apply(db, parcel, details,
             h => h is null ? null : maskedByHash.GetValueOrDefault(Convert.ToHexStringLower(h)), today, evt.FetchedAt);
 
@@ -296,43 +305,13 @@ public sealed partial class IlisSnapshotCommands(
     private void Record(Parcel parcel, IlisParcelSnapshotEvent evt, SnapshotChanges changes, Guid syncedEventId)
     {
         var eventActor = actor.ToEventActor();
-        var now = evt.FetchedAt;
-        OutboxWriter.Enqueue(db.Context, "parcel.synced", OutboxWriter.FormatAggregateId(parcel.Id), eventActor, evt.RequestId, now,
-            new JsonObject
-            {
-                ["parcel_id"] = parcel.Id.ToString("D"),
-                ["sync_status"] = EnumText.Of(parcel.SyncStatus),
-                ["changed_fields"] = new JsonArray([.. changes.Fields.Distinct(StringComparer.Ordinal).Select(f => (JsonNode)JsonValue.Create(f))]),
-            },
-            syncedEventId);
-
-        foreach (var r in changes.Created.Where(r => r.IsInForce))
-        {
-            RecordRestrictionCreated(parcel, r, evt, eventActor);
-        }
-
-        var legal = changes.Fields.Where(f => f is not (Parcel.Fields.SyncedAt or Parcel.Fields.SyncStatus or Parcel.Fields.SourceUpdatedAt))
-            .Distinct(StringComparer.Ordinal).ToList();
+        RecordReplicaEvents(parcel, evt, changes, syncedEventId, eventActor);
+        var legal = LegalFields(changes);
         if (legal.Count == 0)
         {
             return;
         }
 
-        var record = new JsonObject
-        {
-            ["id"] = parcel.Id.ToString("D"),
-            ["parcel_code"] = parcel.ParcelCode,
-            ["ilis_parcel_id"] = parcel.IlisParcelId,
-            ["map_sheet_no"] = parcel.MapSheetNo,
-            ["parcel_no"] = parcel.ParcelNo,
-            ["land_type_code"] = parcel.LandTypeCode,
-            ["area_m2_cadastral"] = parcel.AreaM2Cadastral,
-            ["term_type"] = EnumText.Of(parcel.TermType),
-            ["term_end_date"] = parcel.TermEndDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            ["trade_status"] = EnumText.Of(parcel.TradeStatus),
-            ["source_event_id"] = evt.EventId.ToString("D"),
-            ["version"] = parcel.Version,
-        };
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.Integration,
@@ -355,13 +334,60 @@ public sealed partial class IlisSnapshotCommands(
                 ["owners_closed"] = changes.Owners.Closed,
                 ["admin_unit_code_differs"] = evt.Parcel.AdminUnitCode is { } code && !string.Equals(code, parcel.AdminUnitCode, StringComparison.Ordinal),
             },
+            LedgerRecord = LegalChangeLedger(parcel, evt),
+        }, eventActor, evt.RequestId, evt.FetchedAt);
+    }
 
-            // CẦN CHỐT: CC-142 (mã cũ T1.6b-SNAPSHOT-LEDGER) — cập nhật bản sao theo iLIS có phải "sửa dữ liệu
-            // pháp lý" theo ràng buộc 6 không. Mặc định ghi mốc legal_data_change (ghi thừa không vi phạm, ghi
-            // thiếu thì có thể).
-            // record_id là id của bản ghi quyết định, không phải id thửa: đồng bộ lại cùng thửa là quyết định khác (docs/09 mục 9.6).
-            LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "land_parcel", RecordHash.Of(record)),
-        }, eventActor, evt.RequestId, now);
+    /// <summary>
+    /// Sự kiện của một lần áp ảnh dữ liệu: parcel.synced (mã <paramref name="syncedEventId"/>, khoá khử trùng) và
+    /// restriction.created kèm kiểm toán ghi mốc tức thời cho mỗi văn bản ngăn chặn mới đang hiệu lực.
+    /// </summary>
+    internal void RecordReplicaEvents(Parcel parcel, IlisParcelSnapshotEvent evt, SnapshotChanges changes, Guid syncedEventId, EventActor eventActor)
+    {
+        OutboxWriter.Enqueue(db.Context, "parcel.synced", OutboxWriter.FormatAggregateId(parcel.Id), eventActor, evt.RequestId, evt.FetchedAt,
+            new JsonObject
+            {
+                ["parcel_id"] = parcel.Id.ToString("D"),
+                ["sync_status"] = EnumText.Of(parcel.SyncStatus),
+                ["changed_fields"] = new JsonArray([.. changes.Fields.Distinct(StringComparer.Ordinal).Select(f => (JsonNode)JsonValue.Create(f))]),
+            },
+            syncedEventId);
+
+        foreach (var r in changes.Created.Where(r => r.IsInForce))
+        {
+            RecordRestrictionCreated(parcel, r, evt, eventActor);
+        }
+    }
+
+    /// <summary>Trường dữ liệu pháp lý đã đổi (bỏ synced_at, sync_status, source_updated_at).</summary>
+    internal static List<string> LegalFields(SnapshotChanges changes) =>
+        [.. changes.Fields.Where(f => f is not (Parcel.Fields.SyncedAt or Parcel.Fields.SyncStatus or Parcel.Fields.SourceUpdatedAt))
+            .Distinct(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// Bản ghi ghi mốc legal_data_change của một lần cập nhật bản sao theo iLIS.
+    /// CẦN CHỐT: CC-142 (mã cũ T1.6b-SNAPSHOT-LEDGER) — cập nhật bản sao theo iLIS có phải "sửa dữ liệu pháp lý" theo
+    /// ràng buộc 6 không. Mặc định ghi mốc legal_data_change (ghi thừa không vi phạm, ghi thiếu thì có thể).
+    /// record_id là id của bản ghi quyết định, không phải id thửa: đồng bộ lại cùng thửa là quyết định khác (docs/09 mục 9.6).
+    /// </summary>
+    internal static LedgerRecord LegalChangeLedger(Parcel parcel, IlisParcelSnapshotEvent evt)
+    {
+        var record = new JsonObject
+        {
+            ["id"] = parcel.Id.ToString("D"),
+            ["parcel_code"] = parcel.ParcelCode,
+            ["ilis_parcel_id"] = parcel.IlisParcelId,
+            ["map_sheet_no"] = parcel.MapSheetNo,
+            ["parcel_no"] = parcel.ParcelNo,
+            ["land_type_code"] = parcel.LandTypeCode,
+            ["area_m2_cadastral"] = parcel.AreaM2Cadastral,
+            ["term_type"] = EnumText.Of(parcel.TermType),
+            ["term_end_date"] = parcel.TermEndDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["trade_status"] = EnumText.Of(parcel.TradeStatus),
+            ["source_event_id"] = evt.EventId.ToString("D"),
+            ["version"] = parcel.Version,
+        };
+        return new LedgerRecord(LedgerRecordType.LegalDataChange, Guid.CreateVersion7(), "land_parcel", RecordHash.Of(record));
     }
 
     private void RecordRestrictionCreated(Parcel parcel, ParcelRestriction r, IlisParcelSnapshotEvent evt, EventActor eventActor)
@@ -428,5 +454,6 @@ public sealed partial class IlisSnapshotCommands(
     [LoggerMessage(Level = LogLevel.Error, Message = "Ảnh dữ liệu iLIS {EventId} không áp được vào bản sao (trường {Fields}); bỏ qua, không thử lại")]
     private static partial void LogRejected(ILogger logger, Guid eventId, string fields);
 
-    private sealed record SnapshotChanges(IReadOnlyList<string> Fields, IReadOnlyList<ParcelRestriction> Created, OwnerChanges Owners);
+    /// <summary>Thay đổi của một lần áp ảnh dữ liệu.</summary>
+    internal sealed record SnapshotChanges(IReadOnlyList<string> Fields, IReadOnlyList<ParcelRestriction> Created, OwnerChanges Owners);
 }

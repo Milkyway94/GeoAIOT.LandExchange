@@ -63,6 +63,16 @@ internal static class Seed
     public static readonly Guid SyncErrorResolveKafka = Guid.Parse("0195f000-0000-7000-8000-0000000005e8");
     public const string IlisResolveOwner = "GL-ILIS-051";
 
+    // POST /admin/parcels/{id}/resync (giả lập): áp được, có dấu hiệu lệch chủ, đang báo lệch, gateway không phản hồi.
+    public static readonly Guid ParcelResyncApply = Guid.Parse("0195f000-0000-7000-8000-000000000061");
+    public static readonly Guid ParcelResyncConflict = Guid.Parse("0195f000-0000-7000-8000-000000000062");
+    public static readonly Guid ParcelResyncLocked = Guid.Parse("0195f000-0000-7000-8000-000000000063");
+    public static readonly Guid ParcelResyncUnavailable = Guid.Parse("0195f000-0000-7000-8000-000000000064");
+    public const string IlisResyncApply = "GL-ILIS-061";
+    public const string IlisResyncConflict = "GL-ILIS-062";
+    public const string IlisResyncLocked = "GL-ILIS-063";
+    public const string ResyncOwnerHash = "5555555555555555555555555555555555555555555555555555555555555555";
+
     /// <summary>Băm giả lập (chuỗi lặp), không ứng với số định danh nào.</summary>
     public const string OldOwnerHash = "1111111111111111111111111111111111111111111111111111111111111111";
     public const string NewOwnerHash = "2222222222222222222222222222222222222222222222222222222222222222";
@@ -225,5 +235,24 @@ internal static class Seed
             NULL, 'resolved', 'confirm_platform', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000606'),
           ('0195f000-0000-7000-8000-0000000005e8', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000058',
             NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000607');
+
+        -- Đồng bộ lại một thửa theo yêu cầu cán bộ (giả lập).
+        INSERT INTO shared.land_parcel (id, parcel_code, ilis_parcel_id, map_sheet_no, parcel_no, admin_unit_code, address_text,
+            address_resolution_status, land_type_code, area_m2, area_m2_cadastral, term_type, trade_status, trade_status_reason, sync_status,
+            is_digitized, synced_at, source_updated_at) VALUES
+          ('0195f000-0000-7000-8000-000000000061', 'GL-TA-061', 'GL-ILIS-061', '60', '61', '92TA', 'Số 61 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'tradable', NULL, 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
+          ('0195f000-0000-7000-8000-000000000062', 'GL-TA-062', 'GL-ILIS-062', '60', '62', '92TA', 'Số 62 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'tradable', NULL, 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
+          ('0195f000-0000-7000-8000-000000000063', 'GL-TA-063', 'GL-ILIS-063', '60', '63', '92TA', 'Số 63 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_area', true, '2026-12-05T03:00:00Z', NULL),
+          ('0195f000-0000-7000-8000-000000000064', 'GL-TA-064', 'GL-ILIS-UNAVAILABLE', '60', '64', '92TA', 'Số 64 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'tradable', NULL, 'matched', true, '2026-12-05T03:00:00Z', NULL);
+        INSERT INTO land_parcel.certificate (parcel_id, certificate_no, issued_date, status, ilis_certificate_id) VALUES
+          ('0195f000-0000-7000-8000-000000000061', 'GL-CERT-061', '2014-01-02', 'issued', 'GL-ILIS-CERT-61'),
+          ('0195f000-0000-7000-8000-000000000062', 'GL-CERT-062', '2014-01-02', 'issued', 'GL-ILIS-CERT-62');
+        INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_hash, national_id_masked, is_primary, match_status) VALUES
+          ('0195f000-0000-7000-8000-000000000061', 'citizen', 'Võ Thị Giả Lập', decode('5555555555555555555555555555555555555555555555555555555555555555', 'hex'), '0920•••••061', true, 'matched'),
+          ('0195f000-0000-7000-8000-000000000062', 'citizen', 'Đặng Văn Giả Lập', decode('6666666666666666666666666666666666666666666666666666666666666666', 'hex'), '0920•••••062', true, 'matched');
         """;
 }

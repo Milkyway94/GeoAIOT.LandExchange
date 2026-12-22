@@ -96,3 +96,40 @@ public enum IlisSnapshotHandling
     /// <summary>Ảnh dữ liệu không áp được vào bản sao (mã danh mục lạ, vi phạm ràng buộc); không thử lại.</summary>
     Rejected,
 }
+
+/// <summary>Khoá tra một thửa trên iLIS (GetIlisParcelSnapshotRequest.parcel_key): mã iLIS, hoặc vị trí khi chưa có mã.</summary>
+/// <param name="IlisParcelId">land_parcel.ilis_parcel_id; null thì tra theo vị trí.</param>
+/// <param name="MapSheetNo">Số tờ bản đồ.</param>
+/// <param name="ParcelNo">Số thửa.</param>
+/// <param name="AdminUnitCode">Mã phường, xã hiện hành của bản sao.</param>
+public sealed record IlisParcelLookup(string? IlisParcelId, string MapSheetNo, string ParcelNo, string AdminUnitCode);
+
+/// <summary>
+/// Ảnh dữ liệu một thửa đọc trực tiếp iLIS qua gRPC <c>IlisService.GetIlisParcelSnapshot</c> (tra cứu theo yêu cầu,
+/// docs/05 mục 5.2, không sinh sync_job). Khác sự kiện ilis.parcel_snapshot_synced: chủ sử dụng có họ tên đầy đủ
+/// (kênh nội bộ) và không có source_updated_at (hợp đồng chưa có trường này).
+/// </summary>
+/// <param name="IlisParcelId">parcel.ilis_parcel_id.</param>
+/// <param name="FetchedAt">fetched_at.</param>
+/// <param name="Parcel">parcel (admin_unit_code null khi adapter chưa giải được).</param>
+/// <param name="Certificates">certificates.</param>
+/// <param name="LandUsers">land_users, họ tên đầy đủ. Dữ liệu cá nhân: không ghi log kỹ thuật.</param>
+/// <param name="Restrictions">restrictions.</param>
+public sealed record IlisOnDemandSnapshot(
+    string IlisParcelId,
+    DateTimeOffset FetchedAt,
+    IlisSnapshotParcel Parcel,
+    IReadOnlyList<IlisSnapshotCertificate> Certificates,
+    IReadOnlyList<IlisLandUserDetail> LandUsers,
+    IReadOnlyList<IlisSnapshotRestriction> Restrictions);
+
+/// <summary>
+/// Đọc trực tiếp ảnh dữ liệu một thửa từ iLIS qua integration-gateway (ở môi trường phát triển là giả lập
+/// infra/mocks/). Chỉ đọc, không ghi về iLIS (ràng buộc 3). iLIS không có thửa thì null; integration-gateway hoặc
+/// iLIS không phản hồi thì 502 INTEGRATION_UNAVAILABLE.
+/// </summary>
+public interface IIlisSnapshotSource
+{
+    /// <summary>Ảnh dữ liệu hiện thời của thửa <paramref name="lookup"/>.</summary>
+    Task<IlisOnDemandSnapshot?> GetAsync(IlisParcelLookup lookup, CancellationToken cancellationToken);
+}

@@ -116,6 +116,32 @@ public sealed class FakeIlisService : IlisService.IlisServiceBase
 
     public ConcurrentDictionary<Guid, QueueReconcileRequestRequest> Received { get; } = new();
 
+    /// <summary>ilis_parcel_id mà GetIlisParcelSnapshot trả UNAVAILABLE (INTEGRATION_UNAVAILABLE, giả lập iLIS không phản hồi).</summary>
+    public const string UnavailableIlisParcel = "GL-ILIS-UNAVAILABLE";
+
+    /// <summary>Ảnh dữ liệu GetIlisParcelSnapshot theo ilis_parcel_id; vắng thì NOT_FOUND (dữ liệu giả lập).</summary>
+    public ConcurrentDictionary<string, GetIlisParcelSnapshotResponse> Snapshots { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Số lần GetIlisParcelSnapshot theo ilis_parcel_id.</summary>
+    public ConcurrentDictionary<string, int> SnapshotCalls { get; } = new(StringComparer.Ordinal);
+
+    public override Task<GetIlisParcelSnapshotResponse> GetIlisParcelSnapshot(GetIlisParcelSnapshotRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var key = request.ParcelKeyCase == GetIlisParcelSnapshotRequest.ParcelKeyOneofCase.IlisParcelId
+            ? request.IlisParcelId
+            : $"{request.Location.AdminUnitCode}/{request.Location.MapSheetNo}/{request.Location.ParcelNo}";
+        SnapshotCalls.AddOrUpdate(key, 1, (_, n) => n + 1);
+        if (key == UnavailableIlisParcel)
+        {
+            throw Gddd.Errors.GrpcErrors.ToRpcException(new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable));
+        }
+
+        return Snapshots.TryGetValue(key, out var snapshot)
+            ? Task.FromResult(snapshot)
+            : throw new RpcException(new Status(StatusCode.NotFound, "iLIS không có thửa (giả lập)"));
+    }
+
     public FakeIlisAvailabilityMode AvailabilityMode { get; set; } = FakeIlisAvailabilityMode.Available;
 
     public DateTimeOffset LastSuccessAt { get; set; } = new(2026, 12, 1, 3, 0, 0, TimeSpan.Zero);
