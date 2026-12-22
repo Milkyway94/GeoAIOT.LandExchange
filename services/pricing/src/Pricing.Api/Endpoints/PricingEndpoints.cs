@@ -39,7 +39,7 @@ public static class PricingEndpoints
         admin.MapGet("/land-prices/periods", ListPeriodsAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
         admin.MapPost("/land-prices/periods", IssuePeriodAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
         admin.MapGet("/k-coefficients", ListKCoefficientsAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
-        admin.MapPut("/k-coefficients/{id:guid}", UpdateKCoefficientAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
+        admin.MapPut("/k-coefficients/{id}", UpdateKCoefficientAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
         return app;
     }
 
