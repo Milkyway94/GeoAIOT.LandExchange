@@ -15,7 +15,7 @@
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <!-- Ghim bản vá: JwtBearer 10.0.16 kéo Microsoft.Bcl.Cryptography 10.0.2 có lỗ hổng GHSA-jhxf-6qff-p2jg. -->
-    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <!-- Kiểm thử -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
