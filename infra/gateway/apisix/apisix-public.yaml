@@ -76,8 +76,10 @@ global_rules:
         # Trang của citizen-web (T2.23): CSP riêng cho trang web, trang lỗi HTML của web giữ nguyên.
         # 'unsafe-inline' ở script-src: Next.js 14 chèn script nội tuyến khi dựng trang; bản dùng nonce cần
         # middleware của web sinh nonce theo từng yêu cầu. CẦN CHỐT: T2.23-WEB-CSP. worker-src blob: cho MapLibre.
+        # mt0–mt3.google.com ở img-src và connect-src: ảnh nền vệ tinh của bản đồ thửa đất (MapLibre tải ô ảnh bằng fetch).
+        # CẦN CHỐT: BASEMAP — nguồn chưa qua Map Tiles API có khoá; đổi sang nguồn được cấp phép thì bỏ khỏi CSP.
         web_page_upstreams: [citizen-web]
-        web_csp: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        web_csp: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://mt0.google.com https://mt1.google.com https://mt2.google.com https://mt3.google.com; font-src 'self' data:; connect-src 'self' https://mt0.google.com https://mt1.google.com https://mt2.google.com https://mt3.google.com; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
       cors:
         allow_origins: "${{GATEWAY_CORS_ALLOW_ORIGINS}}"
         allow_methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
